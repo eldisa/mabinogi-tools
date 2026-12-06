@@ -2,12 +2,30 @@
 import { ref } from "vue";
 
 const SHOW_CHANCE = 0.3;
-const REPEAT_COUNT = 10; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
-const SECONDS_PER_ITEM = 4; // 每組重複次數變動時同步縮放動畫時長，維持捲動速度一致
+// 每次顯示時隨機抽一組，組內訊息依序輪播
+const MESSAGE_SETS = [
+    [
+        "🎂 好希望大佬可以教教我，如何低成本跳出魂武 📚",
+        "魂武速成攻略：如何低成本跳出團隊？誠徵頂頂大佬親自指導 🙏",
+    ],
+    [
+        "臣妾陪你打副本做魂武，你卻先行退團。",
+        "大哥，還記得當初的約定嗎？",
+        "魂武已成，情緣已斷。",
+    ],
+    [
+        "魂武渣男教室：先裝忙、再冷淡、最後退團，一套流程教你低成本取得魂武。",
+        "如何優雅地結束一段團隊關係？從逐漸疏遠到最後退團的實戰教學。",
+        "從無話不談到無話可說：魂武製作後期的感情維繫指南。",
+    ],
+];
+const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
+const SECONDS_PER_CHAR = 0.25; // 依字數計算動畫時長，文案變長時捲動速度不變
 
 const visible = ref(Math.random() < SHOW_CHANCE);
-const repeatItems = Array.from({ length: REPEAT_COUNT });
-const scrollDuration = `${REPEAT_COUNT * SECONDS_PER_ITEM}s`;
+const messages = MESSAGE_SETS[Math.floor(Math.random() * MESSAGE_SETS.length)];
+const items = Array.from({ length: REPEAT_COUNT }, () => messages).flat();
+const scrollDuration = `${items.join("").length * SECONDS_PER_CHAR}s`;
 
 const dismiss = () => {
     visible.value = false;
@@ -21,10 +39,11 @@ const dismiss = () => {
         <div class="marquee-viewport">
             <div class="marquee-track" :style="{ animationDuration: scrollDuration }">
                 <div class="marquee-group">
-                    <span v-for="(_, i) in repeatItems" :key="i" class="marquee-item">🎂 憨比生日快樂 🎉</span>
+                    <span v-for="(message, i) in items" :key="i" class="marquee-item">{{ message }}</span>
                 </div>
+
                 <div class="marquee-group" aria-hidden="true">
-                    <span v-for="(_, i) in repeatItems" :key="i" class="marquee-item">🎂 憨比生日快樂 🎉</span>
+                    <span v-for="(message, i) in items" :key="i" class="marquee-item">{{ message }}</span>
                 </div>
             </div>
         </div>
