@@ -4,6 +4,7 @@ import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
 import { simWords } from "../data/oghamSim";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
+import OghamRuneLookup from "../components/OghamRuneLookup.vue";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -11,6 +12,8 @@ const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
 // 符文詞 → 歐甘符文字符（ᚁ…），資料沿用模擬器的 simWords
 const wordRune = new Map(simWords.map((w) => [w.name, w.icon]));
 const runeIcon = (name: string) => wordRune.get(name) ?? "";
+
+const page = ref<"combo" | "rune">("combo");
 
 const selectedId = ref(oghamArcanas[0].id);
 const arcana = computed(() => oghamArcanas.find((a) => a.id === selectedId.value)!);
@@ -95,7 +98,14 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <p class="text-base text-gray-400 mt-3">查詢各祕法的符文組合技與詞條效果</p>
             </header>
 
-            <el-card class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
+            <el-radio-group v-model="page" size="large" class="mb-4 flex justify-center">
+                <el-radio-button value="combo">組合技</el-radio-button>
+                <el-radio-button value="rune">符文查詢</el-radio-button>
+            </el-radio-group>
+
+            <OghamRuneLookup v-if="page === 'rune'" />
+
+            <el-card v-else class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
                 <!-- 祕法選擇 -->
                 <el-select v-model="selectedId" size="large" style="width: 240px" @change="onArcanaChange">
                     <el-option v-for="a in oghamArcanas" :key="a.id" :label="a.name" :value="a.id">
