@@ -132,6 +132,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     >
                         <img v-if="c.skillIcon" :src="imgUrl(c.skillIcon)" alt="" class="h-6 w-6 object-contain" />
                         {{ c.skillName }}
+                        <span v-if="c.krOnly" class="text-xs text-gray-500">（台服未開放）</span>
                     </button>
                 </div>
 
@@ -177,6 +178,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                             </template>
                         </p>
                         <p v-if="!currentText" class="text-sm text-gray-500">此組合的效果說明資料待補</p>
+                        <p v-else-if="activeCombo?.krOnly" class="mt-2 text-xs text-gray-500">* 台服尚未開放，說明翻譯自韓服</p>
                     </div>
                     <div
                         v-if="showKo && currentTextKo"
@@ -252,7 +254,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 </el-table>
 
                 <p class="mt-3 text-right text-xs text-gray-600">
-                    * 資料翻譯自韓服，可能與正服有出入或翻譯誤差，歡迎回報。
+                    * 台服已開放的組合與詞條為台服官方資料；未開放的組合翻譯自韓服，可能有出入，歡迎回報。
                 </p>
             </el-card>
         </div>
