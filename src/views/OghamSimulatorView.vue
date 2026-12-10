@@ -459,7 +459,7 @@ const showCostCard = ref(true);
             </el-card>
 
             <p class="text-center text-xs text-gray-600 pb-6">
-                * 機制參考 labanyu 韓服工具站，資料翻譯自韓服，可能與正服有出入。
+                * 機制參考 labanyu 韓服工具站；符文與詞條名稱、數值為台服官方資料。
             </p>
         </div>
     </div>
