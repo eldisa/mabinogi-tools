@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { simArcanas, simWords, simOptions, simPrices, type SimOption } from "../data/oghamSim";
+import { simArcanas, simWords, simOptions, simPrices, runeImg, type SimOption } from "../data/oghamSim";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -262,7 +262,7 @@ const showCostCard = ref(true);
                             :class="{ 'word-chip--active': selectedWordId === w.id, 'word-chip--special': w.hasArcana }"
                             @click="selectedWordId = w.id"
                         >
-                            <span class="word-rune">{{ w.icon }}</span>
+                            <img :src="imgUrl(runeImg(w.id))" alt="" class="h-6 w-6" />
                             <span>{{ w.name }}</span>
                             <span v-if="w.hasArcana" class="text-accent text-xs">★</span>
                         </button>
@@ -519,14 +519,6 @@ const showCostCard = ref(true);
     background: #2d2207;
     color: #fbbf24;
     font-weight: 600;
-}
-.word-rune {
-    font-size: 1rem;
-    line-height: 1;
-    color: #9ca3af;
-}
-.word-chip--active .word-rune {
-    color: #fbbf24;
 }
 
 .sim-line {

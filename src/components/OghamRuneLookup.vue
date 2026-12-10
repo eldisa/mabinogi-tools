@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { oghamArcanas } from "../data/ogham";
-import { simWords } from "../data/oghamSim";
+import { simWords, runeImg } from "../data/oghamSim";
 import { runeCnName } from "../data/oghamRuneCn";
 
 const baseUrl = import.meta.env.BASE_URL;
@@ -13,7 +13,7 @@ const runeLabel = (w: string) => (runeCnName[w] ? `${w}（${runeCnName[w]}）` :
 
 // 所有組合攤平
 const combos = oghamArcanas.flatMap((a) =>
-    a.combos.map((c) => ({ key: `${a.id}-${c.id}`, arcana: a.name, arcanaIcon: a.icon, skill: c.skillName, skillIcon: c.skillIcon, words: c.words })),
+    a.combos.map((c) => ({ key: `${a.id}-${c.id}`, arcana: a.name, arcanaIcon: a.icon, skill: c.skillName, skillIcon: c.skillIcon, words: c.words, krOnly: c.krOnly })),
 );
 type Combo = (typeof combos)[number];
 
@@ -21,7 +21,17 @@ type Combo = (typeof combos)[number];
 const runes = simWords.map((w) => w.name).filter((w) => combos.some((c) => c.words.includes(w)));
 const usage = (w: string) => combos.filter((c) => c.words.includes(w));
 
-const mode = ref<"lookup" | "matrix" | "compare">("lookup");
+const mode = ref<"arcana" | "lookup" | "matrix" | "compare">("arcana");
+const runeSrc = (w: string) => (wordInfo.has(w) ? imgUrl(runeImg(wordInfo.get(w)!.id)) : "");
+
+// 0. 職業需求：所選祕法全部組合需要的符文（去重，特殊在前）
+const arcanaName = ref(oghamArcanas[0].name);
+const arcanaCombos = computed(() => combos.filter((c) => c.arcana === arcanaName.value));
+const arcanaRunes = computed(() =>
+    runes
+        .map((w) => ({ word: w, combos: arcanaCombos.value.filter((c) => c.words.includes(w)) }))
+        .filter((r) => r.combos.length),
+);
 
 // 1. 符文反查
 const selectedRune = ref(runes[0]);
@@ -61,6 +71,7 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
 <template>
     <el-card class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
         <el-radio-group v-model="mode">
+            <el-radio-button value="arcana">職業需求</el-radio-button>
             <el-radio-button value="lookup">符文反查</el-radio-button>
             <el-radio-button value="matrix">共用矩陣</el-radio-button>
             <el-radio-button value="compare">組合對比</el-radio-button>
@@ -71,8 +82,54 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
             括號內為陸服名稱
         </p>
 
+        <!-- 0. 職業需求 -->
+        <template v-if="mode === 'arcana'">
+            <el-select v-model="arcanaName" class="mt-4" style="width: 240px" aria-label="祕法">
+                <el-option v-for="a in oghamArcanas" :key="a.id" :label="a.name" :value="a.name">
+                    <span class="flex items-center gap-2">
+                        <img v-if="a.icon" :src="imgUrl(a.icon)" alt="" class="h-5 w-5 object-contain" />
+                        {{ a.name }}
+                    </span>
+                </el-option>
+            </el-select>
+
+            <div class="mt-4 space-y-2">
+                <div v-for="c in arcanaCombos" :key="c.key" class="flex flex-wrap items-center gap-2 text-sm text-gray-300">
+                    <span class="flex items-center gap-1.5 w-44">
+                        <img v-if="c.skillIcon" :src="imgUrl(c.skillIcon)" alt="" class="h-5 w-5 object-contain" />
+                        {{ c.skill }}
+                        <span v-if="c.krOnly" class="text-xs text-gray-500">（台服未開放）</span>
+                    </span>
+                    <span v-for="w in c.words" :key="w" class="rune-chip rune-chip--icon" :class="{ 'rune-chip--special': isSpecial(w) }">
+                        <img :src="runeSrc(w)" alt="" class="h-4 w-4" />{{ runeLabel(w) }}
+                    </span>
+                </div>
+            </div>
+
+            <p class="mt-5 mb-2 text-sm text-gray-300">
+                全部組合共需 <span class="font-bold text-accent">{{ arcanaRunes.length }}</span> 種符文
+                （特殊 {{ arcanaRunes.filter((r) => isSpecial(r.word)).length }}、普通 {{ arcanaRunes.filter((r) => !isSpecial(r.word)).length }}）
+            </p>
+            <el-table :data="arcanaRunes" border :header-cell-style="headerStyle" :row-style="rowStyle">
+                <el-table-column label="符文" min-width="170">
+                    <template #default="{ row }">
+                        <span class="flex items-center gap-2">
+                            <img :src="runeSrc(row.word)" alt="" class="h-7 w-7" />
+                            <span class="rune-chip" :class="{ 'rune-chip--special': isSpecial(row.word) }">{{ runeLabel(row.word) }}</span>
+                        </span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="使用組合" min-width="220">
+                    <template #default="{ row }">{{ row.combos.map((c: Combo) => c.skill).join("、") }}</template>
+                </el-table-column>
+                <el-table-column label="組合數" width="80" align="center">
+                    <template #default="{ row }"><span class="font-semibold text-accent">{{ row.combos.length }}</span></template>
+                </el-table-column>
+            </el-table>
+        </template>
+
         <!-- 1. 符文反查 -->
-        <template v-if="mode === 'lookup'">
+        <template v-else-if="mode === 'lookup'">
             <div class="mt-4 flex flex-wrap gap-2">
                 <button
                     v-for="w in runes"
@@ -82,7 +139,7 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
                     :aria-pressed="selectedRune === w"
                     @click="selectedRune = w"
                 >
-                    <span class="text-lg leading-none">{{ wordInfo.get(w)?.icon }}</span>
+                    <img :src="runeSrc(w)" alt="" class="h-6 w-6" />
                     <span>{{ w }}</span>
                     <span v-if="runeCnName[w]" class="text-xs text-gray-500">{{ runeCnName[w] }}</span>
                     <span class="text-xs text-gray-400">×{{ usage(w).length }}</span>
@@ -217,6 +274,11 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
     color: #d1d5db;
     font-size: 0.8rem;
     white-space: nowrap;
+}
+.rune-chip--icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
 .rune-chip--special {
     background: #713f12;
