@@ -2,16 +2,16 @@
 import { ref, computed } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
-import { simWords } from "../data/oghamSim";
+import { simWords, runeImg } from "../data/oghamSim";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
 
-// 符文詞 → 歐甘符文字符（ᚁ…），資料沿用模擬器的 simWords
-const wordRune = new Map(simWords.map((w) => [w.name, w.icon]));
-const runeIcon = (name: string) => wordRune.get(name) ?? "";
+// 符文詞 → 官方符文圖示，資料沿用模擬器的 simWords
+const wordId = new Map(simWords.map((w) => [w.name, w.id]));
+const runeIcon = (name: string) => (wordId.has(name) ? imgUrl(runeImg(wordId.get(name)!)) : "");
 
 const page = ref<"combo" | "rune">("combo");
 
@@ -139,7 +139,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <!-- 符文格 -->
                 <div v-if="activeCombo?.words.length" class="mt-4 flex flex-wrap gap-2">
                     <div v-for="(w, i) in activeCombo.words" :key="i" class="word-tile">
-                        <span class="word-tile-rune">{{ runeIcon(w) }}</span>
+                        <img v-if="runeIcon(w)" :src="runeIcon(w)" alt="" class="h-10 w-10" />
                         <span>{{ w }}</span>
                     </div>
                 </div>
@@ -303,11 +303,6 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
     font-weight: 600;
 }
 
-.word-tile-rune {
-    font-size: 1.5rem;
-    line-height: 1;
-    color: #d1d5db;
-}
 
 .combo-img {
     max-width: 100%;

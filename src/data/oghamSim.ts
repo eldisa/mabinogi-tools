@@ -21,6 +21,9 @@ export interface SimWord {
     hasArcana: boolean;
     hasTalent: boolean;
 }
+/** 符文官方圖示（public/oghamImage/rune-{id}.png，取自 prilus 台服資料） */
+export const runeImg = (id: number) => `oghamImage/rune-${id}.png`;
+
 export interface SimArcana {
     id: number;
     name: string;
