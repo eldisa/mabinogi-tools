@@ -2,7 +2,8 @@
 import { ref, computed } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
-import { simWords, runeImg } from "../data/oghamSim";
+import { simWords, simOptions, runeImg } from "../data/oghamSim";
+import { oghamRecommends, recOptions, recLabel, type RecTiers } from "../data/oghamRecommend";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
 
@@ -83,6 +84,42 @@ const reforgeEquiv = (row: OghamComboEffect) =>
         ...e,
         level: Math.round((parseFloat(row.base) / e.step) * 10) / 10,
     }));
+
+// 推薦詞條（依目前組合技）：橘色＝特殊符文、灰色＝普通符文，各自分層排序
+const recommend = computed(() => oghamRecommends[arcana.value.name]?.[activeCombo.value?.skillName ?? ""]);
+const rankIn = (tiers: RecTiers | undefined, option: string) => {
+    const i = tiers?.findIndex((t) => t.some((item) => recOptions(item).includes(option))) ?? -1;
+    return i < 0 ? undefined : i + 1;
+};
+const recRanks = (row: OghamComboEffect) => ({
+    special: rankIn(recommend.value?.special, row.option),
+    normal: rankIn(recommend.value?.normal, row.option),
+});
+const effectRows = computed(() => {
+    const best = (row: OghamComboEffect) => Math.min(recRanks(row).special ?? 99, recRanks(row).normal ?? 99);
+    return arcana.value.effectTable
+        .map((row, i) => ({ row, i, b: best(row) }))
+        .sort((a, b) => a.b - b.b || a.i - b.i)
+        .map((x) => x.row);
+});
+if (import.meta.env.DEV) {
+    // 灰色符文可出任何才能詞條，所以詞條名稱對照模擬器的完整詞條池
+    const allOptions = new Map(simOptions.map((o) => [o.name, o]));
+    for (const [name, combos] of Object.entries(oghamRecommends)) {
+        const a = oghamArcanas.find((x) => x.name === name);
+        if (!a) console.warn(`[oghamRecommend] 找不到祕法：${name}`);
+        for (const [skill, rec] of Object.entries(combos)) {
+            if (a && !a.combos.some((c) => c.skillName === skill)) console.warn(`[oghamRecommend] 找不到組合技：${name} / ${skill}`);
+            for (const [kind, tiers] of [["special", rec.special], ["normal", rec.normal]] as const)
+                for (const opt of tiers?.flat().flatMap(recOptions) ?? []) {
+                    const o = allOptions.get(opt);
+                    if (!o) console.warn(`[oghamRecommend] 找不到詞條：${name} / ${skill} / ${opt}`);
+                    else if (kind === "normal" && o.kind === "arcana")
+                        console.warn(`[oghamRecommend] 灰色符文不會出祕法詞條：${name} / ${skill} / ${opt}`);
+                }
+        }
+    }
+}
 
 const categoryColor =(cat: OghamComboEffect["category"]): string =>
     cat === "祕法" ? "text-red-400" : cat === "主要才能" ? "text-blue-400" : "text-green-400";
@@ -195,6 +232,28 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     </div>
                 </div>
 
+                <!-- 推薦詞條（依目前組合技） -->
+                <div v-if="recommend" class="mt-6 p-4 rounded-lg bg-gray-900/50 border border-accent/30">
+                    <h3 class="font-semibold text-accent mb-2">{{ activeCombo?.skillName }} 推薦詞條</h3>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div v-for="col in [
+                            { key: 'special', title: '橘色（特殊）符文', tiers: recommend.special },
+                            { key: 'normal', title: '灰色符文', tiers: recommend.normal },
+                        ]" :key="col.key">
+                            <p class="text-sm mb-1" :class="col.key === 'special' ? 'text-orange-400' : 'text-gray-400'">{{ col.title }}</p>
+                            <ol v-if="col.tiers?.length" class="space-y-1 text-sm text-gray-200">
+                                <li v-for="(tier, i) in col.tiers" :key="i" class="flex gap-2">
+                                    <span class="text-accent font-semibold w-6 flex-shrink-0">#{{ i + 1 }}</span>
+                                    <span>{{ tier.map(recLabel).join(" ≒ ") }}</span>
+                                </li>
+                            </ol>
+                            <p v-else class="text-sm text-gray-500">尚無推薦</p>
+                        </div>
+                    </div>
+                    <p v-if="recommend.note" class="mt-2 text-xs text-amber-300/80">{{ recommend.note }}</p>
+                    <p class="mt-2 text-xs text-gray-500">* {{ recommend.source ?? "玩家整理" }}，僅供參考；同一層（≒）為優先度差不多或擇一</p>
+                </div>
+
                 <!-- 詞條效果總表 -->
                 <h2 class="section-title text-xl font-bold text-accent mt-8 mb-2">
                     {{ arcana.name }} 相關符文詞條效果
@@ -206,7 +265,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     的「祕法」分類為特殊符文專用
                 </p>
                 <el-table
-                    :data="arcana.effectTable"
+                    :data="effectRows"
                     border
                     class="rounded-lg overflow-hidden"
                     :header-cell-style="{ background: '#374151', color: '#d1d5db' }"
@@ -231,6 +290,8 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                                     class="h-4 w-4 object-contain mt-0.5 flex-shrink-0"
                                 />
                                 <span>{{ row.option }}</span>
+                                <span v-if="recRanks(row).special" class="rec-badge rec-badge--special">橘 #{{ recRanks(row).special }}</span>
+                                <span v-if="recRanks(row).normal" class="rec-badge rec-badge--normal">灰 #{{ recRanks(row).normal }}</span>
                             </div>
                             <div v-if="showKo" class="text-xs text-gray-500 mt-0.5 pl-5">{{ row.optionKo }}</div>
                         </template>
@@ -262,6 +323,22 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
 </template>
 
 <style scoped>
+.rec-badge {
+    flex-shrink: 0;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+}
+.rec-badge--special {
+    background: #9a3412;
+    color: #fed7aa;
+}
+.rec-badge--normal {
+    background: #4b5563;
+    color: #e5e7eb;
+}
 .combo-btn {
     display: inline-flex;
     align-items: center;
