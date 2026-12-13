@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
 import { simWords, simOptions, runeImg } from "../data/oghamSim";
@@ -16,11 +16,27 @@ const runeIcon = (name: string) => (wordId.has(name) ? imgUrl(runeImg(wordId.get
 
 const page = ref<"combo" | "rune">("combo");
 
-const selectedId = ref(oghamArcanas[0].id);
+// 記住最後選擇的祕法（無法存取 localStorage 時退回第一個）
+const ARCANA_KEY = "ogham-arcana";
+const savedId = (() => {
+    try {
+        return Number(localStorage.getItem(ARCANA_KEY));
+    } catch {
+        return NaN;
+    }
+})();
+const selectedId = ref(oghamArcanas.some((a) => a.id === savedId) ? savedId : oghamArcanas[0].id);
 const arcana = computed(() => oghamArcanas.find((a) => a.id === selectedId.value)!);
+watch(selectedId, (id) => {
+    try {
+        localStorage.setItem(ARCANA_KEY, String(id));
+    } catch {
+        /* 隱私模式等無法儲存時忽略 */
+    }
+});
 
 // 目前選中的組合技（預設第一個有說明的）
-const activeComboId = ref(oghamArcanas[0].combos[0]?.id ?? 0);
+const activeComboId = ref(arcana.value.combos[0]?.id ?? 0);
 const activeCombo = computed(() => arcana.value.combos.find((c) => c.id === activeComboId.value) ?? arcana.value.combos[0]);
 
 const availablePoints = computed(() => Object.keys(activeCombo.value?.points ?? {}).map(Number).sort((a, b) => a - b));
@@ -77,6 +93,17 @@ const onArcanaChange = () => {
     const pts = availablePoints.value;
     if (!pts.includes(activePoint.value)) activePoint.value = pts[pts.length - 1] ?? 9;
 };
+
+// 與符文查詢的「職業需求」共用祕法選擇
+const arcanaName = computed({
+    get: () => arcana.value.name,
+    set: (name: string) => {
+        const a = oghamArcanas.find((x) => x.name === name);
+        if (!a || a.id === selectedId.value) return;
+        selectedId.value = a.id;
+        onArcanaChange();
+    },
+});
 
 // 滿級效果換算成同效果細工/月餅詞條的等級，例：重擊 50% ÷ 10%/級 = 5 級
 const reforgeEquiv = (row: OghamComboEffect) =>
@@ -140,7 +167,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <el-radio-button value="rune">符文查詢</el-radio-button>
             </el-radio-group>
 
-            <OghamRuneLookup v-if="page === 'rune'" />
+            <OghamRuneLookup v-if="page === 'rune'" v-model:arcana="arcanaName" />
 
             <el-card v-else class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
                 <!-- 祕法選擇 -->
@@ -182,11 +209,11 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 </div>
 
                 <!-- 示意圖 -->
-                <div v-if="activeCombo?.inGameImg" class="mt-5">
-                    <p class="text-center font-semibold text-gray-300 mb-1">組合技能使用畫面</p>
+                <details v-if="activeCombo?.inGameImg" class="mt-5">
+                    <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">組合技能使用畫面</summary>
                     <!-- key：換圖時重建元素，避免大檔 webp 載入前仍顯示舊圖 -->
-                    <img :key="activeCombo.inGameImg" :src="imgUrl(activeCombo.inGameImg)" alt="組合技能" class="combo-img" />
-                </div>
+                    <img :key="activeCombo.inGameImg" :src="imgUrl(activeCombo.inGameImg)" alt="組合技能" class="combo-img mt-2" loading="lazy" />
+                </details>
 
                 <!-- 點數效果按鈕 -->
                 <div v-if="availablePoints.length" class="mt-5 flex flex-wrap gap-2">
