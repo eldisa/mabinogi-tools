@@ -25,7 +25,8 @@ const mode = ref<"arcana" | "lookup" | "matrix" | "compare">("arcana");
 const runeSrc = (w: string) => (wordInfo.has(w) ? imgUrl(runeImg(wordInfo.get(w)!.id)) : "");
 
 // 0. 職業需求：所選祕法全部組合需要的符文（去重，特殊在前）
-const arcanaName = ref(oghamArcanas[0].name);
+// 由組合技頁帶入目前選擇的祕法（雙向同步）
+const arcanaName = defineModel<string>("arcana", { default: oghamArcanas[0].name });
 const arcanaCombos = computed(() => combos.filter((c) => c.arcana === arcanaName.value));
 const arcanaRunes = computed(() =>
     runes
