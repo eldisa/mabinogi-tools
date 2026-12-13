@@ -278,7 +278,10 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                         </div>
                     </div>
                     <p v-if="recommend.note" class="mt-2 text-xs text-amber-300/80">{{ recommend.note }}</p>
-                    <p class="mt-2 text-xs text-gray-500">* {{ recommend.source ?? "玩家整理" }}，僅供參考；同一層（≒）為優先度差不多或擇一</p>
+                    <p class="mt-2 text-xs text-gray-500">
+                        * 整理自其他人蒐集之資料（{{ recommend.source ?? "玩家整理" }}），見仁見智，僅供參考，且可能會隨著改版而改變優劣
+                    </p>
+                    <p class="text-xs text-gray-500">* 同一層（≒）為優先度差不多或擇一</p>
                 </div>
 
                 <!-- 詞條效果總表 -->

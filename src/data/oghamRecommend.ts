@@ -18,8 +18,8 @@ export interface OghamComboRecommend {
 export const recOptions = (item: RecItem) => (typeof item === "string" ? [item] : item.options);
 export const recLabel = (item: RecItem) => (typeof item === "string" ? item : item.label);
 
-const 影片 = "kidmaoTV 影片（2026/12）";
-const 影片陸服 = "kidmaoTV 影片（2026/12）＋陸服玩家整理";
+const 影片 = "kidmaoTV 影片 2026/12";
+const 影片陸服 = "kidmaoTV 影片 2026/12＋陸服玩家整理";
 
 // ── 常用詞條 ──
 const 近戰精通: RecItem = {
