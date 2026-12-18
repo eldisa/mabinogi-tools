@@ -11038,6 +11038,7 @@ export const conditions: Condition[] = [
         id: 1152,
         name: {
             kr: "커플 링크",
+            tw: "情侶同步",
         },
     },
     {
@@ -11243,7 +11244,7 @@ export const conditions: Condition[] = [
             cn: "新生增益效果",
             jp: "新入生バフ",
             kr: "새내기 버프",
-            tw: "新生增益",
+            tw: "遠征勳章",
         },
     },
     {
@@ -11370,6 +11371,7 @@ export const conditions: Condition[] = [
         id: 1189,
         name: {
             kr: "뇌신",
+            tw: "轟雷",
         },
     },
     {
@@ -11406,12 +11408,14 @@ export const conditions: Condition[] = [
         id: 1195,
         name: {
             kr: "크레센도",
+            tw: "漸強",
         },
     },
     {
         id: 1196,
         name: {
             kr: "과냉각",
+            tw: "凝冰",
         },
     },
     {
@@ -11447,6 +11451,7 @@ export const conditions: Condition[] = [
         id: 1201,
         name: {
             kr: "기폭 마력탄",
+            tw: "引爆魔力子彈",
         },
     },
     {
@@ -11463,31 +11468,35 @@ export const conditions: Condition[] = [
         id: 1203,
         name: {
             us: "Auto-Potion (Prestige)",
-            tw: "自動藥水(尊)(",
+            tw: "自動藥水(尊)",
         },
     },
     {
         id: 1204,
         name: {
             kr: "격류",
+            tw: "激流",
         },
     },
     {
         id: 1205,
         name: {
             kr: "정화의 고동 해로운 효과 감소 대기",
+            tw: "淨化的鼓動有害效果減少冷卻",
         },
     },
     {
         id: 1208,
         name: {
             kr: "연소",
+            tw: "燃燒",
         },
     },
     {
         id: 1209,
         name: {
             kr: "완전연소",
+            tw: "完全燃燒",
         },
     },
     {
@@ -11554,18 +11563,21 @@ export const conditions: Condition[] = [
         id: 1220,
         name: {
             kr: "케미컬 카니발",
+            tw: "化學狂歡",
         },
     },
     {
         id: 1221,
         name: {
             kr: "게일 피어스",
+            tw: "疾風貫穿",
         },
     },
     {
         id: 1222,
         name: {
             kr: "요새화",
+            tw: "要塞化",
         },
     },
     {
@@ -11578,6 +11590,7 @@ export const conditions: Condition[] = [
         id: 1224,
         name: {
             kr: "흐름",
+            tw: "流轉",
         },
     },
     {
@@ -11756,6 +11769,7 @@ export const conditions: Condition[] = [
         id: 1254,
         name: {
             kr: "스노우스톰",
+            tw: "暴風雪",
         },
     },
     {
@@ -12809,7 +12823,7 @@ export const conditions: Condition[] = [
             cn: "人偶捆绑术技能强化魔法阵",
             jp: "ワイヤーバインディングスキル強化マギグラフィ",
             kr: "와이어 바인딩 스킬 강화 마기그래프",
-            tw: "強化幕前魁儡瑪奇魔法陣",
+            tw: "強化幕前傀儡瑪奇魔法陣",
         },
     },
     {

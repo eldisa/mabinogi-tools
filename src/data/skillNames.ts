@@ -3142,12 +3142,14 @@ export const skillNames: SkillName[] = [
         id: 35130,
         name: {
             kr: "정령 힐링 원드 실체화",
+            tw: "精靈治癒魔杖實體化",
         },
     },
     {
         id: 35131,
         name: {
             kr: "정령 무기 효과 : 출혈",
+            tw: "精靈武器效果 : 出血",
         },
     },
     {
@@ -3797,7 +3799,7 @@ export const skillNames: SkillName[] = [
             cn: "探察",
             jp: "探検",
             kr: "탐사",
-            tw: "探測",
+            tw: "探索",
         },
     },
     {
@@ -4434,12 +4436,14 @@ export const skillNames: SkillName[] = [
         id: 50083,
         name: {
             kr: "장비 조율",
+            tw: "裝備調整",
         },
     },
     {
         id: 50084,
         name: {
             kr: "식용 보존료",
+            tw: "食用保存劑",
         },
     },
     {
@@ -6101,7 +6105,7 @@ export const skillNames: SkillName[] = [
             cn: "摩登浪漫飞行",
             jp: "モダンカップル飛行",
             kr: "모던 낭만 비행",
-            tw: "現代浪漫飛行",
+            tw: "摩登浪漫飛行",
         },
     },
     {
@@ -6177,12 +6181,14 @@ export const skillNames: SkillName[] = [
         id: 50277,
         name: {
             kr: "융합된 축복의 포션",
+            tw: "融合的祝福藥水",
         },
     },
     {
         id: 50278,
         name: {
             kr: "하늘산책 낭만 비행",
+            tw: "天空漫步浪漫飛行",
         },
     },
     {
@@ -6996,54 +7002,63 @@ export const skillNames: SkillName[] = [
         id: 51104,
         name: {
             kr: "물 뿌리기",
+            tw: "噴水",
         },
     },
     {
         id: 51105,
         name: {
             kr: "거름 주기",
+            tw: "施肥",
         },
     },
     {
         id: 51106,
         name: {
             kr: "벌레 잡기",
+            tw: "除蟲",
         },
     },
     {
         id: 51107,
         name: {
             kr: "청결 관리하기",
+            tw: "清潔管理",
         },
     },
     {
         id: 51108,
         name: {
             kr: "온도 조절하기",
+            tw: "調節溫度",
         },
     },
     {
         id: 51109,
         name: {
             kr: "음악 들려주기",
+            tw: "撥放音樂",
         },
     },
     {
         id: 51110,
         name: {
             kr: "수확하기",
+            tw: "收割",
         },
     },
     {
         id: 51111,
         name: {
             kr: "응원의 연주",
+            tw: "打氣演奏",
         },
     },
     {
         id: 51112,
         name: {
             kr: "재배하기",
+            tw: "栽培",
         },
     },
     {
@@ -9610,42 +9625,49 @@ export const skillNames: SkillName[] = [
         id: 52418,
         name: {
             kr: "포스 웨이브",
+            tw: "原力波段",
         },
     },
     {
         id: 52419,
         name: {
             kr: "에르그 토네이도",
+            tw: "聚能旋風",
         },
     },
     {
         id: 52420,
         name: {
             kr: "에르그 웹",
+            tw: "聚能編織",
         },
     },
     {
         id: 52421,
         name: {
             kr: "에르그 팬텀 버스트",
+            tw: "聚能幻影爆發",
         },
     },
     {
         id: 52422,
         name: {
             kr: "에르그 스프레드",
+            tw: "聚能擴散",
         },
     },
     {
         id: 52423,
         name: {
             kr: "에르그 파동",
+            tw: "聚能波動",
         },
     },
     {
         id: 52424,
         name: {
             kr: "에르그 워프",
+            tw: "聚能移動",
         },
     },
     {
@@ -9975,7 +9997,7 @@ export const skillNames: SkillName[] = [
             cn: "人偶捆绑术",
             jp: "ワイヤーバインディング",
             kr: "와이어 바인딩",
-            tw: "幕前魁儡",
+            tw: "幕前傀儡",
         },
     },
     {
@@ -10558,6 +10580,7 @@ export const skillNames: SkillName[] = [
         id: 59009,
         name: {
             kr: "음파의 세례",
+            tw: "音波的洗禮",
         },
     },
     {
@@ -10724,6 +10747,7 @@ export const skillNames: SkillName[] = [
         id: 59047,
         name: {
             kr: "레이턴트 이그니션",
+            tw: "潛伏點燃",
         },
     },
     {
@@ -10860,6 +10884,7 @@ export const skillNames: SkillName[] = [
         id: 59087,
         name: {
             kr: "광휘의 단죄",
+            tw: "光輝斷罪",
         },
     },
     {
