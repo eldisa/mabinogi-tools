@@ -7,6 +7,8 @@ import { oghamRecommends, recOptions, recLabel, type RecTiers } from "../data/og
 import { oghamBaseSkills } from "../data/oghamBaseSkill";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
+import RuneLangSelect from "../components/RuneLangSelect.vue";
+import { runeLangs, runeNamesOf } from "../composables/useRuneLang";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -168,6 +170,8 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <el-radio-button value="rune">符文查詢</el-radio-button>
             </el-radio-group>
 
+            <RuneLangSelect class="mb-4 justify-center" />
+
             <OghamRuneLookup v-if="page === 'rune'" v-model:arcana="arcanaName" />
 
             <el-card v-else class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
@@ -180,8 +184,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                         </span>
                     </el-option>
                 </el-select>
-                <span class="ml-3 text-sm text-gray-500">{{ arcana.mainTalent }} / {{ arcana.subTalent }}</span>
-                <el-checkbox v-model="showKo" class="ml-4">
+                <el-checkbox v-model="showKo" class="!ml-4">
                     <span class="text-sm text-gray-300">顯示韓文原文</span>
                     <span class="text-xs text-gray-500 ml-1">（對照用）</span>
                 </el-checkbox>
@@ -206,8 +209,8 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     <div v-for="(w, i) in activeCombo.words" :key="i" class="word-tile">
                         <img v-if="runeIcon(w)" :src="runeIcon(w)" alt="" class="h-10 w-10" />
                         <span class="text-xs text-gray-500">#{{ wordId.get(w) }}</span>
-                        <span>{{ w }}</span>
-                        <span v-if="runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
+                        <span v-for="n in runeNamesOf(w)" :key="n">{{ n }}</span>
+                        <span v-if="runeLangs.includes('tw') && runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
                     </div>
                 </div>
 
@@ -222,7 +225,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <details v-if="activeCombo && oghamBaseSkills[activeCombo.skillName]" class="mt-3">
                     <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">
                         {{ activeCombo.skillName }} 原本的技能效果
-                        <span class="text-xs font-normal text-gray-500">（等級 1，未套用組合）</span>
+                        <span class="text-xs font-normal text-gray-500">（滿等 15 級，未套用組合）</span>
                     </summary>
                     <div class="mt-2 p-4 rounded-lg bg-gray-900/50 border border-gray-700">
                         <p class="text-sm text-gray-300 leading-relaxed whitespace-pre-line">{{ oghamBaseSkills[activeCombo.skillName] }}</p>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { simArcanas, simWords, simOptions, simPrices, runeImg, type SimOption } from "../data/oghamSim";
+import { simArcanas, simWords, simOptions, simPrices, runeImg, runeOldName, type SimOption } from "../data/oghamSim";
+import RuneLangSelect from "../components/RuneLangSelect.vue";
+import { runeLabel, runeLangs } from "../composables/useRuneLang";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -254,6 +256,7 @@ const showCostCard = ref(true);
 
                     <!-- 符文選擇 -->
                     <p class="step-label mt-4">符文（★ 為特殊符文，可出祕法詞條）</p>
+                    <RuneLangSelect class="mb-2" />
                     <div class="flex flex-wrap gap-1.5">
                         <button
                             v-for="w in simWords"
@@ -263,7 +266,9 @@ const showCostCard = ref(true);
                             @click="selectedWordId = w.id"
                         >
                             <img :src="imgUrl(runeImg(w.id))" alt="" class="h-6 w-6" />
-                            <span>{{ w.name }}</span>
+                            <span class="text-xs text-gray-500">#{{ w.id }}</span>
+                            <span>{{ runeLabel(w.name) }}</span>
+                            <span v-if="runeLangs.includes('tw') && runeOldName[w.name]" class="text-xs text-gray-500">舊：{{ runeOldName[w.name] }}</span>
                             <span v-if="w.hasArcana" class="text-accent text-xs">★</span>
                         </button>
                     </div>

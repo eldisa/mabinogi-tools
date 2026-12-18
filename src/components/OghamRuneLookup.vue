@@ -2,14 +2,13 @@
 import { ref, computed } from "vue";
 import { oghamArcanas } from "../data/ogham";
 import { simWords, runeImg, runeOldName } from "../data/oghamSim";
-import { runeCnName } from "../data/oghamRuneCn";
+import { runeLabel, runeLangs } from "../composables/useRuneLang";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string) => (p ? baseUrl + p : "");
 
 const wordInfo = new Map(simWords.map((w) => [w.name, w]));
 const isSpecial = (w: string) => wordInfo.get(w)?.hasArcana ?? false;
-const runeLabel = (w: string) => (runeCnName[w] ? `${w}（${runeCnName[w]}）` : w);
 
 // 所有組合攤平
 const combos = oghamArcanas.flatMap((a) =>
@@ -80,7 +79,6 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
         <p class="mt-2 text-xs text-gray-400">
             <span class="rune-chip rune-chip--special">特殊符文</span>
             <span class="rune-chip ml-1">普通符文</span>
-            括號內為陸服名稱
         </p>
 
         <!-- 0. 職業需求 -->
@@ -118,7 +116,7 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
                             <img :src="runeSrc(row.word)" alt="" class="h-7 w-7" />
                             <span class="text-xs text-gray-500">#{{ wordInfo.get(row.word)?.id }}</span>
                             <span class="rune-chip" :class="{ 'rune-chip--special': isSpecial(row.word) }">{{ runeLabel(row.word) }}</span>
-                            <span v-if="runeOldName[row.word]" class="text-xs text-gray-500">舊名：{{ runeOldName[row.word] }}</span>
+                            <span v-if="runeLangs.includes('tw') && runeOldName[row.word]" class="text-xs text-gray-500">舊名：{{ runeOldName[row.word] }}</span>
                         </span>
                     </template>
                 </el-table-column>
@@ -144,15 +142,14 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
                 >
                     <img :src="runeSrc(w)" alt="" class="h-6 w-6" />
                     <span class="text-xs text-gray-500">#{{ wordInfo.get(w)?.id }}</span>
-                    <span>{{ w }}</span>
-                    <span v-if="runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
-                    <span v-if="runeCnName[w]" class="text-xs text-gray-500">{{ runeCnName[w] }}</span>
+                    <span>{{ runeLabel(w) }}</span>
+                    <span v-if="runeLangs.includes('tw') && runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
                     <span class="text-xs text-gray-400">×{{ usage(w).length }}</span>
                 </button>
             </div>
             <p class="mt-4 mb-2 text-sm text-gray-300">
                 <span class="font-semibold text-accent">#{{ wordInfo.get(selectedRune)?.id }} {{ runeLabel(selectedRune) }}</span>
-                <span v-if="runeOldName[selectedRune]" class="text-xs text-gray-500">（舊名：{{ runeOldName[selectedRune] }}）</span>
+                <span v-if="runeLangs.includes('tw') && runeOldName[selectedRune]" class="text-xs text-gray-500">（舊名：{{ runeOldName[selectedRune] }}）</span>
                 用於 {{ lookupRows.length }} 套組合、{{ new Set(lookupRows.map((c) => c.arcana)).size }} 個祕法
             </p>
             <el-table :data="lookupRows" border :header-cell-style="headerStyle" :row-style="rowStyle">
@@ -189,7 +186,7 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
         <template v-else-if="mode === 'matrix'">
             <p class="mt-4 mb-2 text-xs text-gray-400">格內數字為該祕法有幾套組合使用此符文；空白表示沒有。</p>
             <el-table :data="matrixRows" border size="small" :header-cell-style="headerStyle" :row-style="rowStyle">
-                <el-table-column label="符文" width="150" fixed>
+                <el-table-column label="符文" min-width="150" fixed>
                     <template #default="{ row }">
                         <span class="rune-chip" :class="{ 'rune-chip--special': isSpecial(row.word) }">{{ runeLabel(row.word) }}</span>
                     </template>
@@ -279,7 +276,7 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
     background: #374151;
     color: #d1d5db;
     font-size: 0.8rem;
-    white-space: nowrap;
+    word-break: keep-all; /* 多語言過長時只在名稱之間換行 */
 }
 .rune-chip--icon {
     display: inline-flex;

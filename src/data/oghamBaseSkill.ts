@@ -1,4 +1,4 @@
-// 組合技對應祕法技能的原本效果（等級 1），取自 prilus 台服資料 SkillList 的 EffectDesc（2026/12）
+// 組合技對應祕法技能的原本效果（滿等 15 級），取自 prilus 台服資料 SkillList 的 EffectDesc（2026/12）
 // key 為 ogham.ts combos 的 skillName
 export const oghamBaseSkills: Record<string, string> = {
     閃電雷擊: "以施展者重擊傷害+基本傷害的1800%進行攻擊\n可攻擊距離12m\n使用注魔時,發動額外效果\n額外效果:額外傷害600%,攻擊範圍增加2m,長度增加5m,對因寒冰旋風而冰凍的敵人造成1680%的額外傷害\n冷卻時間10秒",
