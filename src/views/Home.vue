@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
 import { announcements } from "../data/changelog";
-import BirthdayMarquee from "../components/BirthdayMarquee.vue";
+import MarqueeBanner from "../components/MarqueeBanner.vue";
 
 const router = useRouter();
 
@@ -75,7 +75,7 @@ const navigateTo = (path: string) => {
 
 <template>
     <div class="home-container">
-        <BirthdayMarquee />
+        <MarqueeBanner />
 
         <section class="hero">
             <h1 class="title">
