@@ -4,6 +4,7 @@ import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
 import { simWords, simOptions, runeImg } from "../data/oghamSim";
 import { oghamRecommends, recOptions, recLabel, type RecTiers } from "../data/oghamRecommend";
+import { oghamBaseSkills } from "../data/oghamBaseSkill";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
 
@@ -213,6 +214,17 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">組合技能使用畫面</summary>
                     <!-- key：換圖時重建元素，避免大檔 webp 載入前仍顯示舊圖 -->
                     <img :key="activeCombo.inGameImg" :src="imgUrl(activeCombo.inGameImg)" alt="組合技能" class="combo-img mt-2" loading="lazy" />
+                </details>
+
+                <!-- 原本技能效果（未套用組合，供對照） -->
+                <details v-if="activeCombo && oghamBaseSkills[activeCombo.skillName]" class="mt-3">
+                    <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">
+                        {{ activeCombo.skillName }} 原本的技能效果
+                        <span class="text-xs font-normal text-gray-500">（等級 1，未套用組合）</span>
+                    </summary>
+                    <div class="mt-2 p-4 rounded-lg bg-gray-900/50 border border-gray-700">
+                        <p class="text-sm text-gray-300 leading-relaxed whitespace-pre-line">{{ oghamBaseSkills[activeCombo.skillName] }}</p>
+                    </div>
                 </details>
 
                 <!-- 點數效果按鈕 -->

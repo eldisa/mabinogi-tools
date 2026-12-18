@@ -235,7 +235,7 @@ export const simWords: SimWord[] = [
     },
     {
         id: 13,
-        name: "蓋塔爾",
+        name: "恩蓋達爾",
         icon: "ᚍ",
         iconPos: "center",
         hasArcana: false,
@@ -243,7 +243,7 @@ export const simWords: SimWord[] = [
     },
     {
         id: 14,
-        name: "恩蓋達爾",
+        name: "斯特拉夫",
         icon: "ᚎ",
         iconPos: "center",
         hasArcana: false,

@@ -15,7 +15,7 @@ export const runeCnName: Record<string, string> = {
     埃曼柯爾: "雙枝紋",
     蒂內: "青紋",
     穆因: "葡紋",
-    恩蓋達爾: "荊紋",
+    斯特拉夫: "荊紋",
     烏利恩: "冬紋",
     烏厄斯: "檀紋",
     奧恩: "棘紋",
@@ -26,5 +26,5 @@ export const runeCnName: Record<string, string> = {
     戈爾特: "藤蘿紋",
     伊芬: "蘋紋",
     埃爾姆: "杉紋",
-    蓋塔爾: "李紋",
+    恩蓋達爾: "李紋",
 };
