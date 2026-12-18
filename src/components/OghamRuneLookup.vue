@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { oghamArcanas } from "../data/ogham";
-import { simWords, runeImg } from "../data/oghamSim";
+import { simWords, runeImg, runeOldName } from "../data/oghamSim";
 import { runeCnName } from "../data/oghamRuneCn";
 
 const baseUrl = import.meta.env.BASE_URL;
@@ -116,7 +116,9 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
                     <template #default="{ row }">
                         <span class="flex items-center gap-2">
                             <img :src="runeSrc(row.word)" alt="" class="h-7 w-7" />
+                            <span class="text-xs text-gray-500">#{{ wordInfo.get(row.word)?.id }}</span>
                             <span class="rune-chip" :class="{ 'rune-chip--special': isSpecial(row.word) }">{{ runeLabel(row.word) }}</span>
+                            <span v-if="runeOldName[row.word]" class="text-xs text-gray-500">舊名：{{ runeOldName[row.word] }}</span>
                         </span>
                     </template>
                 </el-table-column>
@@ -141,13 +143,16 @@ const rowStyle = { background: "#1f2937", color: "#e5e7eb" };
                     @click="selectedRune = w"
                 >
                     <img :src="runeSrc(w)" alt="" class="h-6 w-6" />
+                    <span class="text-xs text-gray-500">#{{ wordInfo.get(w)?.id }}</span>
                     <span>{{ w }}</span>
+                    <span v-if="runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
                     <span v-if="runeCnName[w]" class="text-xs text-gray-500">{{ runeCnName[w] }}</span>
                     <span class="text-xs text-gray-400">×{{ usage(w).length }}</span>
                 </button>
             </div>
             <p class="mt-4 mb-2 text-sm text-gray-300">
-                <span class="font-semibold text-accent">{{ runeLabel(selectedRune) }}</span>
+                <span class="font-semibold text-accent">#{{ wordInfo.get(selectedRune)?.id }} {{ runeLabel(selectedRune) }}</span>
+                <span v-if="runeOldName[selectedRune]" class="text-xs text-gray-500">（舊名：{{ runeOldName[selectedRune] }}）</span>
                 用於 {{ lookupRows.length }} 套組合、{{ new Set(lookupRows.map((c) => c.arcana)).size }} 個祕法
             </p>
             <el-table :data="lookupRows" border :header-cell-style="headerStyle" :row-style="rowStyle">

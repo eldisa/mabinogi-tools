@@ -24,6 +24,9 @@ export interface SimWord {
 /** 符文官方圖示（public/oghamImage/rune-{id}.png，取自 prilus 台服資料） */
 export const runeImg = (id: number) => `oghamImage/rune-${id}.png`;
 
+// 台服 2026/12 更新改名的符文（名稱 → 舊名）；恩蓋達爾原本是 14 號，容易和新的 13 號混淆
+export const runeOldName: Record<string, string> = { 恩蓋達爾: "蓋塔爾", 斯特拉夫: "恩蓋達爾" };
+
 export interface SimArcana {
     id: number;
     name: string;

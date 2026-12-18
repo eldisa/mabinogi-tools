@@ -2,7 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
-import { simWords, simOptions, runeImg } from "../data/oghamSim";
+import { simWords, simOptions, runeImg, runeOldName } from "../data/oghamSim";
 import { oghamRecommends, recOptions, recLabel, type RecTiers } from "../data/oghamRecommend";
 import { oghamBaseSkills } from "../data/oghamBaseSkill";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
@@ -205,7 +205,9 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <div v-if="activeCombo?.words.length" class="mt-4 flex flex-wrap gap-2">
                     <div v-for="(w, i) in activeCombo.words" :key="i" class="word-tile">
                         <img v-if="runeIcon(w)" :src="runeIcon(w)" alt="" class="h-10 w-10" />
+                        <span class="text-xs text-gray-500">#{{ wordId.get(w) }}</span>
                         <span>{{ w }}</span>
+                        <span v-if="runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
                     </div>
                 </div>
 
