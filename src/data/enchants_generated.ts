@@ -1,4 +1,4 @@
-import type { Enchant, EnchantSource } from "../types/Enchant";
+import type { Enchant } from "../types/Enchant";
 
 // !! 自動產生，請勿手動修改 !!
 // 來源：OptionSet.xml + OptionSet.taiwan.txt

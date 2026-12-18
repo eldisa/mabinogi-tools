@@ -78,7 +78,6 @@ export interface WeaponWithExtras extends Weapon {
 }
 
 const isTableExpanded = ref(true);
-const selectedWeaponIds = ref<number[]>([]);
 const selectedWeapons = ref<Weapon[]>([]);
 
 const skillMap = computed(() => {

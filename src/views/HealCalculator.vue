@@ -222,7 +222,7 @@ const improveItems = computed<ImproveRow[]>(() => {
             dSonic,
             steps,
             apply: (target) => {
-                (target as Record<string, unknown>)[key] = best.value;
+                Object.assign(target, { [key]: best.value });
             },
         });
     };

@@ -251,7 +251,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                             class="text-sm text-gray-300 leading-relaxed min-h-[0.5rem]"
                             :class="i === 0 ? 'font-bold text-accent mb-1' : ''"
                         >
-                            <template v-for="(seg, j) in segs" :key="j">
+                            <template v-for="seg in segs">
                                 <span :class="seg.hi && i !== 0 ? 'text-accent font-bold' : ''">{{ seg.text }}</span>
                             </template>
                         </p>

@@ -772,10 +772,7 @@
                                     width="140"
                                     align="right"
                                     sortable
-                                    :sort-method="
-                                        (a: { materialCost: number }, b: { materialCost: number }) =>
-                                            a.materialCost - b.materialCost
-                                    "
+                                    :sort-method="sortBy('materialCost')"
                                 >
                                     <template #default="{ row }">
                                         <span :class="row.materialCost === 0 ? 'text-gray-500' : ''">
@@ -797,10 +794,7 @@
                                     width="140"
                                     align="right"
                                     sortable
-                                    :sort-method="
-                                        (a: { sellPrice: number }, b: { sellPrice: number }) =>
-                                            a.sellPrice - b.sellPrice
-                                    "
+                                    :sort-method="sortBy('sellPrice')"
                                 >
                                     <template #default="{ row }">
                                         <span :class="row.sellPrice === 0 ? 'text-gray-500' : ''">
@@ -813,7 +807,7 @@
                                     width="140"
                                     align="right"
                                     sortable
-                                    :sort-method="(a: { profit: number }, b: { profit: number }) => a.profit - b.profit"
+                                    :sort-method="sortBy('profit')"
                                 >
                                     <template #default="{ row }">
                                         <span
@@ -861,6 +855,8 @@ interface MaterialSummary {
 }
 
 const baseUrl = import.meta.env.BASE_URL;
+// el-table 欄位排序：依指定數值欄位
+const sortBy = <K extends string>(key: K) => (a: Record<K, number>, b: Record<K, number>) => a[key] - b[key];
 const TOKEN_ID = 5300217;
 
 const loadSelectedWeapons = (): number[] => {

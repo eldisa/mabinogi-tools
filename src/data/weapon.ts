@@ -1,4 +1,3 @@
-import { SkillBonus } from "../types";
 import { Weapon } from "../types/index";
 
 const weapons: Weapon[] = [

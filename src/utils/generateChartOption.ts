@@ -1,3 +1,4 @@
+import type * as echarts from "echarts";
 import { protectionData } from "../data/protectionData";
 import { CompareEntry, Debuff, MonsterEntry } from "../types";
 import { calculateMonsterStatusAfterDebuff } from "../utils/calculateDebuff";

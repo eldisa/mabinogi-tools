@@ -414,7 +414,7 @@ const handleSuggestions = (queryString: string, cb: (suggestions: SuggestionItem
 };
 
 // 處理輸入
-const handleInput = (value: string) => {
+const handleInput = () => {
     // 輸入時不做任何自動確認，等 debounce 或 Enter
 };
 

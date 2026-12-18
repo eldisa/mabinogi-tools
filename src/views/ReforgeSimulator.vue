@@ -344,6 +344,7 @@ const filteredPool = computed((): ReforgeEntry[] => {
 
 // ===== Target Selection =====
 const isTargeted = (name: string): boolean => selectedTargets.value.some((t) => t.name === name);
+const rowClassName = ({ row }: { row: ReforgeEntry }) => (isTargeted(row.name) ? "selected-row" : "");
 
 const toggleTarget = (row: ReforgeEntry) => {
     const idx = selectedTargets.value.findIndex((t) => t.name === row.name);
@@ -1045,9 +1046,7 @@ watch([simResult, rollCount, lastRoll], updateDistChart, { flush: "post" });
                         :max-height="420"
                         :header-cell-style="{ background: '#374151', color: '#d1d5db' }"
                         :row-style="{ background: '#1f2937', color: '#e5e7eb' }"
-                        :row-class-name="
-                            ({ row }: { row: ReforgeEntry }) => (isTargeted(row.name) ? 'selected-row' : '')
-                        "
+                        :row-class-name="rowClassName"
                         @row-click="(row: ReforgeEntry) => toggleTarget(row)"
                     >
                         <el-table-column width="32" align="center">
