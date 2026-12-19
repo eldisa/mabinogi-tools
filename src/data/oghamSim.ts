@@ -41,8 +41,9 @@ export interface SimPriceItem {
     thumbnail: string;
     count: number;
 }
+/** 每次重設的費用，依「已鎖定的詞條數」計（與符文等級無關，prilus 台服 OghamCost.ResetCosts） */
 export interface SimPrice {
-    rockLine: number;
+    lockCount: number;
     gold: number;
     items: SimPriceItem[];
 }
@@ -1408,7 +1409,7 @@ export const simOptions: SimOption[] = [
 ];
 export const simPrices: SimPrice[] = [
     {
-        rockLine: 0,
+        lockCount: 0,
         gold: 5000,
         items: [
             {
@@ -1419,7 +1420,7 @@ export const simPrices: SimPrice[] = [
         ],
     },
     {
-        rockLine: 1,
+        lockCount: 1,
         gold: 10000,
         items: [
             {
@@ -1435,7 +1436,7 @@ export const simPrices: SimPrice[] = [
         ],
     },
     {
-        rockLine: 2,
+        lockCount: 2,
         gold: 20000,
         items: [
             {
