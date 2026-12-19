@@ -270,7 +270,7 @@ const EFFICIENCY_DETAILS: Record<string, string> = {
     manualChargeEnhance: "突擊最終倍率 ×1.15。選擇神聖／兇猛哨兵／貓盾／靈魂解放者系列盾牌時已內建，這時開啟或關閉勾選都沒有差別（效益為 0）；沒選盾牌時才看得出價值。這裡顯示開啟 vs 關閉的整體價值，3 項各自獨立測試（不是同時開 3 個疊加）。",
     manualSmashEnhance: "「裝備」分頁的套裝勾選，目前沒有對應裝備資料自動帶出。這裡顯示開啟 vs 關閉的整體價值，跟目前是否勾選無關，3 項各自獨立測試（不是同時開 3 個疊加）。",
     erg: "效果依武器種類而定：單手斧風車基礎倍率 +100%；雙手劍沒有聚能加成。重擊的單手武器聚能（+60%）只有單手劍才有，本計算器沒有單手劍所以不計。",
-    darkErg: "效果依武器種類而定：單手斧風車基礎倍率 +100%；雙手劍沒有黑暗聚能加成。",
+    darkErg: "效果依武器種類而定：單手斧風車基礎倍率 +100%（滿 50 等；未滿請填實際 %）；雙手劍沒有黑暗聚能加成。",
     masterAbrasive: "名匠的研磨劑（最終傷害 +3%）開啟 vs 關閉的整體價值，跟目前是否勾選無關。",
     fatalPierce: "要害貫通：最終傷害 +15%，且穿刺等級 +1（需套用破防結果才有穿刺的部分）。開啟 vs 關閉的整體價值。",
     hymnBattlefield: "聖詠演奏：把戰場的序曲 % 的 10% 再加進額外傷害那一桶；需戰場的序曲有發動且有填 %。開啟 vs 關閉的整體價值。",
@@ -409,7 +409,7 @@ const oghamSynergyText = computed(() => {
         return `盾崩強襲：要塞（${score} 點）\n• 風車倍率 +${5 + 5 * step}%（150% → ${150 + 5 + 5 * step}%）\n• 基礎傷害倍率 +${200 + 100 * step}%、防禦力倍率 +300%、最大生命倍率 +50%\n• 不進公式的效果：要塞化每層犧牲獲取量 +${10 + 5 * step}%（最多 3 層、15 秒）、攻擊範圍 6m／150 度、累計冷卻上限 12 秒`;
     }
     if (settings.ogham.synergy === "execution") {
-        return `光輝的斷罪：執行（${score} 點）\n• 常時以第 3 階段運作，基礎傷害／防禦力／最大生命倍率 ×${(1.1 + 0.1 * step).toFixed(1)}\n• 不進公式的效果：高潔誓約下每次獲得 4 犧牲、冷卻 2.5 秒、技能位移距離 ${(6 + 0.5 * step).toFixed(1)}m`;
+        return `光輝的斷罪：執行（${score} 點）\n• 常時以第 3 階段運作，基礎傷害／防禦力／最大生命倍率 ×${(1.1 + 0.1 * step).toFixed(1)}（斷罪詞條另外加算，不乘組合倍率）\n• 不進公式的效果：高潔誓約下每次獲得 4 犧牲、冷卻 2.5 秒、技能位移距離 ${(6 + 0.5 * step).toFixed(1)}m`;
     }
     return "";
 });
@@ -537,10 +537,10 @@ const skillImageId = (skillId: (typeof ALL_SKILL_META)[number]["id"]): number =>
 
 /** 最終面板每個條目點擊 info 顯示的詳細說明（公式結構，非即時代入數值） */
 const RESULT_DETAILS: Record<string, string> = {
-    cleanMaxDamage: "乾淨最大傷害 = 面板最大傷害 − 面板內不吃攻擊係數的常數部分（一代宗師、精靈武器強化）。髒髒總和不在無狀態面板內，不扣。",
+    cleanMaxDamage: "乾淨最大傷害 = 面板最大傷害 − 面板內不吃攻擊係數的常數部分（精靈武器強化）。髒髒總和不在無狀態面板內，不扣。",
     dirtyMaxDamageTotal: "髒髒總和 = 變身（含細工等級）+ 寵物加成 + 辦桌 + 活動加成 + 聖水大傷，這些非常態的加成不在無狀態面板內，另外加在乾淨最大傷害上，一起吃攻擊係數（藥水/三項注魔）；來源在「角色與攻擊力」分頁設定。",
     constantAttackPower:
-        "常數攻擊力 = 一代宗師（+30）+ 精靈武器攻擊力強化（依武器種類）（兩者都先從面板扣掉再加回這裡）+ 秘法同步獎勵（聖盾無此加成，恆為 0）+ 盾牌固定加成（如鍋子 +40），不吃攻擊係數（髒髒總和才吃）。",
+        "常數攻擊力 = 精靈武器攻擊力強化（依武器種類，先從面板扣掉再加回這裡）+ 秘法同步獎勵（聖盾無此加成，恆為 0）+ 盾牌固定加成（如鍋子 +40），不吃攻擊係數（髒髒總和才吃）。",
     finalMaxDamage:
         "最終最大傷害 = ((乾淨最大傷害 + 髒髒總和) × 攻擊係數 + 常數攻擊力) × (1+戰場%×係數) × (1+特殊樂譜%×係數) × (1+狀態支援%×係數) × (1+力量團聚%×係數)。這裡顯示的是遊戲面板的整數（每一步無條件捨去：攻擊水 → 狀態支援 → 戰場 → 戰吼 → 團聚），技能傷害與總輸出用未捨去的連續值計算。",
     maxHp: "最大生命值 = 角色基本數值.最大生命值 + 聖水HP加總（若「我的面板含聖水」未勾選）+ 盾牌固定HP（如靈魂解放者盾牌+1000）+ 高潔誓約加成（若數值基準=原始面板）。",
@@ -1124,10 +1124,6 @@ onMounted(() => {
 
                             <div class="field-section-label">常數攻擊力</div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.dirtyMaxDamage.masterGradeActive" :disabled="settings.dirtyMaxDamage.panelAlreadyIncludesDirty" />
-                                <span class="switch-label">一代宗師已滿（+30）</span>
-                            </div>
-                            <div class="field-row">
                                 <el-checkbox v-model="settings.spiritWeaponAttackActive" />
                                 <span class="switch-label">精靈武器攻擊力強化（依武器種類：雙手劍+50，單手斧+40）</span>
                             </div>
@@ -1207,8 +1203,9 @@ onMounted(() => {
                                 <span class="switch-label">聚能已滿（單手斧：風車+100%）</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.darkErgActive" />
-                                <span class="switch-label">黑暗聚能已滿（單手斧：風車+100%）</span>
+                                <label class="field-label">黑暗聚能</label>
+                                <el-input-number v-model="settings.darkErgPercent" :min="0" :max="100" size="small" class="field-select" />
+                                <span class="switch-label">單手斧風車基礎倍率 +%（滿 50 等 = 100）</span>
                             </div>
 
                             <div class="field-section-label">盾牌</div>
@@ -1314,6 +1311,10 @@ onMounted(() => {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.chargeMasterTitleActive" />
                                 <span class="switch-label">突擊大師稱號（突擊傷害 +15%，與突擊套裝 ×1.15 各自獨立相乘；盾擊衝鋒借用的突擊傷害也會吃到）</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.examinationTraceActive" />
+                                <span class="switch-label">審視的痕跡（秘法技能借用的風車／突擊部分 ×1.10，實測推得；聖域展開、犧牲懲戒不受影響）</span>
                             </div>
 
                             <div class="field-section-label">連續技卡片（只能裝備一張，秘法技能不吃加成）</div>
