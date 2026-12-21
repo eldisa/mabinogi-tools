@@ -340,6 +340,10 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                                 <span v-if="recRanks(row).special" class="rec-badge rec-badge--special">橘 #{{ recRanks(row).special }}</span>
                                 <span v-if="recRanks(row).normal" class="rec-badge rec-badge--normal">灰 #{{ recRanks(row).normal }}</span>
                             </div>
+                            <div v-if="row.note" class="flex items-start gap-1 text-xs text-gray-400 mt-0.5 pl-5">
+                                <el-icon class="text-accent mt-0.5 flex-shrink-0"><InfoFilled /></el-icon>
+                                <span>{{ row.note }}</span>
+                            </div>
                             <div v-if="showKo" class="text-xs text-gray-500 mt-0.5 pl-5">{{ row.optionKo }}</div>
                         </template>
                     </el-table-column>

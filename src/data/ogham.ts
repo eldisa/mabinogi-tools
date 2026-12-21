@@ -10,6 +10,8 @@ export interface OghamComboEffect {
     base: string;
     skillName?: string;
     skillIcon?: string;
+    /** 補充說明，顯示為 info 提示 */
+    note?: string;
 }
 export interface OghamCombo {
     id: number;
@@ -297,6 +299,7 @@ export const oghamArcanas: OghamArcana[] = [
                 option: "救贖的迴聲 傷害值倍率增加",
                 optionKo: "구원의 메아리 대미지 배율 증가",
                 base: "400%",
+                note: "遊戲內原本標示為 4%，韓服 2026/10/15 修正標示單位錯字為 400%（能力本身未調整）",
                 special: true,
                 skillName: "救贖的迴聲",
                 skillIcon: "oghamImage/img-1762278413895.webp",
