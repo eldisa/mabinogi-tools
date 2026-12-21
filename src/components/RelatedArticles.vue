@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { articles } from "../data/articles";
+import { articles, sites } from "../data/articles";
 import ArticleList from "./ArticleList.vue";
 
-// 依目前路由列出 tools 有填這頁的文章，沒有就不顯示
+// 依目前路由列出 tools 有填這頁的網站與文章，沒有就不顯示
 const route = useRoute();
-const related = computed(() => articles.filter((a) => a.tools?.includes(route.path)));
+const related = computed(() => [...sites, ...articles].filter((a) => a.tools?.includes(route.path)));
 </script>
 
 <template>
     <details v-if="related.length" class="related-articles">
-        <summary>相關文章（{{ related.length }}）</summary>
-        <ArticleList :articles="related" />
-        <RouterLink to="/articles" class="more">查看全部推薦文章 →</RouterLink>
+        <summary>相關網站／文章（{{ related.length }}）</summary>
+        <ArticleList :items="related" />
+        <RouterLink to="/articles" class="more">查看全部推薦網站／文章 →</RouterLink>
     </details>
 </template>
 

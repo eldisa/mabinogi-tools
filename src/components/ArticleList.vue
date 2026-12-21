@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { kindLabel, regionLabel, type Article } from "../data/articles";
+import { kindLabel, regionLabel, type Article, type Site } from "../data/articles";
 
-defineProps<{ articles: Article[] }>();
+// 網站沒有類型、來源、日期，有填才顯示
+defineProps<{ items: (Site & Partial<Article>)[] }>();
 </script>
 
 <template>
     <ul class="article-list">
-        <li v-for="item in articles" :key="item.url" class="article-item">
+        <li v-for="item in items" :key="item.url" class="article-item">
             <a :href="item.url" target="_blank" rel="noopener noreferrer" class="article-title">{{ item.title }}</a>
             <p v-if="item.note" class="article-note">{{ item.note }}</p>
-            <div class="article-meta">
-                <span class="badge">{{ kindLabel[item.kind] }}</span>
+            <div v-if="item.kind || item.region || item.source || item.date || item.tags?.length" class="article-meta">
+                <span v-if="item.kind" class="badge">{{ kindLabel[item.kind] }}</span>
                 <span v-if="item.region" class="badge">{{ regionLabel[item.region] }}</span>
-                <span>{{ item.source }}</span>
-                <span class="date">{{ item.date }}</span>
+                <span v-if="item.source">{{ item.source }}</span>
+                <span v-if="item.date" class="date">{{ item.date }}</span>
                 <span v-for="tag in item.tags" :key="tag" class="tag">#{{ tag }}</span>
             </div>
         </li>

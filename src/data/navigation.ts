@@ -90,7 +90,7 @@ export const sidebarExtras: NavGroup = {
     label: "其他",
     items: [
         { title: "更新紀錄", path: "/changelog", icon: icon(Document), keywords: ["公告", "changelog", "近況", "規劃", "todo"] },
-        { title: "推薦文章", path: "/articles", icon: icon(Reading), keywords: ["文章", "攻略", "影片", "改版", "kidmao"] },
+        { title: "推薦網站／文章", path: "/articles", icon: icon(Reading), keywords: ["網站", "工具站", "資料站", "文章", "攻略", "影片", "改版", "kidmao", "prilus"] },
         { title: "贊助", path: "/sponsor", icon: icon(Coffee), keywords: ["贊助", "donate"] },
         { title: "About", path: "/about", icon: icon(InfoFilled), keywords: ["關於"] },
     ],
