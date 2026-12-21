@@ -9,6 +9,10 @@ export interface Announcement {
 export interface TodoItem {
     title: string;
     status: "planned" | "in_progress";
+    /** 一句話說明目前進度或要做什麼 */
+    note?: string;
+    /** 已有頁面時連過去（例如進行中的功能） */
+    path?: string;
 }
 
 export const announcements: Announcement[] = [
@@ -62,7 +66,7 @@ export const announcements: Announcement[] = [
 ];
 
 export const todoItems: TodoItem[] = [
-    { title: "頂裝差距", status: "in_progress" },
+    { title: "頂裝差距", status: "in_progress", path: "/gear-gap" },
     { title: "普洛貓計算機整合", status: "planned" },
     { title: "名片系統", status: "planned" },
 ];
