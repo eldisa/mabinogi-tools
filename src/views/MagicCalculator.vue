@@ -26,7 +26,6 @@ const WEAPON_BASE = {
     soul_book: { weapon_eval: 0.56 },
     none: { weapon_eval: 0 },
 } as const;
-type WeaponKey = keyof typeof WEAPON_BASE;
 
 const TITLES_DATA = {
     // 第一稱號
