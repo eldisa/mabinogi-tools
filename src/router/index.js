@@ -33,7 +33,7 @@ import ArmorBreakTraining from '../views/ArmorBreakTraining.vue';
 import ProtectionBreakView from '../views/ProtectionBreakView.vue';
 import SponsorView from '../views/SponsorView.vue';
 import Changelog from '../views/Changelog.vue';
-import ArticlesView from '../views/ArticlesView.vue';
+// import ArticlesView from '../views/ArticlesView.vue';
 import TradeCalculator from '../views/TradeCalculator.vue';
 import PriceCheck from '../views/PriceCheck.vue';
 import Settings from '../views/Settings.vue';
@@ -67,11 +67,12 @@ const routes = [
             name: '更新紀錄',
             component: Changelog
         },
-        {
-            path: '/articles',
-            name: '推薦網站／文章',
-            component: ArticlesView
-        },
+        // 推薦網站／文章暫不上線
+        // {
+        //     path: '/articles',
+        //     name: '推薦網站／文章',
+        //     component: ArticlesView
+        // },
         {
             path: '/material-simulator',
             name: '材料計算機',

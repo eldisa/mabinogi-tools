@@ -2,7 +2,7 @@ import { markRaw, type Component } from "vue";
 import {
     SetUp, Box, Money, TrendCharts, MagicStick, Medal, Handbag, House, Van, Coin,
     Present, Star, Headset, DataAnalysis, Umbrella, Lightning, Trophy, Coffee,
-    InfoFilled, Document, Reading,
+    InfoFilled, Document, // Reading（推薦網站／文章恢復時加回）
 } from "@element-plus/icons-vue";
 
 export interface NavItem {
@@ -90,7 +90,8 @@ export const sidebarExtras: NavGroup = {
     label: "其他",
     items: [
         { title: "更新紀錄", path: "/changelog", icon: icon(Document), keywords: ["公告", "changelog", "近況", "規劃", "todo"] },
-        { title: "推薦網站／文章", path: "/articles", icon: icon(Reading), keywords: ["網站", "工具站", "資料站", "文章", "攻略", "影片", "改版", "kidmao", "prilus"] },
+        // 推薦網站／文章暫不上線，內容準備好再打開（Home.vue、router 也一起）
+        // { title: "推薦網站／文章", path: "/articles", icon: icon(Reading), keywords: ["網站", "工具站", "資料站", "文章", "攻略", "影片", "改版", "kidmao", "prilus"] },
         { title: "贊助", path: "/sponsor", icon: icon(Coffee), keywords: ["贊助", "donate"] },
         { title: "About", path: "/about", icon: icon(InfoFilled), keywords: ["關於"] },
     ],
