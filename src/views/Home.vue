@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
-import { announcements } from "../data/changelog";
+import { announcements, todoItems } from "../data/changelog";
 import MarqueeBanner from "../components/MarqueeBanner.vue";
 import NavSearch from "../components/NavSearch.vue";
 import { navGroups } from "../data/navigation";
@@ -8,6 +8,11 @@ import { navGroups } from "../data/navigation";
 const router = useRouter();
 
 const latestAnnouncements = announcements.slice(0, 3);
+// 進行中全列，再補最多 2 個接下來要做的
+const currentTodos = [
+    ...todoItems.filter((t) => t.status === "in_progress"),
+    ...todoItems.filter((t) => t.status === "planned").slice(0, 2),
+];
 
 const typeLabel: Record<string, string> = { new: "新功能", fix: "修正", update: "更新" };
 const typeClass: Record<string, string> = { new: "badge-new", fix: "badge-fix", update: "badge-update" };
@@ -37,19 +42,37 @@ const navigateTo = (path: string) => {
             <NavSearch />
         </section>
 
-        <section class="announcements">
-            <div class="announcements-header">
-                <h2 class="section-title">最新公告</h2>
-                <button class="view-all" @click="router.push('/changelog')">查看全部 →</button>
-            </div>
-            <ul class="announcement-list">
-                <li v-for="(item, i) in latestAnnouncements" :key="i" class="announcement-item">
-                    <span class="ann-date">{{ item.date }}</span>
-                    <span :class="['badge', typeClass[item.type]]">{{ typeLabel[item.type] }}</span>
-                    <span class="ann-text">{{ item.text }}</span>
-                </li>
-            </ul>
-        </section>
+        <div class="home-news">
+            <section class="announcements">
+                <div class="announcements-header">
+                    <h2 class="section-title">最新公告</h2>
+                    <button class="view-all" @click="router.push('/changelog')">查看全部 →</button>
+                </div>
+                <ul class="announcement-list">
+                    <li v-for="(item, i) in latestAnnouncements" :key="i" class="announcement-item">
+                        <span class="ann-date">{{ item.date }}</span>
+                        <span :class="['badge', typeClass[item.type]]">{{ typeLabel[item.type] }}</span>
+                        <span class="ann-text">{{ item.text }}</span>
+                    </li>
+                </ul>
+            </section>
+
+            <section class="announcements">
+                <div class="announcements-header">
+                    <h2 class="section-title">近況</h2>
+                    <button class="view-all" @click="router.push('/changelog')">完整規劃 →</button>
+                </div>
+                <ul class="announcement-list">
+                    <li v-for="item in currentTodos" :key="item.title" class="announcement-item">
+                        <span :class="['badge', item.status === 'in_progress' ? 'badge-doing' : 'badge-planned']">
+                            {{ item.status === "in_progress" ? "進行中" : "接下來" }}
+                        </span>
+                        <RouterLink v-if="item.path" :to="item.path" class="ann-text ann-link">{{ item.title }}</RouterLink>
+                        <span v-else class="ann-text">{{ item.title }}</span>
+                    </li>
+                </ul>
+            </section>
+        </div>
 
         <section v-for="group in groups" :key="group.label" class="features">
             <h2 class="section-title">{{ group.label }}</h2>
@@ -82,6 +105,7 @@ const navigateTo = (path: string) => {
                 <div class="info-actions">
                     <el-button type="primary" plain @click="navigateTo('/about')">了解更多</el-button>
                     <el-button plain @click="navigateTo('/changelog')">更新紀錄</el-button>
+                    <el-button plain @click="navigateTo('/articles')">推薦文章</el-button>
                     <el-button plain @click="navigateTo('/sponsor')">💙 贊助支持</el-button>
                 </div>
             </div>
@@ -128,8 +152,15 @@ const navigateTo = (path: string) => {
 }
 
 /* 公告區 */
-.announcements {
+.home-news {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 1.5rem;
     margin-top: 2rem;
+}
+
+@media (max-width: 768px) {
+    .home-news { grid-template-columns: 1fr; }
 }
 
 .announcements-header {
@@ -188,6 +219,11 @@ const navigateTo = (path: string) => {
 .badge-new    { background: #14532d; color: #4ade80; }
 .badge-fix    { background: #450a0a; color: #f87171; }
 .badge-update { background: #422006; color: #fbbf24; }
+.badge-doing   { background: #3b1f5e; color: #c4b5fd; }
+.badge-planned { background: #1e3a5f; color: #93c5fd; }
+
+.ann-link { color: #fbbf24; text-decoration: none; }
+.ann-link:hover { text-decoration: underline; }
 
 .ann-text {
     color: #e5e7eb;
