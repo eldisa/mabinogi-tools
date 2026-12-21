@@ -70,7 +70,7 @@ export const navGroups: NavGroup[] = [
             { title: "治癒計算機", path: "/heal-calculator", icon: icon(MagicStick), note: "暫譯・公式還原自第三方網站", description: "治癒之手／組隊治癒（救贖的迴聲）效果計算", keywords: ["治癒", "補血", "治癒之手", "heal"] },
             { title: "煉金術傷害計算器", path: "/alchemy-calculator", icon: icon(DataAnalysis), description: "水炮／火焰噴射／高壓火爆等鍊金技能傷害、裝備比較與傷害效益", keywords: ["煉金", "鍊金", "水炮", "火焰噴射", "alchemy"] },
             { title: "聖盾騎士傷害計算器", path: "/shield-knight", icon: icon(Umbrella), note: "MVP・技能倍率尚未對照實測傷害校正", description: "從角色與裝備一路拆解到技能傷害", keywords: ["聖盾", "騎士", "shield knight", "光輝斷罪"] },
-            { title: "魔法傷害計算器", path: "/magic-calculator", icon: icon(Lightning), note: "公式來自玩家實測整理", description: "大法師（Arch-Mage）魔法技能傷害模擬", keywords: ["魔法", "法師", "大法師", "arch-mage", "magic"] },
+            { title: "魔法傷害計算器", path: "/magic-calculator", icon: icon(Lightning), note: "公式來自玩家實測整理", description: "火焰／雷矢／組合箭／雷擊／火球／冰刃與秘法技能的傷害拆解", keywords: ["魔法", "法師", "大法師", "黑魔", "縛魂者", "arch-mage", "magic"] },
         ],
     },
     {
