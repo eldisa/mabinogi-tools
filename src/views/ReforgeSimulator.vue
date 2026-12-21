@@ -444,8 +444,16 @@ const onEquipTypeChange = (id: string) => {
     if (eq) selectEquipType(eq);
 };
 
+// 道具或種族限制改變時，僅移除新詞條池已不存在的目標，其餘保留並重新校正最低等級範圍
 watch([selectedToolIdx, selectedRace], () => {
-    selectedTargets.value = [];
+    const validNames = new Set(activePool.value.map((e) => e.name));
+    selectedTargets.value = selectedTargets.value
+        .filter((t) => validNames.has(t.name))
+        .map((t) => {
+            const lo = getToolMinForEntry(t.entry);
+            const hi = maxSettableMinLevel(t.entry);
+            return { ...t, minLevel: Math.max(lo, Math.min(hi, t.minLevel)) };
+        });
 });
 
 // 選好裝備後自動縮起裝備卡
@@ -482,6 +490,7 @@ interface RollState {
     items: RollResultItem[];
     isSuccess: boolean;
     thisRunCount: number; // 本次花了幾次
+    isAuto: boolean; // 是否來自自動細工
 }
 
 const lastRoll = ref<RollState | null>(null);
@@ -544,7 +553,7 @@ const performRoll = () => {
     const success = checkTargets(items);
     if (success) successCount.value++;
     rollCount.value++;
-    lastRoll.value = { items, isSuccess: success, thisRunCount: 1 };
+    lastRoll.value = { items, isSuccess: success, thisRunCount: 1, isAuto: false };
 };
 
 /**
@@ -613,7 +622,7 @@ const performAutoRoll = () => {
 
     rollCount.value += count;
     successCount.value++;
-    lastRoll.value = { items: constructWinningRoll(), isSuccess: true, thisRunCount: count };
+    lastRoll.value = { items: constructWinningRoll(), isSuccess: true, thisRunCount: count, isAuto: true };
 };
 
 const doRoll = () => {
@@ -1239,7 +1248,7 @@ watch([simResult, rollCount, lastRoll], updateDistChart, { flush: "post" });
 
                         <!-- 本次花了幾次（自動模式才顯示） -->
                         <div
-                            v-if="lastRoll.thisRunCount > 1"
+                            v-if="lastRoll.isAuto"
                             class="mb-3 flex flex-wrap items-center gap-3 px-1 text-sm"
                         >
                             <span class="text-gray-400">本次花了</span>
