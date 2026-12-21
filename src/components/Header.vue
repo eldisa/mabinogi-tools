@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import { useAuthStore } from "../stores/auth";
+import { useAuthStore, LOGIN_UI_ENABLED } from "../stores/auth";
 
 defineEmits<{
     toggleSidebar: [];
@@ -52,7 +52,7 @@ function logout() {
             <h1 class="text-xl font-semibold text-gray-100 hover:text-yellow-400 transition-colors">瑪奇小工具</h1>
         </div>
 
-        <div class="ml-auto relative">
+        <div v-if="LOGIN_UI_ENABLED" class="ml-auto relative">
             <button
                 v-if="!authStore.isLoggedIn"
                 @click="toggleMenu"
