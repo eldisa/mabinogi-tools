@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
-import type { Monster } from "../types";
+import { ref, watch } from "vue";
 import WeaponSelector from "./WeaponSelector.vue";
 import DamageChart from "./DamageChart.vue";
 import skills from "../data/skills";
 import talents from "../data/talent";
-import { Skill, SkillBonus, Talent, Weapon, DamageType } from "../types/index";
+import { Skill, Weapon } from "../types/index";
 
 type TalentTabs = {
     name: string;

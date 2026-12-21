@@ -547,7 +547,7 @@ def convert(xml_path: Path, trans_path: Path, output_path: Path) -> None:
 
     # ── 4. 輸出 TypeScript ───────────────────────────────────
     lines: list[str] = []
-    lines.append('import type { Enchant, EnchantSource } from "../types/Enchant";')
+    lines.append('import type { Enchant } from "../types/Enchant";')
     lines.append("")
     lines.append("// !! 自動產生，請勿手動修改 !!")
     lines.append("// 來源：OptionSet.xml + OptionSet.taiwan.txt")

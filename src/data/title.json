@@ -5710,6 +5710,29 @@
       ]
     },
     {
+      "ID": "5042",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "秋收第1賽季挑戰者",
+      "MaleName": "秋收第1賽季挑戰者",
+      "FemaleName": "秋收第1賽季挑戰者",
+      "UniName": "秋收第1賽季挑戰者",
+      "Desc": "給達成貿易秋收第1賽季挑戰者等級玩家的光榮第2稱號.可與其他一般稱號一起使用",
+      "Hint": "給達成貿易秋收第1賽季挑戰者等級玩家的光榮第2稱號.可與其他一般稱號一起使用",
+      "EffectDescription": "移動速度提高 3%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "move_speed",
+          "value": 3
+        }
+      ]
+    },
+    {
       "ID": "8000",
       "Type": "7",
       "Exclusive": "0",
@@ -6932,8 +6955,8 @@
           "value": 300
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.03
+          "id": "gather_speed",
+          "value": 3
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -8134,8 +8157,8 @@
           "value": 30
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.04
+          "id": "gather_speed",
+          "value": 4
         }
       ]
     },
@@ -8370,8 +8393,8 @@
       },
       "abilities": [
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.1
+          "id": "gather_speed",
+          "value": 10
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -8418,8 +8441,8 @@
       },
       "abilities": [
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -8825,6 +8848,18 @@
         },
         {
           "id": "buff_bonus",
+          "value": 4
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 4
+        },
+        {
+          "id": "blacksmith_quality",
+          "value": 4
+        },
+        {
+          "id": "AddRefineSuccessRate",
           "value": 4
         }
       ]
@@ -9440,6 +9475,18 @@
         },
         {
           "id": "buff_bonus",
+          "value": 4
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 4
+        },
+        {
+          "id": "blacksmith_quality",
+          "value": 4
+        },
+        {
+          "id": "AddRefineSuccessRate",
           "value": 4
         }
       ]
@@ -11080,8 +11127,8 @@
           "value": 5
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -11230,6 +11277,14 @@
         {
           "id": "earth_alchemy_damage",
           "value": 15
+        },
+        {
+          "id": "hydra_time",
+          "value": 15
+        },
+        {
+          "id": "hydra_range",
+          "value": 1
         }
       ]
     },
@@ -12685,6 +12740,144 @@
       ]
     },
     {
+      "ID": "8209",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "海洋水族館",
+      "MaleName": "海洋水族館",
+      "FemaleName": "海洋水族館",
+      "UniName": "海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "8210",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "單純的海洋水族館",
+      "MaleName": "單純的海洋水族館",
+      "FemaleName": "單純的海洋水族館",
+      "UniName": "單純的海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "8211",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "優雅的海洋水族館",
+      "MaleName": "優雅的海洋水族館",
+      "FemaleName": "優雅的海洋水族館",
+      "UniName": "優雅的海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "8212",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "清雅的海洋水族館",
+      "MaleName": "清雅的海洋水族館",
+      "FemaleName": "清雅的海洋水族館",
+      "UniName": "清雅的海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "8213",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "高貴的海洋水族館",
+      "MaleName": "高貴的海洋水族館",
+      "FemaleName": "高貴的海洋水族館",
+      "UniName": "高貴的海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "8214",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "燦爛的海洋水族館",
+      "MaleName": "燦爛的海洋水族館",
+      "FemaleName": "燦爛的海洋水族館",
+      "UniName": "燦爛的海洋水族館",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "9000",
       "Type": "7",
       "Exclusive": "0",
@@ -13326,8 +13519,8 @@
           "value": 100
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -14803,6 +14996,14 @@
         {
           "id": "buff_bonus",
           "value": 3
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "AddRefineSuccessRate",
+          "value": 3
         }
       ]
     },
@@ -15233,6 +15434,14 @@
         {
           "id": "BeltaneEXP",
           "value": 150
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -15328,6 +15537,14 @@
         {
           "id": "BeltaneEXP",
           "value": 200
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -15427,6 +15644,14 @@
         {
           "id": "BeltaneEXP",
           "value": 200
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -15526,6 +15751,14 @@
         {
           "id": "BeltaneEXP",
           "value": 250
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -15625,6 +15858,14 @@
         {
           "id": "BeltaneEXP",
           "value": 250
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -15724,6 +15965,14 @@
         {
           "id": "BeltaneEXP",
           "value": 300
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -16521,8 +16770,8 @@
           "value": 1
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.12
+          "id": "gather_speed",
+          "value": 12
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -16605,6 +16854,10 @@
         {
           "id": "magic_protection",
           "value": 3
+        },
+        {
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -16820,6 +17073,10 @@
         {
           "id": "BeltaneEXP",
           "value": 150
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -16919,6 +17176,10 @@
         {
           "id": "BeltaneEXP",
           "value": 200
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -17018,6 +17279,10 @@
         {
           "id": "BeltaneEXP",
           "value": 250
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -17117,6 +17382,10 @@
         {
           "id": "BeltaneEXP",
           "value": 250
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -17558,6 +17827,18 @@
         {
           "id": "buff_bonus",
           "value": 3
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "blacksmith_quality",
+          "value": 3
+        },
+        {
+          "id": "AddRefineSuccessRate",
+          "value": 3
         }
       ]
     },
@@ -17772,8 +18053,8 @@
           "value": 636
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -19111,8 +19392,8 @@
           "value": 5
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -19739,12 +20020,16 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
           "value": 150
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -19797,8 +20082,8 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -20789,8 +21074,8 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -21107,12 +21392,16 @@
           "value": 2
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.1
+          "id": "gather_speed",
+          "value": 10
         },
         {
           "id": "AddCollectingSuccessRate",
           "value": 1000
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -21195,12 +21484,16 @@
           "value": 2
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.1
+          "id": "gather_speed",
+          "value": 10
         },
         {
           "id": "AddCollectingSuccessRate",
           "value": 1000
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -21421,6 +21714,96 @@
       ]
     },
     {
+      "ID": "9211",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "愛爾琳通行證賽季3征服者",
+      "MaleName": "愛爾琳通行證賽季3征服者",
+      "FemaleName": "愛爾琳通行證賽季3征服者",
+      "UniName": "愛爾琳通行證賽季3征服者",
+      "Desc": "發放給愛爾琳通行證賽季3達成全階段的米列希安的稱號.",
+      "Hint": "發放給愛爾琳通行證賽季3達成全階段的米列希安的稱號.",
+      "EffectDescription": "最大傷害增加35\\n魔法攻擊力增加45\\n暴擊率 增加8%\\n音樂增益技能效果增加5 \\n防禦增加10\\n保護增加8\\n魔法防禦增加10\\n魔法保護增加8\\n水/火/風/土屬性鍊金術傷害增加14 ",
+      "Duration": "43200",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 35
+        },
+        {
+          "id": "magic_attack",
+          "value": 45
+        },
+        {
+          "id": "critical",
+          "value": 8
+        },
+        {
+          "id": "musicbuff_bonus",
+          "value": 5
+        },
+        {
+          "id": "defense",
+          "value": 10
+        },
+        {
+          "id": "protection",
+          "value": 8
+        },
+        {
+          "id": "magic_defense",
+          "value": 10
+        },
+        {
+          "id": "magic_protection",
+          "value": 8
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 14
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 14
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 14
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 14
+        }
+      ]
+    },
+    {
+      "ID": "9212",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "刺激的水炮",
+      "MaleName": "刺激的水炮",
+      "FemaleName": "刺激的水炮",
+      "UniName": "刺激的水炮",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "9213",
       "Type": "7",
       "Exclusive": "0",
@@ -21522,6 +21905,98 @@
       ]
     },
     {
+      "ID": "9215",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "解放感",
+      "MaleName": "解放感",
+      "FemaleName": "解放感",
+      "UniName": "解放感",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9225",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "耀眼的冬日星光",
+      "MaleName": "耀眼的冬日星光",
+      "FemaleName": "耀眼的冬日星光",
+      "UniName": "耀眼的冬日星光",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9226",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "愛的流星雨",
+      "MaleName": "愛的流星雨",
+      "FemaleName": "愛的流星雨",
+      "UniName": "愛的流星雨",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用..",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用..",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9229",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "愛是點點滴滴",
+      "MaleName": "愛是點點滴滴",
+      "FemaleName": "愛是點點滴滴",
+      "UniName": "愛是點點滴滴",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用..",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用..",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "9230",
       "Type": "7",
       "Exclusive": "0",
@@ -21572,6 +22047,566 @@
       "OptionTitleImage": "/second_title/GUI_title_sleep.dds",
       "ImagePosX": "0",
       "ImagePosY": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9233",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "啾啾啾啾小雞",
+      "MaleName": "啾啾啾啾小雞",
+      "FemaleName": "啾啾啾啾小雞",
+      "UniName": "啾啾啾啾小雞",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9234",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "納里",
+      "MaleName": "納里",
+      "FemaleName": "納里",
+      "UniName": "納里",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "音樂增益技能效果增加9 \\n音樂技能持續時間增加10",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "musicbuff_bonus",
+          "value": 9
+        },
+        {
+          "id": "musicbuff_duration",
+          "value": 10
+        }
+      ]
+    },
+    {
+      "ID": "9235",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "艾德翰",
+      "MaleName": "艾德翰",
+      "FemaleName": "艾德翰",
+      "UniName": "艾德翰",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "最大傷害增加25\\n暴擊傷害增加2%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 25
+        },
+        {
+          "id": "critical_damage",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "ID": "9236",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "貝瑞克希德",
+      "MaleName": "貝瑞克希德",
+      "FemaleName": "貝瑞克希德",
+      "UniName": "貝瑞克希德",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "魔法攻擊力增加50\\n魔法施展速度增加5%\\n最大魔法值增加100",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "magic_attack",
+          "value": 50
+        },
+        {
+          "id": "magicfastcasting",
+          "value": 5
+        },
+        {
+          "id": "MP",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "ID": "9237",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "多琳",
+      "MaleName": "多琳",
+      "FemaleName": "多琳",
+      "UniName": "多琳",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "所有屬性鍊金術傷害增加23\\n最大生命值增加100\\n最大魔法值增加100\\n最大耐力值增加100",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "water_alchemy_damage",
+          "value": 23
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 23
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 23
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 23
+        },
+        {
+          "id": "HP",
+          "value": 100
+        },
+        {
+          "id": "MP",
+          "value": 100
+        },
+        {
+          "id": "SP",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "ID": "9238",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "馬努斯",
+      "MaleName": "馬努斯",
+      "FemaleName": "馬努斯",
+      "UniName": "馬努斯",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "以治癒效果 5%療傷\\n治癒效果增加20%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "WoundhealingUp",
+          "value": 5
+        },
+        {
+          "id": "HealingUp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "ID": "9239",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "汪舞步喵舞步",
+      "MaleName": "汪舞步喵舞步",
+      "FemaleName": "汪舞步 喵舞步",
+      "UniName": "汪舞步喵舞步",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9240",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "春花蝴蝶",
+      "MaleName": "春花蝴蝶",
+      "FemaleName": "春花蝴蝶",
+      "UniName": "春花蝴蝶",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9243",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "燦爛的女武神",
+      "MaleName": "燦爛的女武神",
+      "FemaleName": "燦爛的女武神",
+      "UniName": "燦爛的女武神",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9244",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "藍色女武神",
+      "MaleName": "藍色女武神",
+      "FemaleName": "藍色女武神",
+      "UniName": "藍色女武神",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9245",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "黑暗女武神",
+      "MaleName": "黑暗女武神",
+      "FemaleName": "黑暗女武神",
+      "UniName": "黑暗女武神",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9246",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "深紅女武神",
+      "MaleName": "深紅女武神",
+      "FemaleName": "深紅女武神",
+      "UniName": "深紅女武神",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9247",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "純白女武神",
+      "MaleName": "純白女武神",
+      "FemaleName": "純白女武神",
+      "UniName": "純白女武神",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9255",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "米希爾",
+      "MaleName": "米希爾",
+      "FemaleName": "米希爾",
+      "UniName": "米希爾",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "基本效果\\n最大傷害值增加15\\n智力增加20\\n\\n幻變槍手額外效果\\n雙槍最大傷害增加25\\n彈雨每1發傷害值倍率增加10%\\n雙槍射擊維持時間增加5秒\\n暴擊傷害增加3%\\n迅捷連射攻擊幅度增加0.5m",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 15
+        },
+        {
+          "id": "INT",
+          "value": 20
+        },
+        {
+          "id": "dualgun_attack_max",
+          "value": 25
+        },
+        {
+          "id": "critical_damage",
+          "value": 3
+        },
+        {
+          "id": "bullet_storm_rate",
+          "value": 10
+        },
+        {
+          "id": "dualgun_frenzy_time",
+          "value": 5
+        },
+        {
+          "id": "rapid_shot_range",
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "ID": "9256",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "塔莎",
+      "MaleName": "塔莎",
+      "FemaleName": "塔莎",
+      "UniName": "塔莎",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "基本效果\\n4大屬性鍊金術傷害值增加10\\n海德拉召喚時間增加15秒\\n海德拉鍊成效果範圍增加1m\\n\\n禁忌鍊金士 額外效果\\n4大屬性鍊金術傷害值增加20\\n水炮最大傷害值增加3%\\n額外傷害值增加1%\\n召喚噩夢冷卻時間減少 5%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "water_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "bonus_damage",
+          "value": 1
+        },
+        {
+          "id": "hydra_time",
+          "value": 15
+        },
+        {
+          "id": "hydra_range",
+          "value": 1
+        },
+        {
+          "id": "water_cannon_attack_max",
+          "value": 3
+        },
+        {
+          "id": "nightmare_summon_cooldown",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "ID": "9281",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "雪原星座",
+      "MaleName": "雪原星座",
+      "FemaleName": "雪原星座",
+      "UniName": "雪原星座",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9282",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "黃昏星座",
+      "MaleName": "黃昏星座",
+      "FemaleName": "黃昏星座",
+      "UniName": "黃昏星座",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9283",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "黎明星座",
+      "MaleName": "黎明星座",
+      "FemaleName": "黎明星座",
+      "UniName": "黎明星座",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9284",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "純淨霜之狂想曲",
+      "MaleName": "純淨霜之狂想曲",
+      "FemaleName": "純淨霜之狂想曲",
+      "UniName": "純淨霜之狂想曲",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "9285",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "暗影霜之狂想曲",
+      "MaleName": "暗影霜之狂想曲",
+      "FemaleName": "暗影霜之狂想曲",
+      "UniName": "暗影霜之狂想曲",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
       "locale": {
         "include": null,
         "exclude": []
@@ -24909,7 +25944,25 @@
       "locale": {
         "include": null,
         "exclude": []
-      }
+      },
+      "abilities": [
+        {
+          "id": "tailoring_success_rate",
+          "value": 2
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 2
+        },
+        {
+          "id": "weaving_success_rate",
+          "value": 2
+        },
+        {
+          "id": "AddRefineSuccessRate",
+          "value": 2
+        }
+      ]
     },
     {
       "ID": "10080",
@@ -26687,6 +27740,10 @@
         {
           "id": "DEX",
           "value": 8
+        },
+        {
+          "id": "handicraft_success_rate",
+          "value": 2
         }
       ]
     },
@@ -27171,6 +28228,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "gather_speed",
+          "value": 3
         }
       ]
     },
@@ -29151,6 +30212,10 @@
         {
           "id": "magic_attack",
           "value": 32
+        },
+        {
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -30140,6 +31205,10 @@
         {
           "id": "earth_alchemy_damage",
           "value": 10
+        },
+        {
+          "id": "hydra_time",
+          "value": 20
         }
       ]
     },
@@ -39489,8 +40558,8 @@
           "value": 50
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.03
+          "id": "gather_speed",
+          "value": 3
         }
       ]
     },
@@ -40229,6 +41298,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "gather_speed",
+          "value": 3
         }
       ]
     },
@@ -40377,6 +41450,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "gather_speed",
+          "value": 3
         }
       ]
     },
@@ -40515,6 +41592,22 @@
         },
         {
           "id": "buff_bonus",
+          "value": 1
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 1
+        },
+        {
+          "id": "tailoring_success_rate",
+          "value": 1
+        },
+        {
+          "id": "weaving_success_rate",
+          "value": 1
+        },
+        {
+          "id": "AddRefineSuccessRate",
           "value": 1
         }
       ]
@@ -41133,6 +42226,14 @@
         {
           "id": "buff_bonus",
           "value": 2
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 2
+        },
+        {
+          "id": "AddRefineSuccessRate",
+          "value": 2
         }
       ]
     },
@@ -41702,6 +42803,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "gather_speed",
+          "value": 3
         }
       ]
     },
@@ -42975,8 +44080,8 @@
           "value": 3
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -44427,8 +45532,8 @@
           "value": 3
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -44660,6 +45765,10 @@
         {
           "id": "protection",
           "value": 3
+        },
+        {
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -44869,8 +45978,8 @@
           "value": 3
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -46582,8 +47691,8 @@
           "value": 100
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -46744,8 +47853,8 @@
           "value": 300
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -46791,8 +47900,8 @@
           "value": 3
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -48704,8 +49813,8 @@
           "value": 200
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.03
+          "id": "gather_speed",
+          "value": 3
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -48927,8 +50036,8 @@
           "value": 300
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         }
       ]
     },
@@ -49530,6 +50639,10 @@
         {
           "id": "SP",
           "value": 20
+        },
+        {
+          "id": "bullet_storm_cap",
+          "value": 15
         }
       ]
     },
@@ -49562,6 +50675,10 @@
         {
           "id": "dualgun_attack_min",
           "value": 2
+        },
+        {
+          "id": "dualgun_frenzy_time",
+          "value": 5
         }
       ]
     },
@@ -50271,6 +51388,14 @@
         },
         {
           "id": "buff_bonus",
+          "value": 3
+        },
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "AddRefineSuccessRate",
           "value": 3
         }
       ]
@@ -52750,6 +53875,10 @@
         {
           "id": "Condition",
           "value": 549
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -53726,8 +54855,8 @@
           "value": 30
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.03
+          "id": "gather_speed",
+          "value": 3
         },
         {
           "id": "AddCollectingSuccessRate",
@@ -55901,6 +57030,98 @@
       ]
     },
     {
+      "ID": "11105",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "拿出巧克力",
+      "MaleName": "拿出巧克力",
+      "FemaleName": "拿出巧克力",
+      "UniName": "拿出巧克力",
+      "Desc": "透過稱號取得券可獲得有魅力的稱號.",
+      "Hint": "透過稱號取得券可獲得有魅力的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "11106",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "被告白的",
+      "MaleName": "被告白的",
+      "FemaleName": "被告白的",
+      "UniName": "被告白的",
+      "Desc": "透過稱號取得券可獲得有魅力的稱號.",
+      "Hint": "透過稱號取得券可獲得有魅力的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "11108",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "拿出糖果",
+      "MaleName": "拿出糖果",
+      "FemaleName": "拿出糖果",
+      "UniName": "拿出糖果",
+      "Desc": "透過稱號取得券可獲得有魅力的稱號.",
+      "Hint": "透過稱號取得券可獲得有魅力的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "11109",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "備受喜愛的",
+      "MaleName": "備受喜愛的",
+      "FemaleName": "備受喜愛的",
+      "UniName": "備受喜愛的",
+      "Desc": "透過稱號取得券可獲得有魅力的稱號.",
+      "Hint": "透過稱號取得券可獲得有魅力的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "11110",
       "Type": "7",
       "Exclusive": "0",
@@ -57316,6 +58537,10 @@
         {
           "id": "DEX",
           "value": 20
+        },
+        {
+          "id": "cooking_quality",
+          "value": 2
         }
       ]
     },
@@ -59921,6 +61146,14 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -59976,6 +61209,14 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -61401,6 +62642,14 @@
         {
           "id": "critical",
           "value": 5
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -61840,6 +63089,10 @@
         {
           "id": "magic_attack",
           "value": 15
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -62289,6 +63542,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -63794,6 +65051,10 @@
         {
           "id": "move_speed",
           "value": 2
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -63849,6 +65110,14 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -64028,6 +65297,14 @@
         {
           "id": "move_speed",
           "value": 2
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -64076,6 +65353,10 @@
         {
           "id": "earth_alchemy_damage",
           "value": 8
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -64560,6 +65841,10 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -64942,6 +66227,14 @@
         {
           "id": "move_speed",
           "value": 1
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
         }
       ]
     },
@@ -65152,6 +66445,10 @@
         },
         {
           "id": "move_speed",
+          "value": 2
+        },
+        {
+          "id": "skill_training_bonus",
           "value": 2
         }
       ]
@@ -65747,7 +67044,17 @@
       "locale": {
         "include": null,
         "exclude": []
-      }
+      },
+      "abilities": [
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "blacksmith_quality",
+          "value": 1
+        }
+      ]
     },
     {
       "ID": "16045",
@@ -65768,7 +67075,17 @@
       "locale": {
         "include": null,
         "exclude": []
-      }
+      },
+      "abilities": [
+        {
+          "id": "tailoring_success_rate",
+          "value": 3
+        },
+        {
+          "id": "tailoring_quality",
+          "value": 1
+        }
+      ]
     },
     {
       "ID": "16046",
@@ -66388,6 +67705,98 @@
       ]
     },
     {
+      "ID": "16064",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "農場主人",
+      "MaleName": "農場主人",
+      "FemaleName": "農場主人",
+      "UniName": "農場主人",
+      "Desc": "發給在塔爾汀農場完成收藏的米列希安的稱號.這個農場的主人就是我.",
+      "Hint": "發給完成塔爾汀農場收藏的米列希安的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16065",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "揮汗如雨",
+      "MaleName": "揮汗如雨",
+      "FemaleName": "揮汗如雨",
+      "UniName": "揮汗如雨",
+      "Desc": "發給在塔爾汀農場完成收藏的米列希安的稱號.看到每天努力流汗種植的農作物覺得很充實.",
+      "Hint": "發給完成塔爾汀農場收藏的米列希安的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16066",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "從葉子就與眾不同",
+      "MaleName": "從葉子就與眾不同",
+      "FemaleName": "從葉子就與眾不同",
+      "UniName": "從葉子就與眾不同",
+      "Desc": "發給在塔爾汀農場完成收藏的米列希安的稱號.展現了不平凡的農場經營.",
+      "Hint": "發給完成塔爾汀農場收藏的米列希安的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16067",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "優質",
+      "MaleName": "優質",
+      "FemaleName": "優質",
+      "UniName": "優質",
+      "Desc": "發給在塔爾汀農場完成收藏的米列希安的稱號.保證優質品質.",
+      "Hint": "發給完成塔爾汀農場收藏的米列希安的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "16069",
       "Type": "3",
       "Exclusive": "0",
@@ -66533,6 +67942,456 @@
         {
           "id": "earth_alchemy_damage",
           "value": 45
+        },
+        {
+          "id": "move_speed",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "ID": "16072",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "在暮色之城漫步的",
+      "MaleName": "在暮色之城漫步的",
+      "FemaleName": "在暮色之城漫步的",
+      "UniName": "在暮色之城漫步的",
+      "Desc": "揭開了留在塔拉加赫痕跡中的秘密,並與同伴們一同實現了遺留者的願望,讓格里亞斯閉上了雙眼.",
+      "Hint": "授予和穀風傭兵團一同行動,確認隱藏在暮色之城的祕密之人的稱號.",
+      "EffectDescription": "最大傷害增加20\\n魔法攻擊力增加20\\n水/火/風/土屬性\\n鍊金術傷害增加20\\n保護增加10\\n魔法保護增加10\\n移動速度增加2%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 20
+        },
+        {
+          "id": "magic_attack",
+          "value": 20
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 20
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 20
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 20
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 20
+        },
+        {
+          "id": "protection",
+          "value": 10
+        },
+        {
+          "id": "magic_protection",
+          "value": 10
+        },
+        {
+          "id": "move_speed",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "ID": "16073",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "正義之風",
+      "MaleName": "正義之風",
+      "FemaleName": "正義之風",
+      "UniName": "正義之風",
+      "Desc": "在日落的暮色之城,乘著絕不紊亂的正義之風,克服了與格里亞斯一同襲來的危機.",
+      "Hint": "授予完成所有G28主線任務的米列希安的稱號.若是擁有絕不紊亂的堅定內心之人....",
+      "EffectDescription": "",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      }
+    },
+    {
+      "ID": "16074",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "抵抗之風",
+      "MaleName": "抵抗之風",
+      "FemaleName": "抵抗之風",
+      "UniName": "抵抗之風",
+      "Desc": "在日落的暮色之城,乘著永不屈服的抵抗之風,克服了與格里亞斯一同襲來的危機.",
+      "Hint": "授予完成所有G28主線任務的米列希安的稱號.若是認為永遠都有屬於自己的方向....",
+      "EffectDescription": "",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      }
+    },
+    {
+      "ID": "16075",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "自由之風",
+      "MaleName": "自由之風",
+      "FemaleName": "自由之風",
+      "UniName": "自由之風",
+      "Desc": "在日落的暮色之城,乘著不受束縛的自由之風,克服了與格里亞斯一同襲來的危機.",
+      "Hint": "授予完成所有G28主線任務的米列希安的稱號.若是相信自由奔放的想法能帶來更好的結果....",
+      "EffectDescription": "",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      }
+    },
+    {
+      "ID": "16076",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "塔拉加赫的調查官",
+      "MaleName": "塔拉加赫的調查官",
+      "FemaleName": "塔拉加赫的調查官",
+      "UniName": "塔拉加赫的調查官",
+      "Desc": "授予幫助調查暮色之城塔拉加赫的米列希安的特殊稱號.",
+      "Hint": "授予幫助調查暮色之城塔拉加赫的米列希安的特殊稱號.",
+      "EffectDescription": "最大傷害增加5\\n魔法攻擊力增加5\\n水/火/風/土屬性\\n鍊金術傷害增加1\\n移動速度增加1%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 5
+        },
+        {
+          "id": "magic_attack",
+          "value": 5
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 1
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 1
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 1
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 1
+        },
+        {
+          "id": "move_speed",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "ID": "16077",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "連結過去現在與未來的風",
+      "MaleName": "連結過去現在與未來的風",
+      "FemaleName": "連結過去現在與未來的風",
+      "UniName": "連結過去現在與未來的風",
+      "Desc": "授予調查暮色之城塔拉加赫,協助遭到破壞的杜巴頓居民的米列希安的特殊稱號.",
+      "Hint": "授予調查暮色之城塔拉加赫,協助遭到破壞的杜巴頓居民的米列希安的特殊稱號.",
+      "EffectDescription": "最大傷害增加15\\n魔法攻擊力增加15\\n水/火/風/土屬性\\n鍊金術傷害增加5\\n移動速度增加3%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 15
+        },
+        {
+          "id": "magic_attack",
+          "value": 15
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 5
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 5
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 5
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 5
+        },
+        {
+          "id": "move_speed",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "ID": "16078",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "專業",
+      "MaleName": "專業",
+      "FemaleName": "專業",
+      "UniName": "專業",
+      "Desc": "象徵生活協會公認的愛爾琳專門技師的徽章",
+      "Hint": "突破協會激烈的競爭,證明了自己的價值.",
+      "EffectDescription": "打鐵成功率增加1%\\n衣物製作成功率增加1%\\n手工藝成功率增加1%\\n稀原工學成功率增加1%\\n魔法製造成功率增加1%\\n料理品質增加2\\n稀有採集物採集成功率增加20%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 1
+        },
+        {
+          "id": "tailoring_success_rate",
+          "value": 1
+        },
+        {
+          "id": "handicraft_success_rate",
+          "value": 1
+        },
+        {
+          "id": "heulwen_success_rate",
+          "value": 1
+        },
+        {
+          "id": "magic_craft_success_rate",
+          "value": 1
+        },
+        {
+          "id": "cooking_quality",
+          "value": 2
+        },
+        {
+          "id": "rare_collecting_success_rate",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "ID": "16079",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "工匠",
+      "MaleName": "工匠",
+      "FemaleName": "工匠",
+      "UniName": "工匠",
+      "Desc": "象徵生活協會公認的愛爾琳工匠技師的徽章",
+      "Hint": "突破協會激烈的競爭,證明了自己的價值.",
+      "EffectDescription": "打鐵成功率增加3%\\n衣物製作成功率增加3%\\n手工藝成功率增加3%\\n稀原工學成功率增加3%\\n魔法製造成功率增加3%\\n料理品質增加3\\n稀有採集物採集成功率增加25%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "tailoring_success_rate",
+          "value": 3
+        },
+        {
+          "id": "handicraft_success_rate",
+          "value": 3
+        },
+        {
+          "id": "heulwen_success_rate",
+          "value": 3
+        },
+        {
+          "id": "magic_craft_success_rate",
+          "value": 3
+        },
+        {
+          "id": "cooking_quality",
+          "value": 3
+        },
+        {
+          "id": "rare_collecting_success_rate",
+          "value": 25
+        }
+      ]
+    },
+    {
+      "ID": "16080",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "名匠",
+      "MaleName": "名匠",
+      "FemaleName": "名匠",
+      "UniName": "名匠",
+      "Desc": "象徵生活協會公認的愛爾琳名匠技師的徽章",
+      "Hint": "突破協會激烈的競爭,證明了自己的價值.",
+      "EffectDescription": "打鐵成功率增加3%\\n衣物製作成功率增加3%\\n手工藝成功率增加3%\\n稀原工學成功率增加3%\\n魔法製造成功率增加3%\\n料理品質增加5\\n打鐵品質增加1\\n衣物製作品質增加1\\n稀原工學品質增加10\\n魔法製造品質增加10\\n(同時符合稀原工學/魔法製造大師第2稱號條件)\\n稀有採集物採集成功率增加30%",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "AddBlackSmithSuccessRate",
+          "value": 3
+        },
+        {
+          "id": "tailoring_success_rate",
+          "value": 3
+        },
+        {
+          "id": "handicraft_success_rate",
+          "value": 3
+        },
+        {
+          "id": "heulwen_success_rate",
+          "value": 3
+        },
+        {
+          "id": "magic_craft_success_rate",
+          "value": 3
+        },
+        {
+          "id": "cooking_quality",
+          "value": 5
+        },
+        {
+          "id": "blacksmith_quality",
+          "value": 1
+        },
+        {
+          "id": "tailoring_quality",
+          "value": 1
+        },
+        {
+          "id": "heulwen_enhance",
+          "value": 10
+        },
+        {
+          "id": "magic_craft_enhance",
+          "value": 10
+        },
+        {
+          "id": "rare_collecting_success_rate",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16081",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "密室戀愛事件的偵探",
+      "MaleName": "密室戀愛事件的偵探",
+      "FemaleName": "密室戀愛事件的偵探",
+      "UniName": "密室戀愛事件的偵探",
+      "Desc": "與卡薇娜,羅西尼,伊歐拉,阿特魯,雷伊璐痛快地解決了事件.",
+      "Hint": "完成秘法協會日常任務中的[大掃除與情書之謎]者可獲得的稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16082",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "與夜空的歌聲",
+      "MaleName": "與夜空的歌聲",
+      "FemaleName": "與夜空的歌聲",
+      "UniName": "與夜空的歌聲",
+      "Desc": "與歐哈德,米希爾,格洛菈留下了一句動聽的回憶.",
+      "Hint": "完成秘法協會日常任務[星夜之下的和聲]後可獲得此稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "ID": "16083",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "站在虛空盡頭",
+      "MaleName": "站在虛空盡頭",
+      "FemaleName": "站在虛空盡頭",
+      "UniName": "站在虛空盡頭",
+      "Desc": "突破喀輪巴斯深淵者所獲得的稱號. 源自於深淵中相遇的佩洛姆名字的稱號.",
+      "Hint": "此為給完成喀輪巴斯深淵者的稱號.",
+      "EffectDescription": "最大傷害增加25\\n魔法攻擊力增加50\\n4大屬性鍊金術傷害值增加30\\n移動速度增加2% ",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 25
+        },
+        {
+          "id": "magic_attack",
+          "value": 50
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 30
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 30
         },
         {
           "id": "move_speed",
@@ -67001,12 +68860,16 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
           "value": 150
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -67155,8 +69018,8 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
@@ -67660,12 +69523,16 @@
           "value": 500
         },
         {
-          "id": "AddCollectingDelayRate",
-          "value": -0.05
+          "id": "gather_speed",
+          "value": 5
         },
         {
           "id": "MulFishingAutoSuccessRate",
           "value": 150
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
         }
       ]
     },
@@ -69618,6 +71485,14 @@
         {
           "id": "Condition",
           "value": 1017
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 3
         }
       ]
     },
@@ -70686,6 +72561,29 @@
       ]
     },
     {
+      "ID": "18152",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "7777天的旅程",
+      "MaleName": "7777天的旅程",
+      "FemaleName": "7777天的旅程",
+      "UniName": "7777天的旅程",
+      "Desc": "發放給一同慶祝新瑪奇7777天的米列希安的第1稱號.",
+      "Hint": "發放給一同慶祝新瑪奇7777天的米列希安的第1稱號.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
+    },
+    {
       "ID": "18153",
       "Type": "3",
       "Exclusive": "0",
@@ -70744,6 +72642,29 @@
         "include": null,
         "exclude": []
       }
+    },
+    {
+      "ID": "18157",
+      "Type": "7",
+      "Exclusive": "0",
+      "DefaultName": "不祥夢幻氣息",
+      "MaleName": "不祥夢幻氣息",
+      "FemaleName": "不祥夢幻氣息",
+      "UniName": "不祥夢幻氣息",
+      "Desc": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "Hint": "透過稱號取得券可獲得有魅力的第2稱號.可與其他一般稱號一起使用.",
+      "EffectDescription": "幸運增加30",
+      "Duration": "0",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "LUK",
+          "value": 30
+        }
+      ]
     },
     {
       "ID": "18158",
@@ -70959,6 +72880,69 @@
         "include": null,
         "exclude": []
       }
+    },
+    {
+      "ID": "18173",
+      "Type": "3",
+      "Exclusive": "0",
+      "DefaultName": "愛爾琳歷史紀錄者",
+      "MaleName": "愛爾琳歷史紀錄者",
+      "FemaleName": "愛爾琳歷史紀錄者",
+      "UniName": "愛爾琳歷史紀錄者",
+      "Desc": "給予那些分享寶貴攻略、共同寫下艾琳歷史的米列希安的第1稱號.",
+      "Hint": "給予那些分享寶貴攻略、共同寫下艾琳歷史的米列希安的第1稱號.",
+      "EffectDescription": "最大傷害值增加38\\n魔法攻擊力增加45\\n水/火/風/土屬性鍊金術傷害增加45\\n移動速度增加3%\\n採集速度增加3%\\n音樂增益技能效果增加6\\n所有技能修練值2倍\\n組隊進行影子任務,劇場任務,地下城時,自己的經驗值2倍,隊員的經驗值1.5倍增加的效果.",
+      "Duration": "43200",
+      "locale": {
+        "include": null,
+        "exclude": []
+      },
+      "abilities": [
+        {
+          "id": "attack_max",
+          "value": 38
+        },
+        {
+          "id": "magic_attack",
+          "value": 45
+        },
+        {
+          "id": "water_alchemy_damage",
+          "value": 45
+        },
+        {
+          "id": "fire_alchemy_damage",
+          "value": 45
+        },
+        {
+          "id": "wind_alchemy_damage",
+          "value": 45
+        },
+        {
+          "id": "earth_alchemy_damage",
+          "value": 45
+        },
+        {
+          "id": "move_speed",
+          "value": 3
+        },
+        {
+          "id": "musicbuff_bonus",
+          "value": 6
+        },
+        {
+          "id": "gather_speed",
+          "value": 3
+        },
+        {
+          "id": "skill_training_bonus",
+          "value": 2
+        },
+        {
+          "id": "party_exp_bonus",
+          "value": 2
+        }
+      ]
     },
     {
       "ID": "20000",

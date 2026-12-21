@@ -14,7 +14,7 @@ const typeClass: Record<string, string> = {
 };
 
 const statusLabel: Record<string, string> = {
-    planned:     "計畫中",
+    planned:     "接下來",
     in_progress: "進行中",
 };
 
@@ -22,13 +22,34 @@ const statusClass: Record<string, string> = {
     planned:     "status-planned",
     in_progress: "status-in-progress",
 };
+
+// 進行中排在前面
+const sortedTodos = [...todoItems].sort((a, b) => Number(b.status === "in_progress") - Number(a.status === "in_progress"));
 </script>
 
 <template>
     <div class="changelog-container">
         <section class="hero">
             <h1 class="title">更新紀錄</h1>
-            <p class="subtitle">功能新增、修正與調整</p>
+            <p class="subtitle">正在做什麼、接下來做什麼，以及功能新增、修正與調整</p>
+        </section>
+
+        <section class="section">
+            <h2 class="section-title">近況與規劃</h2>
+            <p class="hint">有新功能想法？歡迎透過 Discord 或
+                <a href="https://github.com/eldisa/mabinogi-tools/issues" target="_blank" rel="noopener">GitHub Issues</a>
+                告知。
+            </p>
+            <ul class="todo-list">
+                <li v-for="item in sortedTodos" :key="item.title" class="todo-item">
+                    <span :class="['status', statusClass[item.status]]">{{ statusLabel[item.status] }}</span>
+                    <span class="text">
+                        <RouterLink v-if="item.path" :to="item.path" class="todo-link">{{ item.title }}</RouterLink>
+                        <template v-else>{{ item.title }}</template>
+                        <span v-if="item.note" class="todo-note">{{ item.note }}</span>
+                    </span>
+                </li>
+            </ul>
         </section>
 
         <section class="section">
@@ -38,20 +59,6 @@ const statusClass: Record<string, string> = {
                     <span class="date">{{ item.date }}</span>
                     <span :class="['badge', typeClass[item.type]]">{{ typeLabel[item.type] }}</span>
                     <span class="text">{{ item.text }}</span>
-                </li>
-            </ul>
-        </section>
-
-        <section class="section">
-            <h2 class="section-title">Todo / 許願清單</h2>
-            <p class="hint">有新功能想法？歡迎透過 Discord 或
-                <a href="https://github.com/eldisa/mabinogi-tools/issues" target="_blank" rel="noopener">GitHub Issues</a>
-                告知。
-            </p>
-            <ul class="todo-list">
-                <li v-for="(item, i) in todoItems" :key="i" class="todo-item">
-                    <span :class="['status', statusClass[item.status]]">{{ statusLabel[item.status] }}</span>
-                    <span class="text">{{ item.title }}</span>
                 </li>
             </ul>
         </section>
@@ -180,6 +187,16 @@ const statusClass: Record<string, string> = {
 }
 
 .status-planned     { background: #1e3a5f; color: #93c5fd; }
+
+.todo-link { color: #fbbf24; text-decoration: none; }
+.todo-link:hover { text-decoration: underline; }
+
+.todo-note {
+    display: block;
+    color: #9ca3af;
+    font-size: 0.8rem;
+    margin-top: 0.15rem;
+}
 .status-in-progress { background: #3b1f5e; color: #c4b5fd; }
 
 @media (max-width: 640px) {

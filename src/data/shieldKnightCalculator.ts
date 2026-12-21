@@ -20,7 +20,6 @@
  */
 
 import {
-    MASTER_GRADE_BONUS,
     calculateDirtyMaxDamage,
     calculateCleanMaxDamage,
     calculateConstantAttackPower,
@@ -729,7 +728,7 @@ export interface MuliasRelicSettings {
 // ═══════════════════════════════════════════════════════
 
 export interface DirtyMaxDamageSettings {
-    /** 一代宗師已滿，聖盾騎士固定 +30（屬於常數攻擊力，欄位仍放在這裡是為了相容舊存檔；「面板已計入」時不參與計算） */
+    /** 已不使用：一代宗師 +30 含在面板內且吃攻擊係數，不需另外設定；欄位保留是為了相容舊存檔 */
     masterGradeActive: boolean;
     petIds: string[];
     banquetBonus: number;
@@ -853,7 +852,7 @@ export interface AbilityValues {
 export interface CalculationResult {
     finalStats: FinalStats;
     abilities: AbilityValues;
-    /** 乾淨最大傷害（面板輸入扣掉面板內不吃係數的常數部分：宗師、精靈武器強化） */
+    /** 乾淨最大傷害（面板輸入扣掉面板內不吃係數的常數部分：精靈武器強化） */
     cleanMaxDamage: number;
     /** 髒髒最大傷害總和 */
     dirtyMaxDamageTotal: number;
@@ -879,6 +878,8 @@ export interface CalculationResult {
     finalIncreaseDamageMultiplier: number;
     /** 秘法技能專用的最終增加傷害倍率 = 最終增加傷害 × 省察的痕跡（省察的痕跡只加成 7 個秘法技能） */
     arcaneFinalIncreaseDamageMultiplier: number;
+    /** 秘法技能借用的才能技能（風車／突擊）部分用的才能增加傷害倍率 = 才能增加傷害 × 審視的痕跡 ×1.1（只有秘法技能的借用部分吃得到） */
+    arcaneTalentIncreaseDamageMultiplier: number;
     /** 秘法額外傷害%加總，已套用於 7 個秘法技能的傷害公式 */
     arcaneExtraDamagePercent: number;
     /** 穆利亞斯的遺物：高潔誓約每秒犧牲恢復量加成（純顯示用） */
@@ -949,13 +950,10 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     // 精靈武器攻擊力強化通常已包含在無狀態面板內：從面板扣掉（不吃攻擊係數）、最後再加回常數攻擊力；
     // 面板已計入模式下整組不參與，維持留在面板裡吃係數（同髒髒的規則）
     const spiritWeaponPart = settings.spiritWeaponAttackActive && !settings.dirtyMaxDamage.panelAlreadyIncludesDirty ? SPIRIT_WEAPON_ATTACK_BONUS[spiritWeaponType] : 0;
-    // 一代宗師已滿（+30）屬於常數攻擊力：和精靈武器強化一樣先從面板扣掉（不吃攻擊係數），最後再加回常數攻擊力；面板已計入模式下整組不參與
-    const masterGradePart = settings.dirtyMaxDamage.masterGradeActive && !settings.dirtyMaxDamage.panelAlreadyIncludesDirty ? MASTER_GRADE_BONUS.other : 0;
     const oghamTotals = calculateOghamTotals(settings);
     // 歐甘的精通斧頭最大傷害算在乾淨最大傷害上（和面板一樣吃攻擊係數）；面板大傷若已含就不要再選這個詞條
-    const cleanMaxDamage = calculateCleanMaxDamage(settings.panelMaxDamage, spiritWeaponPart + masterGradePart) + oghamTotals.axemastery;
+    const cleanMaxDamage = calculateCleanMaxDamage(settings.panelMaxDamage, spiritWeaponPart) + oghamTotals.axemastery;
     const constantAttackPower = calculateConstantAttackPower({
-        masterGradeActive: masterGradePart > 0,
         spiritWeaponActive: spiritWeaponPart > 0,
         spiritWeaponType,
         arcanaSyncClass: "none",
@@ -1024,6 +1022,8 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         (1 + (armorBreak?.damageTakenPercent ?? 0) / 100) *
         (1 + (armorBreak && settings.rageImpactBuffActive ? armorBreak.meleePercent * coverageRatio(settings.rageImpactCoveragePercent) : 0) / 100);
     const arcaneFinalIncreaseDamageMultiplier = finalIncreaseDamageMultiplier * (1 + reflectionTracePercent / 100);
+    // 審視的痕跡：實測（盾擊衝鋒／盾崩強襲 100.00%）秘法技能借用的風車／突擊部分多 ×1.10，純秘法部分不受影響
+    const arcaneTalentIncreaseDamageMultiplier = talentIncreaseDamageMultiplier * (settings.examinationTraceActive ? 1.1 : 1);
 
     // 穆利亞斯的遺物：高潔誓約每秒犧牲恢復量 +0.05/級（純顯示用，目前無基準值可疊加）
     const sacrificeRegenPerSecond = settings.muliasRelic.sacrificeRegenLevel * MULIAS_RELIC_SACRIFICE_REGEN_PER_LEVEL;
@@ -1049,7 +1049,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         sumReforgeLevels(settings.reforge, "windmill") * REFORGE_PER_LEVEL.windmill +
         tagPercent("windmill_enhance") +
         (!isTwoHand && settings.ergActive ? 100 : 0) +
-        (!isTwoHand && settings.darkErgActive ? 100 : 0);
+        (!isTwoHand ? settings.darkErgPercent : 0);
     const windmillMultiplier = (1 + tagPercent("windmill_enhance2_10") / 100) * (1 + tagPercent("windmill_enhance2") / 100);
 
     // 突擊維持原本算法
@@ -1157,6 +1157,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         talentIncreaseDamageMultiplier,
         finalIncreaseDamageMultiplier,
         arcaneFinalIncreaseDamageMultiplier,
+        arcaneTalentIncreaseDamageMultiplier,
         arcaneExtraDamagePercent,
         sacrificeRegenPerSecond,
         protectionReduction,
@@ -1419,7 +1420,7 @@ export function calculateJudgementStrike(
         makeTerm("最大生命", 500, finalStats.maxHp),
     ];
     const rawDamage = sumTerms(terms);
-    const passiveMultiplier = 1.2; // 職業被動：傷害額外 +20%（審視的痕跡 +10% 屬第二階段功能，尚未實作）
+    const passiveMultiplier = 1.2; // 職業被動：傷害額外 +20%（審視的痕跡見 examinationTraceActive）
     // 職業被動對整個技能傷害生效，才能部分與秘法部分都要各自乘上這個倍率
     const countedTalentSkillTargetDamage = (windmillRatio / 100) * windmillTargetDamage * passiveMultiplier;
     const arcaneOnlyRawDamage =
@@ -1502,19 +1503,18 @@ const RADIANT_JUDGEMENT_WINDMILL_RATIO = 175;
 /**
  * 光輝斷罪各階段倍率 = 單位倍率（1500／900／150）× 階段係數；
  * 一般：1 階 ×1、2 階 ×(1.5 + x)、3 階 ×(2 + 2x)，x = 歐甘「2 階段起每階段」詞條加總 / 100，高潔誓約下犧牲 0／1／2；
- * 「執行」組合：三階段都用 3 階係數，再乘 (1.1 + 0.1×(點數−5))，高潔誓約下每次犧牲 4。
+ * 「執行」組合：三階段都用 3 階係數，組合倍率只乘基本的 2，詞條另外加：2×(1.1 + 0.1×(點數−5)) + 2x（實測確認），高潔誓約下每次犧牲 4。
  */
 function radiantJudgementStageRatios(adjust: OghamArcaneAdjust) {
     const execution = adjust.executionMultiplier > 0;
-    const factor3 = 2 + 2 * adjust.condemnationStep;
+    const factor3 = execution ? 2 * adjust.executionMultiplier + 2 * adjust.condemnationStep : 2 + 2 * adjust.condemnationStep;
     const factors = execution ? [factor3, factor3, factor3] : [1, 1.5 + adjust.condemnationStep, factor3];
-    const unitMultiplier = execution ? adjust.executionMultiplier : 1;
     const sacrifice = execution ? [4, 4, 4] : [0, 1, 2];
     return ([1, 2, 3] as const).map((stage, i) => ({
         stage,
-        base: RADIANT_JUDGEMENT_UNIT_RATIO.base * unitMultiplier * factors[i],
-        defensePower: RADIANT_JUDGEMENT_UNIT_RATIO.defensePower * unitMultiplier * factors[i],
-        maxHp: RADIANT_JUDGEMENT_UNIT_RATIO.maxHp * unitMultiplier * factors[i],
+        base: RADIANT_JUDGEMENT_UNIT_RATIO.base * factors[i],
+        defensePower: RADIANT_JUDGEMENT_UNIT_RATIO.defensePower * factors[i],
+        maxHp: RADIANT_JUDGEMENT_UNIT_RATIO.maxHp * factors[i],
         sacrificeGain: sacrifice[i],
     }));
 }
@@ -1783,7 +1783,7 @@ export function calculateSkillsForSettings(
                 criticalDamagePercent: effectiveCritPercent,
                 generalExtraDamageMultiplier: calcResult.generalExtraDamageMultiplier,
                 generalExtraScale: calcResult.generalExtraScale,
-                talentIncreaseDamageMultiplier: calcResult.talentIncreaseDamageMultiplier,
+                talentIncreaseDamageMultiplier: calcResult.arcaneTalentIncreaseDamageMultiplier,
                 arcaneExtraDamagePercent: calcResult.arcaneExtraDamagePercent,
                 finalIncreaseDamageMultiplier: calcResult.arcaneFinalIncreaseDamageMultiplier,
                 protectionReduction: calcResult.protectionReduction,
@@ -1836,6 +1836,8 @@ interface DamageLevers {
     finalIncreaseDamageMultiplier: number;
     /** 秘法技能專用（含省察的痕跡），重擊/風車/猛擊不吃省察的痕跡 */
     arcaneFinalIncreaseDamageMultiplier: number;
+    /** 秘法技能借用部分的才能增加傷害倍率（含審視的痕跡） */
+    arcaneTalentIncreaseDamageMultiplier: number;
     /** 秘法額外傷害%，只有 7 個秘法技能（走 calculateArcaneSkillDamage）吃得到，才能技能不吃 */
     arcaneExtraDamagePercent: number;
     protectionReduction: number;
@@ -1900,7 +1902,7 @@ function calculateTotalOutputWithLevers(
                 criticalDamagePercent: criticalDamageExpected,
                 generalExtraDamageMultiplier: levers.generalExtraDamageMultiplier,
                 generalExtraScale: levers.generalExtraScale,
-                talentIncreaseDamageMultiplier: levers.talentIncreaseDamageMultiplier,
+                talentIncreaseDamageMultiplier: levers.arcaneTalentIncreaseDamageMultiplier,
                 arcaneExtraDamagePercent: levers.arcaneExtraDamagePercent,
                 finalIncreaseDamageMultiplier: levers.arcaneFinalIncreaseDamageMultiplier,
                 protectionReduction: levers.protectionReduction,
@@ -2003,6 +2005,7 @@ function buildLeverContext(settings: ShieldKnightSettings) {
         talentIncreaseDamageMultiplier: calcResult.talentIncreaseDamageMultiplier,
         finalIncreaseDamageMultiplier: calcResult.finalIncreaseDamageMultiplier,
         arcaneFinalIncreaseDamageMultiplier: calcResult.arcaneFinalIncreaseDamageMultiplier,
+        arcaneTalentIncreaseDamageMultiplier: calcResult.arcaneTalentIncreaseDamageMultiplier,
         arcaneExtraDamagePercent: calcResult.arcaneExtraDamagePercent,
         protectionReduction: calcResult.protectionReduction,
         talentProtectionReduction: calcResult.talentProtectionReduction,
@@ -2093,7 +2096,11 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             label: "才能增加傷害",
             unit: "1%",
             // 乘算來源：多一個 +1% 的來源 = 整個倍率 ×1.01
-            bump: { ...baseLevers, talentIncreaseDamageMultiplier: baseLevers.talentIncreaseDamageMultiplier * 1.01 },
+            bump: {
+                ...baseLevers,
+                talentIncreaseDamageMultiplier: baseLevers.talentIncreaseDamageMultiplier * 1.01,
+                arcaneTalentIncreaseDamageMultiplier: baseLevers.arcaneTalentIncreaseDamageMultiplier * 1.01,
+            },
         },
         {
             id: "finalIncreaseDamage",
@@ -2171,7 +2178,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
         set: (on: boolean) => ShieldKnightSettings;
     }[] = [
         { id: "erg", label: "聚能已滿", isOn: settings.ergActive, set: (on) => ({ ...settings, ergActive: on }) },
-        { id: "darkErg", label: "黑暗聚能已滿", isOn: settings.darkErgActive, set: (on) => ({ ...settings, darkErgActive: on }) },
+        { id: "darkErg", label: "黑暗聚能已滿", isOn: settings.darkErgPercent >= 100, set: (on) => ({ ...settings, darkErgPercent: on ? 100 : 0 }) },
         { id: "raceSkill", label: "種族特殊技能（拉狄卡）", isOn: settings.raceSkillActive, set: (on) => ({ ...settings, raceSkillActive: on }) },
         {
             id: "transformation",
@@ -2487,6 +2494,8 @@ export interface ShieldKnightSettings {
     manualChargeEnhanceActive: boolean;
     /** 突擊大師稱號：突擊傷害 +15%（盾擊衝鋒借用的突擊傷害也會吃到） */
     chargeMasterTitleActive: boolean;
+    /** 審視的痕跡：秘法技能借用的風車／突擊部分傷害 ×1.10（審判重擊、光輝斷罪、盾崩強襲、盾擊衝鋒） */
+    examinationTraceActive: boolean;
     /** 重擊套裝 +15%（smash_enhance，加進重擊最後一格），目前沒有已知裝備資料來源，先開放手動勾選 */
     manualSmashEnhanceActive: boolean;
     /** 風車套裝 +30%（莊嚴騎士，windmill_enhance，最終乘算），手動勾選；欄位名沿用舊存檔的 Base30 */
@@ -2520,7 +2529,8 @@ export interface ShieldKnightSettings {
     sharpLevel: number;
 
     ergActive: boolean;
-    darkErgActive: boolean;
+    /** 黑暗聚能的風車基礎倍率加成%（單手斧，滿 50 等 = 100） */
+    darkErgPercent: number;
     magicCircleIds: MagicCircleId[];
     rageImpactBuffActive: boolean;
     /** 憤怒衝擊覆蓋率 0~100%：近距離額外傷害中時，平均有多少比例的技能施放吃得到加成 */
@@ -2576,6 +2586,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         raceSkillActive: false,
         manualChargeEnhanceActive: false,
         chargeMasterTitleActive: false,
+        examinationTraceActive: false,
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
         comboCardSkillId: "none",
@@ -2653,7 +2664,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         sharpLevel: 11,
 
         ergActive: false,
-        darkErgActive: false,
+        darkErgPercent: 0,
         magicCircleIds: [],
         rageImpactBuffActive: false,
         rageImpactCoveragePercent: 100,
@@ -2715,6 +2726,10 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     }
     delete (merged.muliasRelic as { reflectionTraceActive?: boolean }).reflectionTraceActive;
     merged.armorBreak = { ...defaults.armorBreak, ...(data.armorBreak ?? {}) };
+    // 舊版黑暗聚能是「已滿」勾選：勾了且沒有百分比的舊存檔，轉成 100%
+    const legacyDarkErg = data as { darkErgActive?: boolean };
+    if (data.darkErgPercent === undefined && legacyDarkErg.darkErgActive) merged.darkErgPercent = 100;
+    delete (merged as Partial<typeof legacyDarkErg>).darkErgActive;
     // 舊版省察細工分頭／身體兩個欄位，只取最高轉成單一等級
     const legacy = data as { reflectionReforgeLevel1?: number; reflectionReforgeLevel2?: number };
     if (data.reflectionReforgeLevel === undefined && (legacy.reflectionReforgeLevel1 || legacy.reflectionReforgeLevel2)) {

@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted } from "vue";
 import Header from "../components/Header.vue";
 import Sidebar from "../components/Sidebar.vue";
+import RelatedArticles from "../components/RelatedArticles.vue";
 
 const isSidebarOpen = ref(false);
 const headerRef = ref<HTMLElement | null>(null);
@@ -40,6 +41,7 @@ onUnmounted(() => {
 
             <main class="flex-1 overflow-y-auto lg:ml-64">
                 <router-view />
+                <RelatedArticles />
             </main>
         </div>
 

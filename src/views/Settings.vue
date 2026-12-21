@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAuthStore } from "../stores/auth";
+import { useAuthStore, LOGIN_UI_ENABLED } from "../stores/auth";
 
 const authStore = useAuthStore();
 
@@ -34,7 +34,7 @@ function login(provider: "google" | "discord") {
             </button>
         </div>
 
-        <div v-else class="space-y-2">
+        <div v-else-if="LOGIN_UI_ENABLED" class="space-y-2">
             <p class="text-sm text-gray-400 mb-3">登入後可以儲存進度到雲端。</p>
             <button
                 @click="login('google')"

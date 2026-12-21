@@ -10,16 +10,8 @@
  */
 
 // ═══════════════════════════════════════════════════════
-//  髒髒最大傷害（變身／寵物／辦桌／活動加成／聖水）；一代宗師屬於常數攻擊力，見下方
+//  髒髒最大傷害（變身／寵物／辦桌／活動加成／聖水）
 // ═══════════════════════════════════════════════════════
-
-export type MasterGradeWeaponCategory = "dual_gun" | "other";
-
-/** 宗師：雙槍職業 12，其餘職業 30 */
-export const MASTER_GRADE_BONUS: Record<MasterGradeWeaponCategory, number> = {
-    dual_gun: 12,
-    other: 30,
-};
 
 export interface PetBonusOption {
     id: string;
@@ -96,7 +88,7 @@ export function calculateDirtyMaxDamage(state: DirtyMaxDamageState): DirtyMaxDam
 }
 
 /**
- * 乾淨最大傷害 = 面板最大傷害（無狀態，未計入聖水與髒髒加成） − 面板裡不吃攻擊係數的常數部分（一代宗師、精靈武器強化）。
+ * 乾淨最大傷害 = 面板最大傷害（無狀態，未計入聖水與髒髒加成） − 面板裡不吃攻擊係數的常數部分（精靈武器強化）。
  * 髒髒最大傷害（變身／寵物／辦桌／活動加成／聖水）不在無狀態面板內，不扣，另外加上去並和乾淨值一起吃攻擊係數。
  * 面板小於常數部分時（例如面板還沒填）不會是負值，下限 0。
  */
@@ -105,7 +97,8 @@ export function calculateCleanMaxDamage(panelMaxDamage: number, constantInPanel:
 }
 
 // ═══════════════════════════════════════════════════════
-//  常數攻擊力（一代宗師／職業附加傷害／精靈武器攻擊力強化，不吃攻擊係數）
+//  常數攻擊力（職業附加傷害／精靈武器攻擊力強化，不吃攻擊係數）
+//  一代宗師的最大傷害不在這裡：它含在面板內且吃攻擊係數（聖盾實測：面板 1715 喝攻擊水 = 2058 = ×1.2）
 // ═══════════════════════════════════════════════════════
 
 export type SpiritWeaponAttackType = "bow" | "two_hand_sword" | "lance" | "one_hand_axe" | "other";
@@ -130,9 +123,6 @@ export const ARCANA_SYNC_BONUS: Record<ArcanaSyncBonusClass, number> = {
 };
 
 export interface ConstantAttackPowerState {
-    /** 一代宗師已滿（雙槍職業 12，其餘 30） */
-    masterGradeActive?: boolean;
-    masterGradeCategory?: MasterGradeWeaponCategory;
     spiritWeaponActive: boolean;
     spiritWeaponType: SpiritWeaponAttackType;
     arcanaSyncClass: ArcanaSyncBonusClass;
@@ -143,8 +133,7 @@ export interface ConstantAttackPowerState {
 export function calculateConstantAttackPower(state: ConstantAttackPowerState): number {
     const spiritWeapon = state.spiritWeaponActive ? SPIRIT_WEAPON_ATTACK_BONUS[state.spiritWeaponType] : 0;
     const arcanaSync = ARCANA_SYNC_BONUS[state.arcanaSyncClass];
-    const masterGrade = state.masterGradeActive ? MASTER_GRADE_BONUS[state.masterGradeCategory ?? "other"] : 0;
-    return masterGrade + spiritWeapon + arcanaSync + (state.extraFlat ?? 0);
+    return spiritWeapon + arcanaSync + (state.extraFlat ?? 0);
 }
 
 // ═══════════════════════════════════════════════════════

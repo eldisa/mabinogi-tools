@@ -106,6 +106,7 @@ function fmtProb(p: number): string {
 
 // ===== Pool helpers =====
 const isTargeted = (name: string) => targets.value.some(t => t.name === name);
+const rowClassName = ({ row }: { row: EchostoneOption }) => (isTargeted(row.name) ? "selected-row" : "");
 
 function toggleTarget(row: EchostoneOption) {
     const idx = targets.value.findIndex(t => t.name === row.name);
@@ -431,7 +432,7 @@ function selectColor(id: string) {
                         :max-height="400"
                         :header-cell-style="{ background: '#374151', color: '#d1d5db' }"
                         :row-style="{ background: '#1f2937', color: '#e5e7eb' }"
-                        :row-class-name="({ row }: { row: EchostoneOption }) => isTargeted(row.name) ? 'selected-row' : ''"
+                        :row-class-name="rowClassName"
                         @row-click="(row: EchostoneOption) => toggleTarget(row)"
                     >
                         <el-table-column width="32" align="center">

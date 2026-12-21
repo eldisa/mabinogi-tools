@@ -1,5 +1,6 @@
 import type { FarmModel } from "../types/FarmModel";
 
+// id 為設置後的模型 id（非物品 id，物品 icon 都一樣）
 export const farmModel: FarmModel[] = [
     {
         id: "156",
@@ -3564,7 +3565,7 @@ export const farmModel: FarmModel[] = [
         ],
     },
     {
-        id: "1263", // id 可能有錯誤，待確認
+        id: "1263",
         name: {
             tw: "浪漫農場特殊場景傑作 Vol.3",
             en: "Scene Masterpiece",
@@ -3586,7 +3587,7 @@ export const farmModel: FarmModel[] = [
         ],
     },
     {
-        id: "1264", // id 可能有錯誤，待確認
+        id: "1264",
         name: {
             tw: "浪漫農場特殊場景傑作 Vol.4",
             en: "Scene Masterpiece",

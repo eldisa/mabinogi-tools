@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-const SHOW_CHANCE = 0.3;
-// 每次顯示時隨機抽一組，組內訊息依序輪播
+// 每次載入依序換下一組，組內訊息依序輪播
 const MESSAGE_SETS = [
     [
         "🎂 好希望超哥哥可以教教我，如何低成本跳出魂武 📚",
@@ -15,11 +14,23 @@ const MESSAGE_SETS = [
         "從無話不談到無話可說：魂武製作後期的感情維繫指南。",
     ],
 ];
+const SET_INDEX_KEY = "marqueeSetIndex";
 const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
 const SECONDS_PER_CHAR = 0.25; // 依字數計算動畫時長，文案變長時捲動速度不變
 
-const visible = ref(Math.random() < SHOW_CHANCE);
-const messages = MESSAGE_SETS[Math.floor(Math.random() * MESSAGE_SETS.length)];
+const nextSetIndex = () => {
+    try {
+        const last = Number(localStorage.getItem(SET_INDEX_KEY));
+        const index = Number.isInteger(last) && last >= 0 ? (last + 1) % MESSAGE_SETS.length : 0;
+        localStorage.setItem(SET_INDEX_KEY, String(index));
+        return index;
+    } catch {
+        return 0; // 無法存取 localStorage（例如隱私設定）時固定顯示第一組
+    }
+};
+
+const visible = ref(true);
+const messages = MESSAGE_SETS[nextSetIndex()];
 const items = Array.from({ length: REPEAT_COUNT }, () => messages).flat();
 const scrollDuration = `${items.join("").length * SECONDS_PER_CHAR}s`;
 
@@ -29,7 +40,7 @@ const dismiss = () => {
 </script>
 
 <template>
-    <div v-if="visible" class="birthday-banner" role="status" aria-live="polite">
+    <div v-if="visible" class="marquee-banner" role="status" aria-live="polite">
         <div class="banner-badge">🎉 慶祝</div>
 
         <div class="marquee-viewport">
@@ -49,7 +60,7 @@ const dismiss = () => {
 </template>
 
 <style scoped>
-.birthday-banner {
+.marquee-banner {
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -89,7 +100,7 @@ const dismiss = () => {
     animation: marquee-scroll linear infinite;
 }
 
-.birthday-banner:hover .marquee-track {
+.marquee-banner:hover .marquee-track {
     animation-play-state: paused;
 }
 

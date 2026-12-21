@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { simArcanas, simWords, simOptions, simPrices, runeImg, type SimOption } from "../data/oghamSim";
+import { simArcanas, simWords, simOptions, simPrices, runeImg, runeOldName, type SimOption } from "../data/oghamSim";
+import RuneLangSelect from "../components/RuneLangSelect.vue";
+import { runeLabel, runeLangs } from "../composables/useRuneLang";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -14,7 +16,6 @@ const isSpecialWord = computed(() => word.value.hasArcana); // 特殊符文固�
 const rockLine = ref(2); // 0/1/2 → 1/2/3 條詞條（精英/史詩/大師）
 const lineCount = computed(() => rockLine.value + 1);
 const gradeName = ["精英", "史詩", "大師"];
-const price = computed(() => simPrices.find((p) => p.rockLine === rockLine.value) ?? simPrices[simPrices.length - 1]);
 
 // ===== 詞條池 =====
 // labanyu 設計：池子是「全部祕法 + 全部才能 + 全部屬性」（黑暗鍋，靠鎖詞條慢慢洗），
@@ -36,6 +37,9 @@ interface Line {
     locked: boolean;
 }
 const lines = ref<(Line | null)[]>(Array(lineCount.value).fill(null));
+const lockedCount = computed(() => lines.value.filter((l) => l?.locked).length);
+const maxLock = computed(() => lineCount.value - 1); // 至少要留一條可重抽
+const price = computed(() => simPrices.find((p) => p.lockCount === lockedCount.value) ?? simPrices[simPrices.length - 1]);
 
 // 設定變更時重置詞條行（保留鎖定的合理性：條數變動就清空）
 watch([selectedArcanaId, selectedWordId, rockLine], () => {
@@ -96,7 +100,7 @@ const doRoll = () => {
 
 const toggleLock = (i: number) => {
     const l = lines.value[i];
-    if (l) lines.value[i] = { ...l, locked: !l.locked };
+    if (l && (l.locked || lockedCount.value < maxLock.value)) lines.value[i] = { ...l, locked: !l.locked };
 };
 
 const fmtValue = (o: SimOption, level: number): string => {
@@ -157,25 +161,38 @@ watch(targetOptionIds, () => {
 const targetsSatisfied = (arr: (Line | null)[]) =>
     targetOptionIds.value.every((tid) => arr.some((l) => l && l.option.id === tid && l.level >= targetMinLevel.value));
 
+// 命中目標的詞條行自動鎖定，避免下一次重抽被洗掉（模擬實際鎖詞條farming）
+const isHit = (l: Line | null) => !!l && targetOptionIds.value.includes(l.option.id) && l.level >= targetMinLevel.value;
+const lockHits = () => {
+    lines.value = lines.value.map((l) => (l && !l.locked && isHit(l) ? { ...l, locked: true } : l));
+};
+
 const rollUntil = () => {
     if (pool.value.length === 0 || targetOptionIds.value.length === 0) return;
-    const targets = targetOptionIds.value;
+    if (targetsSatisfied(lines.value)) {
+        autoResult.value = "目前的詞條已湊齊全部目標";
+        return;
+    }
+    // 手動鎖定的非目標詞條佔住行數，或鎖住等級不足的目標時，永遠湊不齊
+    const missing = targetOptionIds.value.length - lines.value.filter(isHit).length;
+    const free = lines.value.filter((l) => !l?.locked && !isHit(l)).length;
+    const lockedLow = lines.value.some((l) => l?.locked && targetOptionIds.value.includes(l.option.id) && !isHit(l));
+    if (missing > free || lockedLow) {
+        autoResult.value = "⚠ 目前鎖定的詞條會讓目標無法湊齊，請先解除鎖定";
+        return;
+    }
+    lockHits();
     let tries = 0;
     let hit = false;
     while (tries < MAX_TRIES) {
         tries++;
         payOnce();
         lines.value = rollOnce();
-        // 命中目標的詞條行自動鎖定，避免下一次重抽被洗掉（模擬實際鎖詞條farming）
-        lines.value.forEach((l, i) => {
-            if (l && !l.locked && targets.includes(l.option.id) && l.level >= targetMinLevel.value) {
-                lines.value[i] = { ...l, locked: true };
-            }
-        });
         if (targetsSatisfied(lines.value)) {
             hit = true;
             break;
         }
+        lockHits();
     }
     autoResult.value = hit
         ? `🎉 第 ${tries.toLocaleString()} 次湊齊全部目標`
@@ -238,14 +255,14 @@ const showCostCard = ref(true);
                             <p class="step-label">等級（詞條數）</p>
                             <div class="flex gap-2">
                                 <button
-                                    v-for="p in simPrices"
-                                    :key="p.rockLine"
+                                    v-for="(g, i) in gradeName"
+                                    :key="g"
                                     class="tier-btn"
-                                    :class="{ 'tier-btn--active': rockLine === p.rockLine }"
+                                    :class="{ 'tier-btn--active': rockLine === i }"
                                     :disabled="isSpecialWord"
-                                    @click="rockLine = p.rockLine"
+                                    @click="rockLine = i"
                                 >
-                                    {{ gradeName[p.rockLine] }}（{{ p.rockLine + 1 }} 條）
+                                    {{ g }}（{{ i + 1 }} 條）
                                 </button>
                             </div>
                             <p v-if="isSpecialWord" class="text-xs text-accent mt-1">特殊符文固定為大師級（3 條）</p>
@@ -254,6 +271,7 @@ const showCostCard = ref(true);
 
                     <!-- 符文選擇 -->
                     <p class="step-label mt-4">符文（★ 為特殊符文，可出祕法詞條）</p>
+                    <RuneLangSelect class="mb-2" />
                     <div class="flex flex-wrap gap-1.5">
                         <button
                             v-for="w in simWords"
@@ -263,14 +281,16 @@ const showCostCard = ref(true);
                             @click="selectedWordId = w.id"
                         >
                             <img :src="imgUrl(runeImg(w.id))" alt="" class="h-6 w-6" />
-                            <span>{{ w.name }}</span>
+                            <span class="text-xs text-gray-500">#{{ w.id }}</span>
+                            <span>{{ runeLabel(w.name) }}</span>
+                            <span v-if="runeLangs.includes('tw') && runeOldName[w.name]" class="text-xs text-gray-500">舊：{{ runeOldName[w.name] }}</span>
                             <span v-if="w.hasArcana" class="text-accent text-xs">★</span>
                         </button>
                     </div>
 
                     <!-- 成本 -->
                     <div class="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                        <span class="text-gray-400">每抽：</span>
+                        <span class="text-gray-400">每抽（鎖定 {{ lockedCount }} 條）：</span>
                         <span class="text-yellow-400 font-semibold">{{ price.gold.toLocaleString() }} 金</span>
                         <span v-for="it in price.items" :key="it.name" class="flex items-center gap-1 text-gray-300">
                             <img :src="imgUrl(it.thumbnail)" alt="" class="h-5 w-5 object-contain" />
@@ -355,7 +375,7 @@ const showCostCard = ref(true);
                     @click="showRollCard = !showRollCard"
                 >
                     <h2 class="text-xl font-bold text-accent">抽取</h2>
-                    <span class="text-xs text-gray-500 hidden sm:inline">點詞條可鎖定，重抽時保留</span>
+                    <span class="text-xs text-gray-500 hidden sm:inline">點詞條可鎖定，重抽時保留（最多鎖 {{ maxLock }} 條，鎖越多每抽越貴）</span>
                     <span v-if="attempts > 0" class="text-sm text-gray-400 ml-auto">
                         已抽
                         <span class="text-white font-bold">{{ attempts.toLocaleString() }}</span>

@@ -1,5 +1,5 @@
 import { basicDamageCalculate } from "../utils/damageCalculate";
-import { Skill, SkillBonus, DamageType } from "../types/index";
+import { Skill } from "../types/index";
 
 const skills: Skill[] = [
     {

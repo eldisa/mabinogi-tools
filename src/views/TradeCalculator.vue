@@ -170,7 +170,7 @@ function capacityOf(vehicle: TradeVehicle) {
     return { weight: vehicle.weight + w, slots: vehicle.slots + s };
 }
 
-function qtyOf(good: TradeGood, vehicle: TradeVehicle) {
+function qtyOf(good: Pick<TradeGood, "weight" | "stackSize">, vehicle: TradeVehicle) {
     const cap = capacityOf(vehicle);
     let qty = Math.floor(cap.weight / good.weight);
     if (qty / good.stackSize > cap.slots) qty = cap.slots * good.stackSize;
@@ -1079,7 +1079,7 @@ function applySkahaBatch() {
                                         <el-checkbox
                                             :model-value="allLifeItemsSelected"
                                             :indeterminate="someLifeItemsSelected"
-                                            @change="(val) => toggleSelectAllLifeItems(Boolean(val))"
+                                            @change="toggleSelectAllLifeItems(Boolean($event))"
                                         >
                                             全選
                                         </el-checkbox>
@@ -1109,7 +1109,7 @@ function applySkahaBatch() {
                                                 <div class="life-item-header">
                                                     <el-checkbox
                                                         :model-value="isLifeItemChecked(itemKey(loc.name, item.name))"
-                                                        @change="(val) => setLifeItemChecked(itemKey(loc.name, item.name), Boolean(val), item.level)"
+                                                        @change="setLifeItemChecked(itemKey(loc.name, item.name), Boolean($event), item.level)"
                                                         @click.stop
                                                     />
                                                     <img v-if="item.icon" :src="iconSrc(item.icon)" :alt="item.name" class="inline-icon pixelated" />

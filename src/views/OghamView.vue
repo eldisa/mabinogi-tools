@@ -2,10 +2,13 @@
 import { ref, computed, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { oghamArcanas, type OghamComboEffect } from "../data/ogham";
-import { simWords, simOptions, runeImg } from "../data/oghamSim";
+import { simWords, simOptions, runeImg, runeOldName } from "../data/oghamSim";
 import { oghamRecommends, recOptions, recLabel, type RecTiers } from "../data/oghamRecommend";
+import { oghamBaseSkills } from "../data/oghamBaseSkill";
 import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
+import RuneLangSelect from "../components/RuneLangSelect.vue";
+import { runeLangs, runeNamesOf } from "../composables/useRuneLang";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -167,6 +170,8 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <el-radio-button value="rune">符文查詢</el-radio-button>
             </el-radio-group>
 
+            <RuneLangSelect class="mb-4 justify-center" />
+
             <OghamRuneLookup v-if="page === 'rune'" v-model:arcana="arcanaName" />
 
             <el-card v-else class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
@@ -179,8 +184,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                         </span>
                     </el-option>
                 </el-select>
-                <span class="ml-3 text-sm text-gray-500">{{ arcana.mainTalent }} / {{ arcana.subTalent }}</span>
-                <el-checkbox v-model="showKo" class="ml-4">
+                <el-checkbox v-model="showKo" class="!ml-4">
                     <span class="text-sm text-gray-300">顯示韓文原文</span>
                     <span class="text-xs text-gray-500 ml-1">（對照用）</span>
                 </el-checkbox>
@@ -204,7 +208,9 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 <div v-if="activeCombo?.words.length" class="mt-4 flex flex-wrap gap-2">
                     <div v-for="(w, i) in activeCombo.words" :key="i" class="word-tile">
                         <img v-if="runeIcon(w)" :src="runeIcon(w)" alt="" class="h-10 w-10" />
-                        <span>{{ w }}</span>
+                        <span class="text-xs text-gray-500">#{{ wordId.get(w) }}</span>
+                        <span v-for="n in runeNamesOf(w)" :key="n">{{ n }}</span>
+                        <span v-if="runeLangs.includes('tw') && runeOldName[w]" class="text-xs text-gray-500">舊：{{ runeOldName[w] }}</span>
                     </div>
                 </div>
 
@@ -213,6 +219,17 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                     <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">組合技能使用畫面</summary>
                     <!-- key：換圖時重建元素，避免大檔 webp 載入前仍顯示舊圖 -->
                     <img :key="activeCombo.inGameImg" :src="imgUrl(activeCombo.inGameImg)" alt="組合技能" class="combo-img mt-2" loading="lazy" />
+                </details>
+
+                <!-- 原本技能效果（未套用組合，供對照） -->
+                <details v-if="activeCombo && oghamBaseSkills[activeCombo.skillName]" class="mt-3">
+                    <summary class="cursor-pointer font-semibold text-gray-300 hover:text-accent">
+                        {{ activeCombo.skillName }} 原本的技能效果
+                        <span class="text-xs font-normal text-gray-500">（滿等 15 級，未套用組合）</span>
+                    </summary>
+                    <div class="mt-2 p-4 rounded-lg bg-gray-900/50 border border-gray-700">
+                        <p class="text-sm text-gray-300 leading-relaxed whitespace-pre-line">{{ oghamBaseSkills[activeCombo.skillName] }}</p>
+                    </div>
                 </details>
 
                 <!-- 點數效果按鈕 -->
@@ -237,7 +254,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                             class="text-sm text-gray-300 leading-relaxed min-h-[0.5rem]"
                             :class="i === 0 ? 'font-bold text-accent mb-1' : ''"
                         >
-                            <template v-for="(seg, j) in segs" :key="j">
+                            <template v-for="seg in segs">
                                 <span :class="seg.hi && i !== 0 ? 'text-accent font-bold' : ''">{{ seg.text }}</span>
                             </template>
                         </p>
@@ -322,6 +339,10 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                                 <span>{{ row.option }}</span>
                                 <span v-if="recRanks(row).special" class="rec-badge rec-badge--special">橘 #{{ recRanks(row).special }}</span>
                                 <span v-if="recRanks(row).normal" class="rec-badge rec-badge--normal">灰 #{{ recRanks(row).normal }}</span>
+                            </div>
+                            <div v-if="row.note" class="flex items-start gap-1 text-xs text-gray-400 mt-0.5 pl-5">
+                                <el-icon class="text-accent mt-0.5 flex-shrink-0"><InfoFilled /></el-icon>
+                                <span>{{ row.note }}</span>
                             </div>
                             <div v-if="showKo" class="text-xs text-gray-500 mt-0.5 pl-5">{{ row.optionKo }}</div>
                         </template>

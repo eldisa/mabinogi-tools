@@ -24,6 +24,9 @@ export interface SimWord {
 /** 符文官方圖示（public/oghamImage/rune-{id}.png，取自 prilus 台服資料） */
 export const runeImg = (id: number) => `oghamImage/rune-${id}.png`;
 
+// 台服 2026/12 更新改名的符文（名稱 → 舊名）；恩蓋達爾原本是 14 號，容易和新的 13 號混淆
+export const runeOldName: Record<string, string> = { 恩蓋達爾: "蓋塔爾", 斯特拉夫: "恩蓋達爾" };
+
 export interface SimArcana {
     id: number;
     name: string;
@@ -38,8 +41,9 @@ export interface SimPriceItem {
     thumbnail: string;
     count: number;
 }
+/** 每次重設的費用，依「已鎖定的詞條數」計（與符文等級無關，prilus 台服 OghamCost.ResetCosts） */
 export interface SimPrice {
-    rockLine: number;
+    lockCount: number;
     gold: number;
     items: SimPriceItem[];
 }
@@ -235,7 +239,7 @@ export const simWords: SimWord[] = [
     },
     {
         id: 13,
-        name: "蓋塔爾",
+        name: "恩蓋達爾",
         icon: "ᚍ",
         iconPos: "center",
         hasArcana: false,
@@ -243,7 +247,7 @@ export const simWords: SimWord[] = [
     },
     {
         id: 14,
-        name: "恩蓋達爾",
+        name: "斯特拉夫",
         icon: "ᚎ",
         iconPos: "center",
         hasArcana: false,
@@ -1405,7 +1409,7 @@ export const simOptions: SimOption[] = [
 ];
 export const simPrices: SimPrice[] = [
     {
-        rockLine: 0,
+        lockCount: 0,
         gold: 5000,
         items: [
             {
@@ -1416,7 +1420,7 @@ export const simPrices: SimPrice[] = [
         ],
     },
     {
-        rockLine: 1,
+        lockCount: 1,
         gold: 10000,
         items: [
             {
@@ -1432,7 +1436,7 @@ export const simPrices: SimPrice[] = [
         ],
     },
     {
-        rockLine: 2,
+        lockCount: 2,
         gold: 20000,
         items: [
             {

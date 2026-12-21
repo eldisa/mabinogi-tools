@@ -51,7 +51,7 @@ import VChart from "vue-echarts";
 import DebuffTable from "../components/DebuffTable.vue";
 import StatusTable from "../components/StatusTable.vue";
 import MonsterTable from "../components/MonsterTable.vue";
-import { generateDamageCompareRadar, generateDamageCompareBar } from "../utils/generateChartOption";
+import { generateDamageCompareBar } from "../utils/generateChartOption";
 import * as echarts from "echarts";
 use([
     CanvasRenderer,

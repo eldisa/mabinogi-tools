@@ -37,7 +37,7 @@ const settings = useLocalStorage<ValueSettings>("armor-break:value-settings", DE
 settings.value = { ...DEFAULT_SETTINGS, ...settings.value };
 const skillValue = (skillId: number, condId: number) => skillValueOf(settings.value, skillId, condId);
 // 清除已移除的「倒塌的屏障」舊設定
-if ("barrierStacks" in settings.value) delete (settings.value as Partial<Record<string, unknown>>).barrierStacks;
+if ("barrierStacks" in settings.value) delete (settings.value as { barrierStacks?: unknown }).barrierStacks;
 
 // 條件的持續秒數（部分依設定動態計算；永久回 Infinity）
 const durationOf = (c: Condition): number => {

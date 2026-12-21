@@ -1,26 +1,8 @@
 <script setup lang="ts">
-import { ref, markRaw } from "vue";
-import { useRouter } from "vue-router";
-import {
-    Setting,
-    Box,
-    Money,
-    MagicStick,
-    HomeFilled,
-    InfoFilled,
-    Medal,
-    Present,
-    Handbag,
-    TrendCharts,
-    Coin,
-    Trophy,
-    Headset,
-    Coffee,
-    ArrowDown,
-    Van,
-    Umbrella,
-    DataAnalysis,
-} from "@element-plus/icons-vue";
+import { reactive } from "vue";
+import { ArrowDown } from "@element-plus/icons-vue";
+import { navGroups, sidebarExtras } from "../data/navigation";
+import NavSearch from "./NavSearch.vue";
 
 defineProps<{
     isOpen: boolean;
@@ -30,79 +12,8 @@ const emit = defineEmits<{
     close: [];
 }>();
 
-const router = useRouter();
-
-const menuGroups = ref([
-    {
-        label: "裝備",
-        collapsed: false,
-        items: [
-            { name: "裝備改造模擬器", path: "/weapon-upgrade-simulator", icon: markRaw(Setting) },
-            { name: "材料計算機", path: "/material-simulator", icon: markRaw(Box) },
-            { name: "裝備繼承費用估算", path: "/transfer-simulator", icon: markRaw(Money) },
-        ],
-    },
-    {
-        label: "資料查詢",
-        collapsed: false,
-        items: [
-            { name: "賦予查詢", path: "enchant", icon: markRaw(MagicStick) },
-            { name: "稱號查詢", path: "/title", icon: markRaw(Medal) },
-            { name: "娃娃背包查詢", path: "/doll-bag", icon: markRaw(Handbag) },
-            { name: "農場模型查詢", path: "/farmModel", icon: markRaw(HomeFilled) },
-            { name: "魔法陣查詢", path: "/magic-circle", icon: markRaw(MagicStick) },
-            { name: "貿易計算機", path: "/trade-calculator", icon: markRaw(Van) },
-            { name: "物價", path: "/price-check", icon: markRaw(Coin), note: "測試中・資料來自韓服" },
-            { name: "聚能查詢", path: "/erg", icon: markRaw(MagicStick) },
-            { name: "秘法覺醒經驗", path: "/arcana-awakening-exp", icon: markRaw(TrendCharts), note: "資料來自韓服" },
-            { name: "符文", path: "/ogham", icon: markRaw(MagicStick), note: "暫譯・台服未實裝" },
-        ],
-    },
-    {
-        label: "機率模擬(要拚)",
-        collapsed: false,
-        items: [
-            { name: "布里萊赫硬幣模擬器", path: "/brilaherec", icon: markRaw(Coin) },
-            { name: "賭石小遊戲", path: "/stone-gambling", icon: markRaw(Present) },
-            { name: "細工模擬器", path: "/reforge", icon: markRaw(MagicStick) },
-            { name: "聖水模擬器", path: "/holy-water", icon: markRaw(MagicStick) },
-            { name: "回音石模擬器", path: "/echostone-simulator", icon: markRaw(MagicStick) },
-            { name: "符文模擬器", path: "/ogham-simulator", icon: markRaw(MagicStick), note: "暫譯・台服未實裝" },
-            { name: "轉蛋模擬器", path: "/gacha-simulator", icon: markRaw(Present) },
-        ],
-    },
-    {
-        label: "戰鬥 / 分析",
-        collapsed: false,
-        items: [
-            { name: "頂裝差距", path: "/gear-gap", icon: markRaw(TrendCharts) },
-            { name: "破保數據", path: "/protection-break", icon: markRaw(TrendCharts) },
-            { name: "音樂計算機", path: "/music-calculator", icon: markRaw(Headset) },
-            { name: "治癒計算機", path: "/heal-calculator", icon: markRaw(MagicStick), note: "暫譯・公式還原自第三方網站" },
-            { name: "煉金術傷害計算器", path: "/alchemy-calculator", icon: markRaw(DataAnalysis) },
-            { name: "聖盾騎士傷害計算器", path: "/shield-knight", icon: markRaw(Umbrella), note: "MVP・技能倍率尚未對照實測傷害校正" },
-        ],
-    },
-    {
-        label: "副本練習",
-        collapsed: false,
-        items: [
-            { name: "1王機制練習", path: "/raid-petrak", icon: markRaw(Trophy) },
-            { name: "2關機制練習", path: "/raid-stage2", icon: markRaw(Trophy) },
-            { name: "4王安全屋計時", path: "/boss-timer", icon: markRaw(Trophy) },
-            { name: "4王65%躲彈幕", path: "/raid-boss4-dodge", icon: markRaw(Trophy) },
-            { name: "破防練習", path: "/armor-break", icon: markRaw(Trophy) },
-        ],
-    },
-    {
-        label: "其他",
-        collapsed: false,
-        items: [
-            { name: "贊助", path: "/sponsor", icon: markRaw(Coffee) },
-            { name: "About", path: "/about", icon: markRaw(InfoFilled) },
-        ],
-    },
-]);
+const menuGroups = [...navGroups, sidebarExtras];
+const collapsed = reactive<Record<string, boolean>>({});
 </script>
 
 <template>
@@ -117,31 +28,33 @@ const menuGroups = ref([
         style="top: var(--header-height, 57px)"
         @click.stop
     >
-        <div class="flex-1 overflow-y-auto p-3 space-y-1">
+        <div class="p-3 pb-1">
+            <NavSearch @navigate="emit('close')" />
+        </div>
+        <nav class="flex-1 overflow-y-auto p-3 pt-1 space-y-1" aria-label="功能選單">
             <div v-for="group in menuGroups" :key="group.label">
                 <button
                     class="group-header"
-                    @click="group.collapsed = !group.collapsed"
+                    :aria-expanded="!collapsed[group.label]"
+                    @click="collapsed[group.label] = !collapsed[group.label]"
                 >
                     <span>{{ group.label }}</span>
                     <el-icon
                         :size="12"
                         class="arrow-icon"
-                        :class="{ collapsed: group.collapsed }"
+                        :class="{ collapsed: collapsed[group.label] }"
                     >
                         <ArrowDown />
                     </el-icon>
                 </button>
-                <div class="items-wrapper" :class="{ collapsed: group.collapsed }">
+                <div class="items-wrapper" :class="{ collapsed: collapsed[group.label] }" :inert="collapsed[group.label]">
                     <div class="items-inner">
-                        <div
+                        <RouterLink
                             v-for="item in group.items"
-                            :key="item.name"
-                            class="px-3 py-3 rounded-lg hover:bg-gray-700 cursor-pointer transition-colors"
-                            @click="
-                                router.push(item.path);
-                                emit('close');
-                            "
+                            :key="item.path"
+                            :to="item.path"
+                            class="block px-3 py-3 rounded-lg hover:bg-gray-700 cursor-pointer transition-colors"
+                            @click="emit('close')"
                         >
                             <div class="flex items-center gap-3">
                                 <el-icon :size="18" class="text-accent flex-shrink-0">
@@ -149,18 +62,18 @@ const menuGroups = ref([
                                 </el-icon>
                                 <div class="min-w-0">
                                     <p class="text-sm font-medium text-gray-200 truncate">
-                                        {{ item.name }}
+                                        {{ item.title }}
                                     </p>
                                     <p v-if="item.note" class="text-[0.65rem] text-gray-500 leading-tight truncate">
                                         {{ item.note }}
                                     </p>
                                 </div>
                             </div>
-                        </div>
+                        </RouterLink>
                     </div>
                 </div>
             </div>
-        </div>
+        </nav>
     </aside>
 </template>
 

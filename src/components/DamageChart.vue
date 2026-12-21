@@ -6,7 +6,7 @@ import { BarChart } from "echarts/charts";
 import { CanvasRenderer } from "echarts/renderers";
 import weapons from "../data/weapon";
 import skills from "../data/skills";
-import { Skill, SkillBonus, Weapon } from "../types/index";
+import { SkillBonus, Weapon } from "../types/index";
 
 echarts.use([TitleComponent, TooltipComponent, GridComponent, LegendComponent, BarChart, CanvasRenderer]);
 
@@ -19,8 +19,7 @@ const talentId = 1; // todo: need to ref out from props
 //     piercingLevel:5
 // }
 const strength = 2500,
-    enhanceAtk = 300,
-    piercingLevel = 5;
+    enhanceAtk = 300;
 let series = [];
 let atkWhenEquippedArray: number[] = [];
 //process data and insert to series

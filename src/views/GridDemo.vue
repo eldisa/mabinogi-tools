@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { ColDef, GridApi } from "ag-grid-community";
+import { ColDef } from "ag-grid-community";
 import DataGrid from "../components/DataGrid.vue";
 import ComplexDataModal from "../components/ComplexDataModal.vue";
 
-const gridApi = ref<GridApi>();
 const rowData = ref([
     {
         id: 1,
@@ -63,13 +62,6 @@ const handleCellValueChanged = (event: any) => {
     const { data, colDef, newValue } = event;
     const rowIndex = rowData.value.findIndex((row) => row.id === data.id);
     if (rowIndex !== -1) {
-        const updatedRowData = {
-            ...rowData.value[rowIndex],
-            [colDef.field]: newValue,
-        };
-        // if (gridApi.value) {
-        //     gridApi.value!.setGridOption("rowData", newData);
-        // }
         rowData.value[rowIndex] = {
             ...rowData.value[rowIndex],
             [colDef.field]: newValue,
