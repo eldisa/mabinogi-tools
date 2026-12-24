@@ -133,7 +133,7 @@ function weaponOptionLabel(w: (typeof WEAPON_PRESETS)[keyof typeof WEAPON_PRESET
 function oathPreview(key: Parameters<typeof applyNobleOath>[0]): string {
     const raw = settings.character[key];
     if (settings.character.statBaseline !== "raw" || !raw) return "";
-    return `高潔後：${Math.floor(applyNobleOath(key, raw) + 1e-9)}`;
+    return `高潔後：${fmtStat(applyNobleOath(key, raw))}`;
 }
 const shieldLocked = computed(() => settings.weaponType === "two_hand_sword" && !currentBuild.value.allowTwoHandSwordWithShield);
 
@@ -545,6 +545,8 @@ function resetAll() {
 }
 
 const fmtInt = (n: number): string => Math.round(n).toLocaleString("zh-Hant");
+/** 生命值與防保照遊戲面板無條件捨去（加一個極小量避開浮點誤差） */
+const fmtStat = (n: number): string => Math.floor(n + 1e-9).toLocaleString("zh-Hant");
 const fmtPercent = (ratio: number): string => `${(ratio * 100).toFixed(0)}%`;
 /** 消除倍率計算（例如 ×1.15）造成的浮點數誤差，例如 873.9999999999999 顯示成 874 */
 const fmtRatio = (n: number): string => String(Math.round(n * 100) / 100);
@@ -2208,7 +2210,7 @@ onMounted(() => {
                                 {{ RESULT_DETAILS.maxHp }}
                             </el-popover>
                         </span>
-                        <span class="result-value sub">{{ fmtInt(finalStats.maxHp) }}</span>
+                        <span class="result-value sub">{{ fmtStat(finalStats.maxHp) }}</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">
@@ -2218,7 +2220,7 @@ onMounted(() => {
                                 {{ RESULT_DETAILS.defense }}
                             </el-popover>
                         </span>
-                        <span class="result-value sub">{{ fmtInt(finalStats.defense) }}</span>
+                        <span class="result-value sub">{{ fmtStat(finalStats.defense) }}</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">
@@ -2228,7 +2230,7 @@ onMounted(() => {
                                 {{ RESULT_DETAILS.protection }}
                             </el-popover>
                         </span>
-                        <span class="result-value sub">{{ fmtInt(finalStats.protection) }}</span>
+                        <span class="result-value sub">{{ fmtStat(finalStats.protection) }}</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">
@@ -2238,7 +2240,7 @@ onMounted(() => {
                                 {{ RESULT_DETAILS.magicDefense }}
                             </el-popover>
                         </span>
-                        <span class="result-value sub">{{ fmtInt(finalStats.magicDefense) }}</span>
+                        <span class="result-value sub">{{ fmtStat(finalStats.magicDefense) }}</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">
@@ -2248,7 +2250,7 @@ onMounted(() => {
                                 {{ RESULT_DETAILS.magicProtection }}
                             </el-popover>
                         </span>
-                        <span class="result-value sub">{{ fmtInt(finalStats.magicProtection) }}</span>
+                        <span class="result-value sub">{{ fmtStat(finalStats.magicProtection) }}</span>
                     </div>
                     <div class="result-row">
                         <span class="result-label">
