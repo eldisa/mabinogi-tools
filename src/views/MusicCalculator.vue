@@ -42,6 +42,7 @@ import {
     switchConst,
 } from "../data/musicCalculator";
 import { MUSIC_SONGS, type MusicSongDef, type SongOutputDef } from "../data/musicSongs";
+import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 
 // ═══════════════════════════════════════════════════════
 //  選項對照表 — 每個下拉欄位以「選項索引」作為 v-model
@@ -1032,8 +1033,23 @@ const presetEntries = computed<PresetEntry[]>(() => {
 const newPresetName = ref("");
 const showPresetPanel = ref(false);
 
+const saveLocalPresets = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(allPresets.value));
+const accountSync = useAccountSync(
+    "music_calc_presets",
+    allPresets,
+    (local, remote) => {
+        const merged: Record<string, MusicPreset[]> = { ...remote };
+        for (const [songId, list] of Object.entries(local)) {
+            merged[songId] = mergeByTimestamp(list, remote[songId] ?? []);
+        }
+        return merged;
+    },
+    saveLocalPresets,
+);
+
 function persistPresets() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(allPresets.value));
+    saveLocalPresets();
+    accountSync.push();
 }
 
 // 若當前歌曲有存檔，頁面載入時自動讀取第一筆

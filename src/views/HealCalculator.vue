@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, computed, onMounted } from "vue";
+import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 import {
     PRIMARY_TITLES,
     SECONDARY_TITLES,
@@ -107,8 +108,12 @@ const presets = ref<HealCalcPreset[]>(loadAllPresets());
 const newPresetName = ref("");
 const showPresetPanel = ref(false);
 
+const saveLocalPresets = () => localStorage.setItem(HEAL_CALC_STORAGE_KEY, JSON.stringify(presets.value));
+const accountSync = useAccountSync("heal_calc_presets", presets, mergeByTimestamp, saveLocalPresets);
+
 function persistPresets() {
-    localStorage.setItem(HEAL_CALC_STORAGE_KEY, JSON.stringify(presets.value));
+    saveLocalPresets();
+    accountSync.push();
 }
 
 function savePreset() {
