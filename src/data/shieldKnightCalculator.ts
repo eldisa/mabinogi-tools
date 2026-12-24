@@ -30,6 +30,7 @@ import {
     calculateCriticalDamageExpected,
     calculateGeneralExtraDamageMultiplier,
     calculateGeneralExtraPercent,
+    calculateSunMoonBonus,
     calculateTalentIncreaseDamageMultiplier,
     calculateTalentSkillTargetDamage,
     calculateTalentSkillDamage,
@@ -784,6 +785,10 @@ export interface ExtraDamageSettings {
     totemPercent: number;
     farmModelPercent: number;
     setEffectActive: boolean;
+    /** 日月效果（隨機發動，依覆蓋率算平均） */
+    sunMoonActive: boolean;
+    /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
+    sunMoonTriggerSeconds: number;
     /** 聖詠演奏：戰場序曲% 的 10% 再加進額外傷害那一桶（要戰場序曲有發動才算） */
     hymnBattlefieldBonusActive: boolean;
     /** 精靈武器 弱點分析 +10%（才能額外傷害，只算才能技能與秘法技能借用的才能部分） */
@@ -959,7 +964,9 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         arcanaSyncClass: "none",
         extraFlat: shield.maxDamageFlat ?? 0,
     });
-    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, settings.attackCoefficient);
+    // 日月的大傷是隨機發動、不會在面板快照內，所以不受「面板已計入髒髒」影響；當成髒髒一起吃攻擊係數
+    const sunMoon = calculateSunMoonBonus(settings.extraDamage);
+    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal + sunMoon.maxDamage, constantAttackPower, settings.attackCoefficient);
 
     // ── 破防結果（A 組、物理側）：保護減算、所受傷害增加、暴擊傷害 debuff ──
     const armorBreak = settings.armorBreak.enabled ? settings.armorBreak : null;
@@ -993,7 +1000,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         calculateGeneralExtraDamageMultiplier({
             ...settings.extraDamage,
             weaponExtraDamagePercent,
-            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings),
+            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings) + sunMoon.extraDamagePercent,
         }) * (1 + critOnlyGeneralExtraPercent / 100);
 
     // ── 才能增加傷害（種族技能 × 猛擊，乘算） ──
@@ -1121,7 +1128,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     const rawCharacter = toRawCharacterStats(settings.character);
     const holyWater = (id: HolyWaterAbilityId) => (settings.character.panelIncludesHolyWater ? 0 : sumHolyWater(settings.holyWater, id));
     const withOath = (key: OathStatKey, base: number) => (settings.nobleOathEnabled ? applyNobleOath(key, base) : base);
-    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + (shield.hpFlat ?? 0));
+    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + (shield.hpFlat ?? 0) + sunMoon.maxHp);
     const defense = withOath("defense", rawCharacter.defense + holyWater("defense"));
     const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense"));
     const protection = withOath("protection", rawCharacter.protection);
@@ -1953,6 +1960,7 @@ export interface DamageEfficiencyItem {
         | "masterAbrasive"
         | "fatalPierce"
         | "hymnBattlefield"
+        | "sunMoon"
         | "spiritWeakness"
         | "spiritTransform"
         | "battlefield"
@@ -2161,6 +2169,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "masterAbrasive"
             | "fatalPierce"
             | "hymnBattlefield"
+            | "sunMoon"
             | "spiritWeakness"
             | "spiritTransform"
             | "battlefield"
@@ -2217,6 +2226,12 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             label: "聖詠演奏（戰場序曲 10% 轉額外傷害）",
             isOn: settings.extraDamage.hymnBattlefieldBonusActive,
             set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, hymnBattlefieldBonusActive: on } }),
+        },
+        {
+            id: "sunMoon",
+            label: "日月效果（太陽／月亮／日蝕，依覆蓋率平均）",
+            isOn: settings.extraDamage.sunMoonActive,
+            set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, sunMoonActive: on } }),
         },
         {
             id: "spiritWeakness",
@@ -2419,7 +2434,7 @@ export function calculateSpecialReformTable(settings: ShieldKnightSettings): Spe
     const generalPercentWithCurrent = calculateGeneralExtraPercent({
         ...settings.extraDamage,
         weaponExtraDamagePercent: 0,
-        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings),
+        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings) + calculateSunMoonBonus(settings.extraDamage).extraDamagePercent,
     });
     const generalPercentBase = generalPercentWithCurrent - specialReformSExtra(curS);
     const none = {
@@ -2638,6 +2653,8 @@ export function createDefaultSettings(): ShieldKnightSettings {
             totemPercent: 0,
             farmModelPercent: 0,
             setEffectActive: false,
+            sunMoonActive: false,
+            sunMoonTriggerSeconds: 1,
             hymnBattlefieldBonusActive: false,
             spiritWeaknessActive: false,
             spiritTransformActive: false,

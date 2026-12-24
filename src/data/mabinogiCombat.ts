@@ -313,6 +313,59 @@ export function calculateCriticalDamageExpected(criticalDamagePercent: number, c
     return 100 + (criticalRatePercent / 100) * (criticalDamagePercent - 100);
 }
 
+// ── 日月效果：攻擊時 5% 觸發（太陽／月亮各半，每秒最多判定 1 次），集齊兩者轉為日蝕 ──
+const SUN_MOON_CHANCE_EACH = 0.025;
+const SUN_MOON_DURATION_SECONDS = 60;
+const ECLIPSE_DURATION_SECONDS = 30;
+export const SUN_MAX_DAMAGE = 40;
+export const SUN_MAX_HP = 200;
+export const MOON_MAGIC_ATTACK = 60;
+export const ECLIPSE_EXTRA_DAMAGE_PERCENT = 5;
+
+/**
+ * 日月三種狀態的長期覆蓋率（0~1）。每 triggerSeconds 秒判定一次：同種刷新 60 秒、不同種轉成日蝕 30 秒，
+ * 日蝕期間不再觸發，結束後回到無狀態。等同玩家整理的馬可夫鏈轉移表的穩態解。
+ */
+export function calculateSunMoonCoverage(triggerSeconds: number): { sun: number; moon: number; eclipse: number } {
+    const interval = Math.min(SUN_MOON_DURATION_SECONDS, Math.max(1, triggerSeconds || 1));
+    const chance = SUN_MOON_CHANCE_EACH * 2;
+    const rolls = Math.floor(SUN_MOON_DURATION_SECONDS / interval);
+    // 60 秒內每次判定都沒觸發 → 自然消失
+    const expire = (1 - chance) ** rolls;
+    const runSeconds = (interval * (1 - expire)) / chance + expire * (SUN_MOON_DURATION_SECONDS - rolls * interval);
+    // 觸發時一半刷新（重來一輪）、一半轉日蝕
+    const runs = 2 / (1 + expire);
+    const noneSeconds = interval / chance;
+    const singleSeconds = runSeconds * runs;
+    const eclipseSeconds = ((1 - expire) / (1 + expire)) * ECLIPSE_DURATION_SECONDS;
+    const cycle = noneSeconds + singleSeconds + eclipseSeconds;
+    return { sun: singleSeconds / 2 / cycle, moon: singleSeconds / 2 / cycle, eclipse: eclipseSeconds / cycle };
+}
+
+export interface SunMoonState {
+    /** 日月效果（隨機發動，依覆蓋率算平均） */
+    sunMoonActive: boolean;
+    /** 平均幾秒判定一次（每秒最多 1 次） */
+    sunMoonTriggerSeconds: number;
+}
+
+/** 日月效果依覆蓋率換算的平均加成（日蝕保留太陽與月亮的效果；最大魔力／耐力不影響傷害，不列入） */
+export function calculateSunMoonBonus(state: SunMoonState): {
+    maxDamage: number;
+    maxHp: number;
+    magicAttack: number;
+    extraDamagePercent: number;
+} {
+    if (!state.sunMoonActive) return { maxDamage: 0, maxHp: 0, magicAttack: 0, extraDamagePercent: 0 };
+    const { sun, moon, eclipse } = calculateSunMoonCoverage(state.sunMoonTriggerSeconds);
+    return {
+        maxDamage: SUN_MAX_DAMAGE * (sun + eclipse),
+        maxHp: SUN_MAX_HP * (sun + eclipse),
+        magicAttack: MOON_MAGIC_ATTACK * (moon + eclipse),
+        extraDamagePercent: ECLIPSE_EXTRA_DAMAGE_PERCENT * eclipse,
+    };
+}
+
 // ═══════════════════════════════════════════════════════
 //  額外傷害（通用額外傷害 = 兩桶相乘）
 // ═══════════════════════════════════════════════════════
@@ -323,7 +376,7 @@ export interface ExtraDamageState {
     titlePercent: number;
     totemPercent: number;
     farmModelPercent: number;
-    /** 套裝效果（日月之神隨機發動/暮光套被動）0% 或 5% */
+    /** 套裝效果（暮光套被動）0% 或 5% */
     setEffectActive: boolean;
     /** 其他算進額外傷害那一桶的來源%（例如武器特殊改造 S 的追加傷害），由呼叫端算好傳入 */
     generalBonusPercent?: number;

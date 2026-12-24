@@ -71,6 +71,7 @@ import {
     type DamageEfficiencyItem,
     type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
+import { calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
@@ -249,12 +250,14 @@ function toggleTalentExpanded(id: string) {
     if (i >= 0) expandedTalentIds.value.splice(i, 1);
     else expandedTalentIds.value.push(id);
 }
+const sunMoonCoverage = computed(() => calculateSunMoonCoverage(settings.extraDamage.sunMoonTriggerSeconds));
+const sunMoonBonus = computed(() => calculateSunMoonBonus(settings.extraDamage));
 const totalOutput = computed(() => calculateTotalOutput(settings, settings.skillUsageCounts));
 const hasAnyUsageCount = computed(() => ALL_SKILL_META.some((s) => settings.skillUsageCounts[s.id] > 0));
 const efficiencyItems = computed(() => calculateDamageEfficiency(settings));
 const EFFICIENCY_DETAILS: Record<string, string> = {
     weaponExtraDamage: "武器額外傷害由武器/盾牌自動帶出，不能手動輸入；這裡是假設它多 1% 時的效益。",
-    extraDamage: "額外傷害＝稱號＋圖騰＋農場模型＋套裝效果，在「暴擊與額外傷害」分頁設定，與武器額外傷害合起來才是「通用額外傷害」。",
+    extraDamage: "額外傷害＝稱號＋圖騰＋農場模型＋套裝效果＋日蝕平均加成，在「暴擊與額外傷害」分頁設定，與武器額外傷害合起來才是「通用額外傷害」。",
     talentIncreaseDamage:
         "才能增加傷害（乘算）＝(1+種族特殊技能%) × (1+猛擊 buff%)。種族技能需在「角色」分頁勾選開啟才計入，猛擊 buff 依「技能設定」的猛擊層數（需開啟顯示猛擊技能才計入）。對重擊/風車/突擊/猛擊全吃，7 個秘法技能只有「借用才能技能」的那部分吃到。這裡是假設多一個 +1% 的乘算來源（整個倍率 ×1.01）的效益。",
     finalIncreaseDamage:
@@ -273,6 +276,7 @@ const EFFICIENCY_DETAILS: Record<string, string> = {
     darkErg: "效果依武器種類而定：單手斧風車基礎倍率 +100%（滿 50 等；未滿請填實際 %）；雙手劍沒有黑暗聚能加成。",
     masterAbrasive: "名匠的研磨劑（最終傷害 +3%）開啟 vs 關閉的整體價值，跟目前是否勾選無關。",
     fatalPierce: "要害貫通：最終傷害 +15%，且穿刺等級 +1（需套用破防結果才有穿刺的部分）。開啟 vs 關閉的整體價值。",
+    sunMoon: "日月效果：太陽 最大傷害 +40／最大生命 +200，日蝕保留前兩者並額外傷害 +5%，依「暴擊與額外傷害」分頁填的攻擊間隔換算平均覆蓋率。開啟 vs 關閉的整體價值。",
     hymnBattlefield: "聖詠演奏：把戰場的序曲 % 的 10% 再加進額外傷害那一桶；需戰場的序曲有發動且有填 %。開啟 vs 關閉的整體價值。",
     spiritWeakness: "精靈武器弱點分析：才能額外傷害 +10%，只算才能技能與秘法技能借用的才能部分。開啟 vs 關閉的整體價值。",
     spiritTransform: "精靈武器實體化：才能額外傷害 +10%（強化後 +25%），只算才能技能與秘法技能借用的才能部分。這裡比較「開實體化（不含強化）」vs 關閉。",
@@ -300,7 +304,7 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "buff 覆蓋率", ids: ["rageCoverage", "reflectionCoverage"] },
     {
         label: "聚能／種族技能／變身／套裝／其他開關",
-        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "spiritWeakness", "spiritTransform"],
+        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "sunMoon", "spiritWeakness", "spiritTransform"],
     },
 ];
 /** 傷害效益畫面不顯示：已經開啟的開關（再開沒有意義）、等同大傷為 0 的項目 */
@@ -1440,8 +1444,24 @@ onMounted(() => {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.extraDamage.setEffectActive" />
-                                <span class="switch-label">套裝效果（日月之神隨機發動／暮光套被動，+5%）</span>
+                                <span class="switch-label">套裝效果（暮光套被動，+5%）</span>
                             </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.extraDamage.sunMoonActive" />
+                                <span class="switch-label">日月效果（隨機發動，依覆蓋率算平均）</span>
+                            </div>
+                            <template v-if="settings.extraDamage.sunMoonActive">
+                                <div class="field-row">
+                                    <label class="field-label">平均幾秒攻擊一次</label>
+                                    <el-input-number v-model="settings.extraDamage.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select" aria-label="日月效果平均幾秒攻擊一次" />
+                                    <span class="switch-label">秒（每秒最多觸發 1 次，所以最低 1 秒）</span>
+                                </div>
+                                <div class="field-hint">
+                                    覆蓋率：太陽 {{ fmtRatio(sunMoonCoverage.sun * 100) }}%、月亮 {{ fmtRatio(sunMoonCoverage.moon * 100) }}%、日蝕 {{ fmtRatio(sunMoonCoverage.eclipse * 100) }}%。
+                                    平均加成：最大傷害 +{{ fmtRatio(sunMoonBonus.maxDamage) }}、最大生命 +{{ fmtRatio(sunMoonBonus.maxHp) }}、額外傷害 +{{ fmtRatio(sunMoonBonus.extraDamagePercent) }}%。
+                                    面板最大傷害請填沒有太陽／日蝕時的數值；結果區的「最終最大傷害」是遊戲面板值，不含這項平均加成。
+                                </div>
+                            </template>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.extraDamage.hymnBattlefieldBonusActive" />
                                 <span class="switch-label">聖詠演奏（戰場序曲 % 的 10% 再加進額外傷害；需有發動戰場的序曲）</span>
