@@ -76,7 +76,7 @@ export interface CharacterStats {
     /** 面板數值是否已經含聖水加成；含的話就不會再自動把聖水加總進去（避免重複計算） */
     panelIncludesHolyWater: boolean;
     /**
-     * 面板數值是「原始面板」（未套用高潔誓約等buff）還是「上完buff」（高潔誓約已經套用在數值裡，預設）。
+     * 面板數值是「原始面板」（未套用高潔誓約等buff，預設）還是「上完buff」（高潔誓約已經套用在數值裡）。
      * 目前只影響最大生命值/防禦/保護/魔法防禦/魔法保護，攻擊力的面板最大傷害維持原本「原始面板」語意不受影響。
      */
     statBaseline: CharacterStatBaseline;
@@ -89,7 +89,7 @@ export const DEFAULT_CHARACTER_STATS: CharacterStats = {
     magicDefense: 0,
     magicProtection: 0,
     panelIncludesHolyWater: false,
-    statBaseline: "buffed",
+    statBaseline: "raw",
 };
 
 // ═══════════════════════════════════════════════════════
@@ -240,6 +240,7 @@ export interface ShieldPreset {
     label: string;
     /** 盾牌減傷率，例如 0.2 代表 -20% */
     reduction: number;
+    /** 盾牌固定生命值。角色的最大生命值輸入已含目前盾牌的這個值，只在換盾時用來增減（見 shiftShieldHp） */
     hpFlat?: number;
     /** 併入常數攻擊力（不吃攻擊係數），例如鍋子 +40 */
     maxDamageFlat?: number;
@@ -595,9 +596,17 @@ const NOBLE_OATH_RULES: Record<OathStatKey, { percent: number; cap: number; flat
 };
 
 /** 原始值 → 套用高潔誓約後的值 */
-function applyNobleOath(key: OathStatKey, raw: number): number {
+export function applyNobleOath(key: OathStatKey, raw: number): number {
     const r = NOBLE_OATH_RULES[key];
     return raw + Math.min(raw * r.percent, r.cap) + r.flat;
+}
+
+/** 換盾時調整最大生命值輸入（輸入值含盾牌固定 HP）：回傳新值；還沒填（0）就維持 0 */
+export function shiftShieldHp(character: CharacterStats, fromShieldId: string, toShieldId: string): number {
+    const delta = (getShieldPreset(toShieldId).hpFlat ?? 0) - (getShieldPreset(fromShieldId).hpFlat ?? 0);
+    if (!delta || !character.maxHp) return character.maxHp;
+    const next = Math.max(0, toRawCharacterStats(character).maxHp + delta);
+    return Math.round(character.statBaseline === "raw" ? next : applyNobleOath("maxHp", next));
 }
 
 /** 「上完buff」面板 → 還原成套用高潔誓約前的原始值（applyNobleOath 的反函數，含上限分段） */
@@ -1122,13 +1131,13 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     };
 
     // ── 生命值 / 防禦 ──
-    // 面板已含聖水時不再自動加總聖水（避免重複計算）；鍋子等盾牌固定加成跟聖水無關，維持自動加總
-    // 「上完buff」面板先還原成高潔誓約前的原始值，再加聖水與盾牌固定值，最後依目前是否發動高潔誓約重新套用（含上限），
+    // 面板已含聖水時不再自動加總聖水（避免重複計算）；盾牌固定 HP 已含在最大生命值輸入裡，這裡不另外加
+    // 「上完buff」面板先還原成高潔誓約前的原始值，再加聖水，最後依目前是否發動高潔誓約重新套用（含上限），
     // 這樣聖水的 HP／防禦／魔防會吃到高潔誓約的加乘，也會受上限限制
     const rawCharacter = toRawCharacterStats(settings.character);
     const holyWater = (id: HolyWaterAbilityId) => (settings.character.panelIncludesHolyWater ? 0 : sumHolyWater(settings.holyWater, id));
     const withOath = (key: OathStatKey, base: number) => (settings.nobleOathEnabled ? applyNobleOath(key, base) : base);
-    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + (shield.hpFlat ?? 0) + sunMoon.maxHp);
+    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + sunMoon.maxHp);
     const defense = withOath("defense", rawCharacter.defense + holyWater("defense"));
     const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense"));
     const protection = withOath("protection", rawCharacter.protection);
@@ -2713,7 +2722,8 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 注意：每個巢狀物件都要對著 defaults（未被污染的預設值）合併，不能對著 merged 合併——
     // merged 在 Object.assign 之後，巢狀物件已經被舊存檔整組換掉，舊存檔缺的欄位會變 undefined。
     const merged = { ...defaults, ...data };
-    merged.character = { ...defaults.character, ...(data.character ?? {}) };
+    // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
+    merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };
     merged.holyWater = { ...defaults.holyWater, ...(data.holyWater ?? {}) };
     merged.reforge = Object.fromEntries(
         REFORGE_SLOTS.map((slot) => {

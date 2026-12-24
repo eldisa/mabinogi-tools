@@ -24,6 +24,8 @@ import {
     MAGIC_CIRCLE_LIMIT,
     createDefaultSettings,
     buildMergedSettings,
+    applyNobleOath,
+    shiftShieldHp,
     USAGE_SCENARIOS,
     createDefaultSkillUsageCounts,
     calculateAll,
@@ -127,6 +129,12 @@ function weaponOptionLabel(w: (typeof WEAPON_PRESETS)[keyof typeof WEAPON_PRESET
     ].filter(Boolean);
     return effects.length ? `${w.label}（${effects.join("、")}）` : w.label;
 }
+/** 「原始面板」模式下，各欄位旁顯示開高潔誓約後的值，方便和遊戲面板比對（遊戲顯示無條件捨去） */
+function oathPreview(key: Parameters<typeof applyNobleOath>[0]): string {
+    const raw = settings.character[key];
+    if (settings.character.statBaseline !== "raw" || !raw) return "";
+    return `高潔後：${Math.floor(applyNobleOath(key, raw) + 1e-9)}`;
+}
 const shieldLocked = computed(() => settings.weaponType === "two_hand_sword" && !currentBuild.value.allowTwoHandSwordWithShield);
 
 // 讀取存檔／自動存檔時（見 applyLoadedSettings）整批覆蓋 settings，此時這些 watch 只是在「還原」資料，
@@ -143,9 +151,14 @@ watch(
         });
     },
 );
+/** 使用者換盾：最大生命值輸入含盾牌固定 HP，跟著增減（讀取存檔不走這裡） */
+function changeShield(shieldId: string) {
+    settings.character.maxHp = shiftShieldHp(settings.character, settings.shieldId, shieldId);
+    settings.shieldId = shieldId;
+}
 watch(shieldLocked, (locked) => {
     if (isLoadingSettings.value) return;
-    if (locked) settings.shieldId = "none";
+    if (locked) changeShield("none");
 });
 watch(transformationReforgeLocked, (locked) => {
     if (isLoadingSettings.value) return;
@@ -547,7 +560,7 @@ const RESULT_DETAILS: Record<string, string> = {
         "常數攻擊力 = 精靈武器攻擊力強化（依武器種類，先從面板扣掉再加回這裡）+ 秘法同步獎勵（聖盾無此加成，恆為 0）+ 盾牌固定加成（如鍋子 +40），不吃攻擊係數（髒髒總和才吃）。",
     finalMaxDamage:
         "最終最大傷害 = ((乾淨最大傷害 + 髒髒總和) × 攻擊係數 + 常數攻擊力) × (1+戰場%×係數) × (1+特殊樂譜%×係數) × (1+狀態支援%×係數) × (1+力量團聚%×係數)。這裡顯示的是遊戲面板的整數（每一步無條件捨去：攻擊水 → 狀態支援 → 戰場 → 戰吼 → 團聚），技能傷害與總輸出用未捨去的連續值計算。",
-    maxHp: "最大生命值 = 角色基本數值.最大生命值 + 聖水HP加總（若「我的面板含聖水」未勾選）+ 盾牌固定HP（如靈魂解放者盾牌+1000）+ 高潔誓約加成（若數值基準=原始面板）。",
+    maxHp: "最大生命值 = 角色基本數值.最大生命值（含目前盾牌的固定HP，如靈魂解放者盾牌+1000）+ 聖水HP加總（若「我的面板含聖水」未勾選）+ 高潔誓約加成（若數值基準=原始面板）。",
     defense:
         "防禦 = 角色基本數值.防禦 + 聖水防禦加總（若「我的面板含聖水」未勾選）+ 高潔誓約加成（若數值基準=原始面板）。備註：防禦和血量有許多疊加方式，且每個條件都遠比大傷複雜，所以聖水部分的加乘只會算進高潔誓約，建議自行填寫面板。",
     protection: "保護 = 角色基本數值.保護 + 高潔誓約加成（若數值基準=原始面板）。",
@@ -1012,7 +1025,7 @@ onMounted(() => {
                                 </el-radio-group>
                             </div>
                             <div class="field-hint">
-                                預設為「上完buff」：下方最大生命值／防禦／保護／魔法防禦／魔法保護請填開啟高潔誓約後的面板數值，計算時會先還原成誓約前的原始值，再依「技能設定」的高潔誓約開關（預設開啟）重新套用，聖水的 HP／防禦／魔防會先加進原始值再吃誓約加成（含上限：HP 最大 +3000、防禦／魔防最大 +150、保護／魔保最大 +15）。選「原始面板」則填未開啟高潔誓約的數值。攻擊力的面板最大傷害不受影響，仍維持原始面板語意。
+                                預設為「原始面板」：下方最大生命值／防禦／保護／魔法防禦／魔法保護請填未開啟高潔誓約的面板數值（最大生命值含目前盾牌的固定 HP，換盾時自動增減），旁邊的「高潔後」可和遊戲面板比對。計算時依「技能設定」的高潔誓約開關（預設開啟）套用，聖水的 HP／防禦／魔防會先加進原始值再吃誓約加成（含上限：HP 最大 +3000、防禦／魔防最大 +150、保護／魔保最大 +15）。選「上完buff」則填開啟高潔誓約後的面板數值，會先還原成原始值。攻擊力的面板最大傷害不受影響，仍維持原始面板語意。
                             </div>
                             <div class="field-hint">
                                 備註：防禦和血量有許多疊加方式，且每個條件都遠比大傷複雜，所以聖水部分的加乘只會算進高潔誓約（聖水的 HP／防禦會先加進基礎值再吃誓約加成）。建議自行填寫面板。
@@ -1021,22 +1034,27 @@ onMounted(() => {
                             <div class="field-row">
                                 <label class="field-label">最大生命值</label>
                                 <el-input-number v-model="settings.character.maxHp" :min="0" size="small" class="field-select" />
+                                <span v-if="oathPreview('maxHp')" class="oath-preview">{{ oathPreview("maxHp") }}</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">防禦</label>
                                 <el-input-number v-model="settings.character.defense" :min="0" size="small" class="field-select" />
+                                <span v-if="oathPreview('defense')" class="oath-preview">{{ oathPreview("defense") }}</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">保護</label>
                                 <el-input-number v-model="settings.character.protection" :min="0" size="small" class="field-select" />
+                                <span v-if="oathPreview('protection')" class="oath-preview">{{ oathPreview("protection") }}</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">魔法防禦</label>
                                 <el-input-number v-model="settings.character.magicDefense" :min="0" size="small" class="field-select" />
+                                <span v-if="oathPreview('magicDefense')" class="oath-preview">{{ oathPreview("magicDefense") }}</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">魔法保護</label>
                                 <el-input-number v-model="settings.character.magicProtection" :min="0" size="small" class="field-select" />
+                                <span v-if="oathPreview('magicProtection')" class="oath-preview">{{ oathPreview("magicProtection") }}</span>
                             </div>
                             <div class="field-hint">最大傷害改到下方「面板最大傷害」用面板數值＋各項加成推算，這裡不用填。</div>
                             <div class="field-hint" v-if="!settings.character.panelIncludesHolyWater">
@@ -1215,7 +1233,7 @@ onMounted(() => {
                             <div class="field-section-label">盾牌</div>
                             <div class="field-row">
                                 <label class="field-label">盾牌</label>
-                                <el-select v-model="settings.shieldId" size="small" class="field-select" :disabled="shieldLocked">
+                                <el-select :model-value="settings.shieldId" size="small" class="field-select" :disabled="shieldLocked" @change="changeShield">
                                     <el-option v-for="s in SHIELD_PRESETS" :key="s.id" :value="s.id" :label="shieldOptionLabel(s)" />
                                 </el-select>
                             </div>
@@ -2791,6 +2809,13 @@ onMounted(() => {
 .switch-label {
     font-size: 0.83rem;
     color: var(--color-text-secondary, #d1d5db);
+}
+.oath-preview {
+    flex-basis: 100%;
+    margin-top: -0.4rem;
+    padding-left: calc(140px + 0.6rem);
+    font-size: 0.75rem;
+    color: var(--color-text-muted, #9ca3af);
 }
 .field-hint {
     font-size: 0.72rem;
