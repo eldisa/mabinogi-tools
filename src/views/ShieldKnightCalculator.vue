@@ -23,6 +23,7 @@ import {
     MAGIC_CIRCLE_OPTIONS,
     MAGIC_CIRCLE_LIMIT,
     createDefaultSettings,
+    calculateOghamTotals,
     EVENT_BUFF_STATS,
     buildMergedSettings,
     applyNobleOath,
@@ -78,6 +79,7 @@ import { ARCANA_AWAKENING_EXTRA_PER_LEVEL, ARCANA_AWAKENING_MAX_LEVEL, calculate
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
+import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -378,6 +380,15 @@ watch(
         if (!enabled && activeTab.value === "ogham") activeTab.value = "character";
     },
 );
+/** 目前的符文組（組合＋詞條加總）：使用次數跟傷害效益都要看是配哪組符文（會影響冷卻） */
+const oghamLoadoutText = computed(() => {
+    if (!settings.oghamEnabled) return "未啟用符文版本";
+    const { synergy, synergyScore } = settings.ogham;
+    const names = { none: "無組合", fortress: "盾崩強襲：要塞", execution: "光輝的斷罪：執行" };
+    const totals = calculateOghamTotals(settings);
+    const options = OGHAM_OPTIONS.filter((o) => totals[o.id]).map((o) => `${o.label.split("（")[0]} +${fmtRatio(totals[o.id])}${o.id === "axemastery" ? "" : "%"}`);
+    return `${names[synergy]}${synergy === "none" ? "" : `（${synergyScore} 點）`}｜${options.length ? options.join("、") : "未選詞條"}`;
+});
 const oghamSpecialCount = computed(() => settings.ogham.slots.filter((sl) => sl.type === "special").length);
 const oghamLimit = computed(() => oghamSpecialLimit(settings.ogham.synergy));
 /** 該欄位該列可選的詞條：一般歐甘不能選特殊詞條，同一顆不可重複選 */
@@ -1809,6 +1820,7 @@ onMounted(() => {
                     <!-- 技能使用次數 -->
                     <el-tab-pane label="技能使用次數" name="usage">
                         <div class="tab-body">
+                            <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各技能使用次數（用於計算總輸出／裝備比較／傷害效益）</div>
                             <div class="field-row">
                                 <label class="field-label">套用情境範本</label>
@@ -1935,6 +1947,7 @@ onMounted(() => {
                     <!-- 傷害效益 -->
                     <el-tab-pane label="傷害效益" name="efficiency">
                         <div class="tab-body">
+                            <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各屬性 1 單位等同多少「面板最大傷害」（賦予、裝備上的大傷加在面板，之後才乘攻擊係數；依目前設定 + 技能使用次數，微擾量測邊際效益）</div>
                             <div v-if="hasAnyUsageCount" class="field-row">
                                 <el-checkbox v-model="efficiencySortByGain" />
@@ -1980,6 +1993,9 @@ onMounted(() => {
                                     </tbody>
                                 </table>
                             </div>
+
+                            <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
+                            <StatTradeoffChart :settings="settings" />
 
                             <div class="field-section-label">武器特殊改造效益（R／S 只能擇一，各階段相當多少大傷，相對於完全沒有特殊改造）</div>
                             <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
@@ -2844,6 +2860,12 @@ onMounted(() => {
     font: inherit;
     color: inherit;
     cursor: pointer;
+}
+.ogham-loadout {
+    font-size: 0.8rem;
+    color: var(--color-text-secondary, #d1d5db);
+    border-left: 3px solid var(--color-border-primary, #374151);
+    padding-left: 0.5rem;
 }
 .oath-preview {
     flex-basis: 100%;
