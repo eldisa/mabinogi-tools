@@ -463,6 +463,16 @@ watch(
 );
 const specialReformRows = computed(() => calculateSpecialReformTable(settings));
 const oghamEfficiencyRows = computed(() => calculateOghamEfficiency(settings));
+/** 歐甘詞條表的排序欄（由高到低）；null = 原本的詞條順序 */
+const oghamSortKey = ref<"levelPercent" | "maxPercent" | null>(null);
+const OGHAM_SORT_COLUMNS = [
+    { key: "levelPercent", label: "再加 1 級" },
+    { key: "maxPercent", label: "滿級" },
+] as const;
+const sortedOghamEfficiencyRows = computed(() => {
+    const key = oghamSortKey.value;
+    return key ? [...oghamEfficiencyRows.value].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity)) : oghamEfficiencyRows.value;
+});
 
 // ── 技能傷害來源比例 ──
 const usageRows = computed(() => {
@@ -2003,12 +2013,15 @@ onMounted(() => {
                                         <thead>
                                             <tr>
                                                 <th>詞條</th>
-                                                <th>再加 1 級</th>
-                                                <th>滿級</th>
+                                                <th v-for="col in OGHAM_SORT_COLUMNS" :key="col.key" :aria-sort="oghamSortKey === col.key ? 'descending' : 'none'">
+                                                    <button type="button" class="sort-header" title="點一下由高到低排序，再點一下回復原順序" @click="oghamSortKey = oghamSortKey === col.key ? null : col.key">
+                                                        {{ col.label }} {{ oghamSortKey === col.key ? "▼" : "↕" }}
+                                                    </button>
+                                                </th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <tr v-for="row in oghamEfficiencyRows" :key="row.id">
+                                            <tr v-for="row in sortedOghamEfficiencyRows" :key="row.id">
                                                 <td class="equip-slot-label">{{ row.label }}{{ row.special ? "（特殊歐甘）" : "" }}</td>
                                                 <td>
                                                     {{ row.levelEquivalent === null ? "-" : fmtDecimal(row.levelEquivalent) }}
@@ -2811,6 +2824,14 @@ onMounted(() => {
 .switch-label {
     font-size: 0.83rem;
     color: var(--color-text-secondary, #d1d5db);
+}
+.sort-header {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
 }
 .oath-preview {
     flex-basis: 100%;
