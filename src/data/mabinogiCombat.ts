@@ -487,13 +487,19 @@ export interface ArcaneExtraDamageState {
     brireheCoinPercent: number;
     /** 穆利亞斯的遺物 接尾賦予捲軸 1% × 0~3 個 */
     muliasRelicCount: number;
+    /** 秘法覺醒等級 0~50（0 = 未覺醒），被動：每級 +0.1% 秘法額外傷害 */
+    awakeningLevel?: number;
 }
+
+export const ARCANA_AWAKENING_MAX_LEVEL = 50;
+export const ARCANA_AWAKENING_EXTRA_PER_LEVEL = 0.1;
 
 export function calculateArcaneExtraDamagePercent(state: ArcaneExtraDamageState): number {
     const crown = state.imperfectCrownAuraActive ? 3 : 0;
     const brirehe = state.brireheCoinPercent;
     const mulias = state.muliasRelicCount * 1;
-    return crown + brirehe + mulias;
+    const awakening = Math.min(ARCANA_AWAKENING_MAX_LEVEL, Math.max(0, state.awakeningLevel ?? 0)) * ARCANA_AWAKENING_EXTRA_PER_LEVEL;
+    return crown + brirehe + mulias + awakening;
 }
 
 // ═══════════════════════════════════════════════════════

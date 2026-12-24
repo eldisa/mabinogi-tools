@@ -23,6 +23,7 @@ import {
     MAGIC_CIRCLE_OPTIONS,
     MAGIC_CIRCLE_LIMIT,
     createDefaultSettings,
+    EVENT_BUFF_STATS,
     buildMergedSettings,
     applyNobleOath,
     shiftShieldHp,
@@ -73,7 +74,7 @@ import {
     type DamageEfficiencyItem,
     type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
-import { calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
+import { ARCANA_AWAKENING_EXTRA_PER_LEVEL, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
@@ -567,7 +568,7 @@ const skillImageId = (skillId: (typeof ALL_SKILL_META)[number]["id"]): number =>
 /** 最終面板每個條目點擊 info 顯示的詳細說明（公式結構，非即時代入數值） */
 const RESULT_DETAILS: Record<string, string> = {
     cleanMaxDamage: "乾淨最大傷害 = 面板最大傷害 − 面板內不吃攻擊係數的常數部分（精靈武器強化）。髒髒總和不在無狀態面板內，不扣。",
-    dirtyMaxDamageTotal: "髒髒總和 = 變身（含細工等級）+ 寵物加成 + 辦桌 + 活動加成 + 聖水大傷，這些非常態的加成不在無狀態面板內，另外加在乾淨最大傷害上，一起吃攻擊係數（藥水/三項注魔）；來源在「角色與攻擊力」分頁設定。",
+    dirtyMaxDamageTotal: "髒髒總和 = 變身（含細工等級）+ 寵物加成 + 辦桌 + 活動 Buff 的最大傷害 + 聖水大傷，這些非常態的加成不在無狀態面板內，另外加在乾淨最大傷害上，一起吃攻擊係數（藥水/三項注魔）；來源在「角色與攻擊力」分頁設定。",
     constantAttackPower:
         "常數攻擊力 = 精靈武器攻擊力強化（依武器種類，先從面板扣掉再加回這裡）+ 秘法同步獎勵（聖盾無此加成，恆為 0）+ 盾牌固定加成（如鍋子 +40），不吃攻擊係數（髒髒總和才吃）。",
     finalMaxDamage:
@@ -589,7 +590,7 @@ const RESULT_DETAILS: Record<string, string> = {
     generalExtraDamageMultiplier:
         "通用額外傷害 = (1+武器額外傷害%) × (1+稱號+圖騰+農場模型+套裝效果%) × (1+暴擊時通用額外傷害%×暴擊率)，破防的暴擊時通用額外傷害（如銳利目光）非暴擊不套用，用暴擊率換算成期望值近似。",
     arcaneExtraDamagePercent:
-        "秘法額外傷害 = 不完美的空想王冠光環 + 布里萊赫的硬幣 + 穆利亞斯的遺物，加總後併入額外傷害那一桶，即 (1+武器額外傷害)×(1+額外傷害+秘法額外傷害)（加在額外傷害那一桶裡，不是獨立乘區），只影響 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃。",
+        "秘法額外傷害 = 不完美的空想王冠光環 + 布里萊赫的硬幣 + 穆利亞斯的遺物 + 秘法覺醒（每級 0.1%）+ 活動 Buff，加總後併入額外傷害那一桶，即 (1+武器額外傷害)×(1+額外傷害+秘法額外傷害)（加在額外傷害那一桶裡，不是獨立乘區），只影響 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃。",
     protectionReduction: "保護減算 = 1 − 破後物理減傷率（怪物保護先扣破防%、再扣固定值、最後扣銳利，無條件捨去後查減傷表；銳利等級在「裝備」分頁填寫；「破防」分頁勾選套用時才生效，否則 ×1），乘進才能／秘法技能的目標傷害。",
     talentIncreaseDamageMultiplier: "才能增加傷害 =(1+種族技能%) × (1+猛擊層數對應%)，乘算，只影響才能技能（重擊/風車/突擊/猛擊）。",
     finalIncreaseDamageMultiplier:
@@ -1087,6 +1088,12 @@ onMounted(() => {
                             <div class="field-hint">{{ currentRaceSkill.label }}</div>
                             <div class="field-hint">對於秘法技能，只增傷秘法技能的才能技能部分傷害。</div>
 
+                            <div class="field-row">
+                                <label class="field-label">秘法覺醒等級</label>
+                                <el-input-number v-model="settings.arcaneExtraDamage.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :step="1" step-strictly :value-on-clear="0" size="small" class="field-select" />
+                                <span class="switch-label">秘法額外傷害 +{{ fmtRatio((settings.arcaneExtraDamage.awakeningLevel ?? 0) * ARCANA_AWAKENING_EXTRA_PER_LEVEL) }}%（每級 +{{ ARCANA_AWAKENING_EXTRA_PER_LEVEL }}%，0 = 未覺醒）</span>
+                            </div>
+
                             <div class="field-section-label">面板最大傷害</div>
                             <div class="field-row">
                                 <label class="field-label">面板最大傷害</label>
@@ -1123,16 +1130,6 @@ onMounted(() => {
                                 />
                             </div>
                             <div class="field-row">
-                                <label class="field-label">活動加成</label>
-                                <el-input-number
-                                    v-model="settings.dirtyMaxDamage.eventBonus"
-                                    :min="0"
-                                    size="small"
-                                    class="field-select"
-                                    :disabled="settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
-                                />
-                            </div>
-                            <div class="field-row">
                                 <el-checkbox
                                     v-model="settings.dirtyMaxDamage.transformationActive"
                                     :disabled="transformationReforgeLocked || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
@@ -1154,6 +1151,21 @@ onMounted(() => {
                                     <el-option v-for="o in TRANSFORMATION_REFORGE_LEVEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
                                 </el-select>
                                 <span class="switch-label">（未突破 +{{ currentTransformation.untamedDamage }}，27~33 突破 +{{ currentTransformation.brokenDamage }}）</span>
+                            </div>
+
+                            <div class="field-section-label">活動 Buff</div>
+                            <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時，可都加進來再用勾選切換比較。填在這裡的效果不要又算在上面的面板數值裡（「面板已計入」只會略過最大傷害）。同一種能力的多筆相加。</div>
+                            <div v-for="(buff, idx) in settings.eventBuffs" :key="idx" class="field-row">
+                                <el-checkbox v-model="buff.active" :aria-label="`啟用第 ${idx + 1} 筆活動 Buff`" />
+                                <el-select v-model="buff.stat" size="small" style="width: 160px" :aria-label="`第 ${idx + 1} 筆活動 Buff 的能力`">
+                                    <el-option v-for="s in EVENT_BUFF_STATS" :key="s.id" :value="s.id" :label="s.label" />
+                                </el-select>
+                                <el-input-number v-model="buff.value" :min="0" :value-on-clear="0" size="small" class="field-select-sm" :aria-label="`第 ${idx + 1} 筆活動 Buff 的數值`" />
+                                <span class="switch-label">{{ EVENT_BUFF_STATS.find((s) => s.id === buff.stat)?.unit }}</span>
+                                <el-button size="small" type="danger" plain :aria-label="`刪除第 ${idx + 1} 筆活動 Buff`" @click="settings.eventBuffs.splice(idx, 1)">✕</el-button>
+                            </div>
+                            <div class="field-row">
+                                <el-button size="small" plain @click="settings.eventBuffs.push({ stat: 'maxDamage', value: 0, active: true })">新增活動 Buff</el-button>
                             </div>
 
                             <div class="field-section-label">常數攻擊力</div>
@@ -1379,7 +1391,7 @@ onMounted(() => {
                             <div class="field-row">
                                 <label class="field-label">暴擊率基準值</label>
                                 <el-input-number v-model="settings.criticalRate.baseCriticalRatePercent" :min="0" :max="100" :step="0.1" :precision="1" size="small" class="field-select" />
-                                <span class="switch-label">%（依角色屬性/裝備而定，自行輸入；版本或活動提高暴擊率上限時，直接改這個數字）</span>
+                                <span class="switch-label">%（依角色屬性/裝備而定，自行輸入；活動提高暴擊率上限請用「角色與攻擊力」分頁的活動 Buff）</span>
                             </div>
                             <div class="field-hint">
                                 暴擊率合計：{{ fmtRatio(calcResult.criticalRatePercent) }}%（含「很貴的項目」分頁的結界模型 +{{ CRITICAL_RATE_ITEM_BONUS }}%，若有勾選）；暴擊傷害期望值＝100 + 暴擊率% × (暴擊傷害% − 100) / 100 ＝

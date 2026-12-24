@@ -737,12 +737,38 @@ export interface MuliasRelicSettings {
 //  （對應 mabinogiCombat.ts 的完整型別，缺的欄位在 calculateAll 裡補上）
 // ═══════════════════════════════════════════════════════
 
+/** 活動 buff：每次活動可選的項目和數值都不同，所以讓使用者自行新增；同一種能力的多筆相加 */
+export const EVENT_BUFF_STATS = [
+    { id: "maxDamage", label: "最大傷害", unit: "" },
+    { id: "criticalDamage", label: "暴擊傷害", unit: "%" },
+    { id: "criticalRate", label: "暴擊率上限", unit: "%" },
+    { id: "extraDamage", label: "額外傷害", unit: "%" },
+    { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%" },
+    { id: "finalDamage", label: "最終傷害（獨立乘算）", unit: "%" },
+    { id: "maxHp", label: "最大生命值", unit: "" },
+    { id: "defense", label: "防禦", unit: "" },
+    { id: "protection", label: "保護", unit: "" },
+    { id: "magicDefense", label: "魔法防禦", unit: "" },
+    { id: "magicProtection", label: "魔法保護", unit: "" },
+] as const;
+
+export type EventBuffStat = (typeof EVENT_BUFF_STATS)[number]["id"];
+
+export interface EventBuff {
+    stat: EventBuffStat;
+    value: number;
+    active: boolean;
+}
+
+export function sumEventBuffs(buffs: EventBuff[], stat: EventBuffStat): number {
+    return buffs.reduce((sum, b) => sum + (b.active && b.stat === stat && Number.isFinite(b.value) ? b.value : 0), 0);
+}
+
 export interface DirtyMaxDamageSettings {
     /** 已不使用：一代宗師 +30 含在面板內且吃攻擊係數，不需另外設定；欄位保留是為了相容舊存檔 */
     masterGradeActive: boolean;
     petIds: string[];
     banquetBonus: number;
-    eventBonus: number;
     /** 變身中才計入變身固定加成與專屬細工加成（哪種變身由角色型態決定） */
     transformationActive: boolean;
     /** true＝面板最大傷害已經算入以上這些髒髒加成，下面欄位只作唯讀參考，不參與乾淨/最終最大傷害計算 */
@@ -948,13 +974,15 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     if (settings.manualWindmillBase30Active) tags.add("windmill_enhance");
     const hasMagicCircle = (id: MagicCircleId) => settings.magicCircleIds.includes(id);
 
+    const eventBuff = (stat: EventBuffStat) => sumEventBuffs(settings.eventBuffs, stat);
+
     // ── 最終最大傷害 ──
     const dirty = calculateDirtyMaxDamage({
         transformationId: settings.dirtyMaxDamage.transformationActive ? build.transformationId : "none",
         transformationReforgeLevel: settings.transformationReforgeLevel,
         petIds: settings.dirtyMaxDamage.petIds,
         banquetBonus: settings.dirtyMaxDamage.banquetBonus,
-        eventBonus: settings.dirtyMaxDamage.eventBonus,
+        eventBonus: eventBuff("maxDamage"),
         holyWaterMaxDamage: sumHolyWater(settings.holyWater, "maxDamage"),
     });
     // 髒髒加成（變身／寵物／辦桌／活動／聖水）是非常態的狀態，不在無狀態面板內：另外加在乾淨值上，一起吃攻擊係數；
@@ -990,13 +1018,14 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
 
     // ── 暴擊傷害% ──
     const { rStage: reformRStage, sStage: reformSStage } = resolveSpecialReform(settings);
-    const criticalDamagePercent = calculateCriticalDamagePercent({
-        ...settings.criticalDamage,
-        weaponSpecialReforgeCritPercent: specialReformRCrit(reformRStage),
-        classBonusPercent: 0,
-        holyWaterPercent: sumHolyWater(settings.holyWater, "criticalDamage"),
-    });
-    const criticalRatePercent = calculateCriticalRatePercent(settings.criticalRate);
+    const criticalDamagePercent =
+        calculateCriticalDamagePercent({
+            ...settings.criticalDamage,
+            weaponSpecialReforgeCritPercent: specialReformRCrit(reformRStage),
+            classBonusPercent: 0,
+            holyWaterPercent: sumHolyWater(settings.holyWater, "criticalDamage"),
+        }) + eventBuff("criticalDamage");
+    const criticalRatePercent = calculateCriticalRatePercent(settings.criticalRate) + eventBuff("criticalRate");
     const criticalDamageExpected = calculateCriticalDamageExpected(criticalDamagePercent, criticalRatePercent);
 
     // ── 額外傷害（通用額外傷害倍率） ──
@@ -1009,7 +1038,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         calculateGeneralExtraDamageMultiplier({
             ...settings.extraDamage,
             weaponExtraDamagePercent,
-            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings) + sunMoon.extraDamagePercent,
+            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings) + sunMoon.extraDamagePercent + eventBuff("extraDamage"),
         }) * (1 + critOnlyGeneralExtraPercent / 100);
 
     // ── 才能增加傷害（種族技能 × 猛擊，乘算） ──
@@ -1022,7 +1051,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     });
 
     // ── 秘法額外傷害（僅套用於 7 個秘法技能的傷害公式，重擊/風車/突擊/猛擊等才能技能不吃） ──
-    const arcaneExtraDamagePercent = calculateArcaneExtraDamagePercent(settings.arcaneExtraDamage);
+    const arcaneExtraDamagePercent = calculateArcaneExtraDamagePercent(settings.arcaneExtraDamage) + eventBuff("arcaneExtraDamage");
 
     // ── 最終增加傷害（乘算） ──
     // 穆利亞斯的遺物：犧牲之懲戒觸發省察的痕跡時，秘法技能傷害（最終增加傷害）+0.5%/級，只乘在 7 個秘法技能
@@ -1031,6 +1060,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         coverageRatio(settings.muliasRelic.reflectionTraceCoveragePercent);
     // 死神烙印／憤怒衝擊／命運編織（倒吊人）／洞察之眼／幸運草標記都改由「破防」面板提供（所受傷害增加、近戰技能傷害），這裡只留戰鬥服務與強力威光
     const finalIncreaseDamageMultiplier =
+        (1 + eventBuff("finalDamage") / 100) *
         (1 + (settings.finalIncreaseDamage.combatServiceBuffActive ? 1 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.dakotaGlowActive ? 5 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.masterAbrasiveActive ? 3 : 0) / 100) *
@@ -1137,11 +1167,11 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     const rawCharacter = toRawCharacterStats(settings.character);
     const holyWater = (id: HolyWaterAbilityId) => (settings.character.panelIncludesHolyWater ? 0 : sumHolyWater(settings.holyWater, id));
     const withOath = (key: OathStatKey, base: number) => (settings.nobleOathEnabled ? applyNobleOath(key, base) : base);
-    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + sunMoon.maxHp);
-    const defense = withOath("defense", rawCharacter.defense + holyWater("defense"));
-    const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense"));
-    const protection = withOath("protection", rawCharacter.protection);
-    const magicProtection = withOath("magicProtection", rawCharacter.magicProtection);
+    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + sunMoon.maxHp + eventBuff("maxHp"));
+    const defense = withOath("defense", rawCharacter.defense + holyWater("defense") + eventBuff("defense"));
+    const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense") + eventBuff("magicDefense"));
+    const protection = withOath("protection", rawCharacter.protection + eventBuff("protection"));
+    const magicProtection = withOath("magicProtection", rawCharacter.magicProtection + eventBuff("magicProtection"));
 
     const passiveDefensePower = maxDamage * MAX_DAMAGE_TO_DEFENSE_POWER_RATE;
     const defensePower = defense + protection + magicDefense + magicProtection + passiveDefensePower;
@@ -2443,7 +2473,7 @@ export function calculateSpecialReformTable(settings: ShieldKnightSettings): Spe
     const generalPercentWithCurrent = calculateGeneralExtraPercent({
         ...settings.extraDamage,
         weaponExtraDamagePercent: 0,
-        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings) + calculateSunMoonBonus(settings.extraDamage).extraDamagePercent,
+        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings) + calculateSunMoonBonus(settings.extraDamage).extraDamagePercent + sumEventBuffs(settings.eventBuffs, "extraDamage"),
     });
     const generalPercentBase = generalPercentWithCurrent - specialReformSExtra(curS);
     const none = {
@@ -2546,6 +2576,7 @@ export interface ShieldKnightSettings {
     criticalDamage: CriticalDamageSettings;
     extraDamage: ExtraDamageSettings;
     arcaneExtraDamage: ArcaneExtraDamageSettings;
+    eventBuffs: EventBuff[];
     finalIncreaseDamage: FinalIncreaseDamageSettings;
     muliasRelic: MuliasRelicSettings;
     armorBreak: ArmorBreakSettings;
@@ -2622,7 +2653,6 @@ export function createDefaultSettings(): ShieldKnightSettings {
             masterGradeActive: false,
             petIds: [],
             banquetBonus: 0,
-            eventBonus: 0,
             transformationActive: true,
             panelAlreadyIncludesDirty: false,
         },
@@ -2669,6 +2699,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
             spiritTransformActive: false,
             spiritTransformEnhanceActive: false,
         },
+        eventBuffs: [],
         arcaneExtraDamage: {
             imperfectCrownAuraActive: false,
             brireheCoinPercent: 0,
@@ -2738,6 +2769,14 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     merged.criticalDamage = { ...defaults.criticalDamage, ...(data.criticalDamage ?? {}) };
     merged.extraDamage = { ...defaults.extraDamage, ...(data.extraDamage ?? {}) };
     merged.arcaneExtraDamage = { ...defaults.arcaneExtraDamage, ...(data.arcaneExtraDamage ?? {}) };
+    // 匯入的資料只收認得的項目與有限數值
+    merged.eventBuffs = (Array.isArray(data.eventBuffs) ? data.eventBuffs : [])
+        .filter((b) => EVENT_BUFF_STATS.some((s) => s.id === b?.stat) && Number.isFinite(b.value))
+        .map((b) => ({ stat: b.stat, value: b.value, active: b.active !== false }));
+    // 舊版的單一「活動加成」欄位轉成一筆最大傷害活動 buff
+    const legacyEventBonus = (data.dirtyMaxDamage as { eventBonus?: number } | undefined)?.eventBonus;
+    if (legacyEventBonus) merged.eventBuffs.push({ stat: "maxDamage", value: legacyEventBonus, active: true });
+    delete (merged.dirtyMaxDamage as { eventBonus?: number }).eventBonus;
     merged.finalIncreaseDamage = {
         combatServiceBuffActive: data.finalIncreaseDamage?.combatServiceBuffActive ?? defaults.finalIncreaseDamage.combatServiceBuffActive,
         dakotaGlowActive: data.finalIncreaseDamage?.dakotaGlowActive ?? defaults.finalIncreaseDamage.dakotaGlowActive,
