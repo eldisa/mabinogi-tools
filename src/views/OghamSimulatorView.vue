@@ -13,9 +13,9 @@ const arcana = computed(() => simArcanas.find((a) => a.id === selectedArcanaId.v
 const selectedWordId = ref(simWords[0].id);
 const word = computed(() => simWords.find((w) => w.id === selectedWordId.value)!);
 const isSpecialWord = computed(() => word.value.hasArcana); // 特殊符文固定大師級
-const rockLine = ref(2); // 0/1/2 → 1/2/3 條詞條（精英/史詩/大師）
+const rockLine = ref(2); // 0/1/2 → 1/2/3 條詞條（菁英/史詩/大師）
 const lineCount = computed(() => rockLine.value + 1);
-const gradeName = ["精英", "史詩", "大師"];
+const gradeName = ["菁英", "史詩", "大師"];
 
 // ===== 詞條池 =====
 // labanyu 設計：池子是「全部祕法 + 全部才能 + 全部屬性」（黑暗鍋，靠鎖詞條慢慢洗），
@@ -104,7 +104,8 @@ const toggleLock = (i: number) => {
 };
 
 const fmtValue = (o: SimOption, level: number): string => {
-    const v = (o.value / Math.max(1, o.maxLevel)) * level;
+    const min = o.minValue ?? o.value / o.maxLevel;
+    const v = min + ((o.value - min) / Math.max(1, o.maxLevel - 1)) * (level - 1);
     const n = Number(v.toFixed(4));
     return o.percent ? `${n}%` : `${n}`;
 };
@@ -215,7 +216,7 @@ const showCostCard = ref(true);
         <div class="max-w-4xl mx-auto">
             <header class="mb-6 text-center pt-8 pb-2">
                 <h1 class="text-4xl sm:text-5xl font-bold text-gradient mb-2 tracking-wide font-serif drop-shadow-lg">
-                    符文模擬器
+                    歐甘符文模擬器
                 </h1>
                 <p class="text-base text-gray-400 mt-3">模擬符文（Ogham）詞條抽取，試試你的手氣與花費</p>
             </header>

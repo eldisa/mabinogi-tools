@@ -160,7 +160,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
         <div class="max-w-4xl mx-auto">
             <header class="mb-6 text-center pt-8 pb-2">
                 <h1 class="text-4xl sm:text-5xl font-bold text-gradient mb-2 tracking-wide font-serif drop-shadow-lg">
-                    符文（Ogham）
+                    歐甘符文（Ogham）
                 </h1>
                 <p class="text-base text-gray-400 mt-3">查詢各祕法的符文組合技與詞條效果</p>
             </header>
