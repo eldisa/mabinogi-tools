@@ -1715,7 +1715,7 @@ export const materials: CraftableItem[] = [
             cn: "强化的希里安",
             jp: "強化されたシリエン",
             kr: "강화된 실리엔",
-            tw: "強化的希里原",
+            tw: "強化希里原",
             tw2: "強化希里原",
         },
         source: {
@@ -2240,7 +2240,7 @@ export const materials: CraftableItem[] = [
             cn: "布里列赫宝珠",
             jp: "ブリーレフの玉",
             kr: "브리 레흐 구슬",
-            tw: "布里萊赫的珠子",
+            tw: "布里萊赫珠子",
         },
         source: {
             type: "reward",
