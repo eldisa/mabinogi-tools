@@ -1,4 +1,4 @@
-import { protRate, netPierceLevel } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
 import {
     arcaneAwakeningPercent,
     calculateFinalMaxDamage,
@@ -268,13 +268,16 @@ export interface SkillResult {
     formula: string;
 }
 
+/** 實際銳利（穿刺）等級 = 輸入值 + 要害貫通 1 */
+export const alchemyPierceLevel = (s: AlchemySettings) => sharpWithVitalPierce(s.pierceLevel, s.independent.vitalPierce);
+
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
 /** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後查減傷表 */
 export function calculateArmor(s: AlchemySettings) {
     const ab = s.armorBreak;
-    const netPierce = netPierceLevel(s.pierceLevel, ab.pierceResist);
+    const netPierce = netPierceLevel(alchemyPierceLevel(s), ab.pierceResist);
     const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
     return {
         none: ab.enabled ? protRate(ab.protBeforePierce) : 0,

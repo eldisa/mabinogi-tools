@@ -52,7 +52,7 @@ import {
     type CriticalRateState,
     type RaceId,
 } from "./mabinogiCombat";
-import { protRate, netPierceLevel } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 
 export {
     PET_BONUS_OPTIONS,
@@ -779,7 +779,7 @@ export interface DirtyMaxDamageSettings {
 }
 
 /** 破防面板（A 組、物理側）的結果快照；enabled 才會套用到傷害計算 */
-export const SHARP_LEVEL_MAX = 11;
+export { SHARP_LEVEL_MAX };
 
 export interface ArmorBreakSettings {
     enabled: boolean;

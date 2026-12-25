@@ -41,6 +41,11 @@ export const protRate = (p: number) =>
 export const protBeforePierce = (s: ProtCompareSettings, pct: number, fixed: number) =>
     Math.max(0, monsterStats(s).prot * Math.max(0, 1 - pct / 100) - fixed);
 
+/** 合計銳利等級上限（扣怪物抵抗前） */
+export const SHARP_LEVEL_MAX = 11;
+/** 要害貫通讓銳利（穿刺）等級 +1（全職業通用），合計仍受上限限制 */
+export const sharpWithVitalPierce = (level: number, vitalPierce: boolean) => Math.min(SHARP_LEVEL_MAX, level + (vitalPierce ? 1 : 0));
+
 /** 扣掉怪物銳利抵抗後，實際採計的銳利等級上限（各職業計算器共用） */
 export const NET_PIERCE_MAX = 9;
 export const netPierceLevel = (level: number, resist: number) => Math.min(NET_PIERCE_MAX, Math.max(0, level - resist));

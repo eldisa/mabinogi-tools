@@ -1,4 +1,4 @@
-import { protRate, netPierceLevel } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
 import { arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
 
 /**
@@ -357,13 +357,16 @@ export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus
 /** 要害貫通%：戶外套裝把 15% 提高為 18% */
 export const vitalPiercePercent = (s: MagicSettings) => (s.independent.vitalPiercePercent && s.equipSet === "outdoor" ? 18 : s.independent.vitalPiercePercent);
 
+/** 實際銳利（穿刺）等級 = 輸入值 + 要害貫通 1 */
+export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pierceLevel, !!s.independent.vitalPiercePercent);
+
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
 /** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後查減傷表；秘法技能的技能部分穿刺加倍 */
 export function calculateArmor(s: MagicSettings) {
     const ab = s.armorBreak;
-    const netPierce = netPierceLevel(s.pierceLevel, ab.pierceResist);
+    const netPierce = netPierceLevel(magicPierceLevel(s), ab.pierceResist);
     const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
     return {
         single: reduction(1),

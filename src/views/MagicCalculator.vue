@@ -26,6 +26,7 @@ import {
     createDefaultSettings,
     calculateMagicSunMoon,
     vitalPiercePercent,
+    magicPierceLevel,
     mergeSettings,
     calculateMagic,
     calculateTotalOutput,
@@ -37,6 +38,7 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonCoverage, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 
 const settings = reactive<MagicSettings>(createDefaultSettings());
 const ELEMENTS: Element[] = ["fire", "lightning", "ice"];
@@ -690,7 +692,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-radio-group v-model="settings.independent.vitalPiercePercent" size="small">
                                     <el-radio-button v-for="v in VITAL_PIERCE_OPTIONS" :key="v" :value="v">{{ v ? `${v}%` : "無" }}</el-radio-button>
                                 </el-radio-group>
-                                <span v-if="settings.independent.vitalPiercePercent" class="switch-label">目前採計 {{ vitalPiercePercent(settings) }}%，無法與狀態支援並用</span>
+                                <span v-if="settings.independent.vitalPiercePercent" class="switch-label">目前採計 {{ vitalPiercePercent(settings) }}%，穿刺等級 +1（穿刺欄位不用再加）；無法與狀態支援並用</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.glow" />
@@ -780,14 +782,14 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-row">
                                 <label class="field-label">穿刺等級</label>
                                 <el-input-number v-model="settings.pierceLevel" :min="0" :max="11" :precision="0" size="small" class="field-select-sm" />
-                                <span class="switch-label">每級 −5 魔法保護（扣除怪物穿刺抵抗）</span>
+                                <span class="switch-label">目前實際 {{ magicPierceLevel(settings) }}（要害貫通 +1）；每級 −5 魔法保護（扣除怪物穿刺抵抗後最多採計 {{ NET_PIERCE_MAX }} 級）</span>
                             </div>
                             <div class="field-hint">
                                 所受傷害增加（死神烙印、幸運草標記、倒吊人、洞察之眼等）與暴擊時通用額外傷害（銳利目光）都由這裡提供。秘法技能的技能部分（龍焰的火球、閃電鏈的雷矢、寒冰送葬的冰刃）穿刺效果加倍。
                             </div>
                         </div>
                         <div class="pb-embed">
-                            <ProtectionBreakPanel single side="magic" storage-key="prot-break:magic" :pierce="settings.pierceLevel" @result="onArmorBreakResult" />
+                            <ProtectionBreakPanel single side="magic" storage-key="prot-break:magic" :pierce="magicPierceLevel(settings)" @result="onArmorBreakResult" />
                         </div>
                     </el-tab-pane>
 

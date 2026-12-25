@@ -25,6 +25,7 @@ import {
     createDefaultSettings,
     calculateAlchemySetExtraPercent,
     alchemyVitalPiercePercent,
+    alchemyPierceLevel,
     mergeSettings,
     calculateAlchemy,
     calculateTotalOutput,
@@ -635,7 +636,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.vitalPierce" aria-label="要害貫通" />
-                                <span class="switch-label">要害貫通（+{{ alchemyVitalPiercePercent(settings) }}%{{ alchemyVitalPiercePercent(settings) === VITAL_PIERCE_ENHANCED_PERCENT ? "，含套裝強化" : "" }}；無法與狀態支援並用）</span>
+                                <span class="switch-label">要害貫通（+{{ alchemyVitalPiercePercent(settings) }}%{{ alchemyVitalPiercePercent(settings) === VITAL_PIERCE_ENHANCED_PERCENT ? "，含套裝強化" : "" }}，銳利等級 +1；無法與狀態支援並用）</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">其他 %</label>
@@ -713,7 +714,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                     套用破防結果到傷害計算（魔法側：保護減傷 {{ fmtPct(calcResult.armor.single) }}、所受傷害 +{{ fmtRatio(settings.armorBreak.damageTakenPercent) }}%、暴擊時通用額外傷害 +{{ fmtRatio(settings.armorBreak.critExtraPercent) }}%）
                                 </span>
                             </div>
-                            <div class="field-hint">銳利等級：{{ settings.pierceLevel }}（在「裝備」分頁設定），每級 −5 魔法保護（扣除怪物銳利抵抗後最多採計 9 級）。</div>
+                            <div class="field-hint">銳利等級：{{ alchemyPierceLevel(settings) }}（「裝備」分頁輸入值，開要害貫通再 +1），每級 −5 魔法保護（扣除怪物銳利抵抗後最多採計 9 級）。</div>
                             <div class="field-section-label">秘法技能借用的才能部分</div>
                             <el-radio-group v-model="settings.protectionMode" size="small">
                                 <el-radio-button value="reference">參考（韓服計算器）</el-radio-button>
@@ -725,7 +726,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                         </div>
                         <div class="pb-embed">
-                            <ProtectionBreakPanel single side="magic" storage-key="prot-break:alchemy" :pierce="settings.pierceLevel" @result="onArmorBreakResult" />
+                            <ProtectionBreakPanel single side="magic" storage-key="prot-break:alchemy" :pierce="alchemyPierceLevel(settings)" @result="onArmorBreakResult" />
                         </div>
                     </el-tab-pane>
 
