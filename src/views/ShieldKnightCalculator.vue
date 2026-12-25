@@ -23,6 +23,12 @@ import {
     MAGIC_CIRCLE_OPTIONS,
     MAGIC_CIRCLE_LIMIT,
     createDefaultSettings,
+    comboStrikeStats,
+    fatalPiercePercent,
+    getEquipSet,
+    withEquipSet,
+    type EquipSet,
+    SHARP_LEVEL_MAX,
     calculateOghamTotals,
     EVENT_BUFF_STATS,
     buildMergedSettings,
@@ -320,7 +326,7 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "buff 覆蓋率", ids: ["rageCoverage", "reflectionCoverage"] },
     {
         label: "聚能／種族技能／變身／套裝／其他開關",
-        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "sunMoon", "spiritWeakness", "spiritTransform"],
+        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "twilightSet", "sunMoon", "outdoorSet", "comboStrikeChance", "spiritWeakness", "spiritTransform"],
     },
 ];
 /** 傷害效益畫面不顯示：已經開啟的開關（再開沒有意義）、等同大傷為 0 的項目 */
@@ -388,6 +394,13 @@ const oghamLoadoutText = computed(() => {
     const totals = calculateOghamTotals(settings);
     const options = OGHAM_OPTIONS.filter((o) => totals[o.id]).map((o) => `${o.label.split("（")[0]} +${fmtRatio(totals[o.id])}${o.id === "axemastery" ? "" : "%"}`);
     return `${names[synergy]}${synergy === "none" ? "" : `（${synergyScore} 點）`}｜${options.length ? options.join("、") : "未選詞條"}`;
+});
+/** 暮光／日月／戶外套裝擇一 */
+const equipSet = computed({
+    get: () => getEquipSet(settings.extraDamage),
+    set: (v: EquipSet) => {
+        settings.extraDamage = withEquipSet(settings.extraDamage, v);
+    },
 });
 const oghamSpecialCount = computed(() => settings.ogham.slots.filter((sl) => sl.type === "special").length);
 const oghamLimit = computed(() => oghamSpecialLimit(settings.ogham.synergy));
@@ -605,7 +618,7 @@ const RESULT_DETAILS: Record<string, string> = {
     protectionReduction: "保護減算 = 1 − 破後物理減傷率（怪物保護先扣破防%、再扣固定值、最後扣銳利，無條件捨去後查減傷表；銳利等級在「裝備」分頁填寫；「破防」分頁勾選套用時才生效，否則 ×1），乘進才能／秘法技能的目標傷害。",
     talentIncreaseDamageMultiplier: "才能增加傷害 =(1+種族技能%) × (1+猛擊層數對應%)，乘算，只影響才能技能（重擊/風車/突擊/猛擊）。",
     finalIncreaseDamageMultiplier:
-        "最終增加傷害 = 戰鬥服務 × 達可達 × 名匠的研磨劑 × 要害貫通 × 死神烙印 × 憤怒衝擊 × 命運編織 × 洞察之眼 × 幸運草，所有技能都吃；穆利亞斯的省察的痕跡（基礎 10% + 遺物每級 0.5%）另外只乘在 7 個秘法技能。",
+        "最終增加傷害 = 戰鬥服務 × 達可達 × 名匠的研磨劑 × 要害貫通 × 連續攻擊（期望值）× 死神烙印 × 憤怒衝擊 × 命運編織 × 洞察之眼 × 幸運草，所有技能都吃；穆利亞斯的省察的痕跡（基礎 10% + 遺物每級 0.5%）另外只乘在 7 個秘法技能。",
     reflectionTraceMultiplier:
         "省察的痕跡 = 1 + (基礎 10% + 遺物等級 × 0.5%) × 覆蓋率，只乘在 7 個秘法技能，重擊/風車/突擊/猛擊不吃。覆蓋率在「技能設定」分頁，遺物等級在「很貴的項目」分頁。秘法技能實際吃的最終增加傷害 = 上面的最終增加傷害 × 這一項。",
     windmillDamage:
@@ -1198,8 +1211,8 @@ onMounted(() => {
                                 <span class="switch-label">職業魔劍三項注魔（×1.1，僅魔劍職業適用，聖盾騎士非魔劍職業，暫時停用）</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.statusSupportActive" />
-                                <span class="switch-label">[狀態支援]（+12%）</span>
+                                <el-checkbox v-model="settings.attackCoefficient.statusSupportActive" :disabled="settings.finalIncreaseDamage.fatalPierceActive" />
+                                <span class="switch-label">[狀態支援]（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通開啟中，不生效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackCoefficient.strengthGatherActive" />
@@ -1251,7 +1264,7 @@ onMounted(() => {
                             <div class="field-row">
                                 <label class="field-label">銳利等級</label>
                                 <el-input-number v-model="settings.sharpLevel" :min="0" :max="11" size="small" class="field-select" />
-                                <span class="switch-label">武器／裝備各自不同，手動輸入（不含職業被動）；單手武器搭配盾牌時職業被動自動 +3，目前實際 {{ effectiveSharpLevel }}；套用破防結果時每級 −5 怪物保護（扣除怪物銳利抵抗）</span>
+                                <span class="switch-label">武器／裝備各自不同，手動輸入（不含職業被動）；單手武器搭配盾牌時職業被動自動 +3，目前實際 {{ effectiveSharpLevel }}；合計上限 {{ SHARP_LEVEL_MAX }}；套用破防結果時每級 −5 怪物保護（扣除怪物銳利抵抗）</span>
                             </div>
 
                             <div class="field-section-label">聚能</div>
@@ -1364,6 +1377,10 @@ onMounted(() => {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualSmashEnhanceActive" />
                                 <span class="switch-label">重擊套裝 +15%</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.finalIncreaseDamage.comboStrikeChanceSetActive" />
+                                <span class="switch-label">連續攻擊發動機率 5% → 6%</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.chargeMasterTitleActive" />
@@ -1496,13 +1513,15 @@ onMounted(() => {
                                 <el-input-number v-model="settings.extraDamage.farmModelPercent" :min="0" :max="5" size="small" class="field-select" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.extraDamage.setEffectActive" />
-                                <span class="switch-label">套裝效果（暮光套被動，+5%）</span>
+                                <label class="field-label">裝備套裝（擇一）</label>
+                                <el-radio-group v-model="equipSet" size="small" aria-label="裝備套裝">
+                                    <el-radio-button value="none">無</el-radio-button>
+                                    <el-radio-button value="twilight">暮光</el-radio-button>
+                                    <el-radio-button value="sunMoon">日月</el-radio-button>
+                                    <el-radio-button value="outdoor">戶外</el-radio-button>
+                                </el-radio-group>
                             </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.extraDamage.sunMoonActive" />
-                                <span class="switch-label">日月效果（隨機發動，依覆蓋率算平均）</span>
-                            </div>
+                            <div class="field-hint">暮光：額外傷害 +5%；日月：隨機發動，依覆蓋率算平均；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
                             <template v-if="settings.extraDamage.sunMoonActive">
                                 <div class="field-row">
                                     <label class="field-label">平均幾秒攻擊一次</label>
@@ -1552,7 +1571,11 @@ onMounted(() => {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.finalIncreaseDamage.fatalPierceActive" />
-                                <span class="switch-label">要害貫通（+15%，同時穿刺／銳利等級 +1，銳利欄位不用再加）</span>
+                                <span class="switch-label">要害貫通（+{{ fatalPiercePercent(settings) }}%，同時穿刺／銳利等級 +1（合計上限 {{ SHARP_LEVEL_MAX }}），銳利欄位不用再加；無法與狀態支援並用）</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.finalIncreaseDamage.comboStrikeActive" />
+                                <span class="switch-label">特性：連續攻擊（被動，{{ comboStrikeStats(settings).chance }}% 機率追加 {{ comboStrikeStats(settings).damage }}% 傷害，以期望值 +{{ fmtRatio((comboStrikeStats(settings).chance * comboStrikeStats(settings).damage) / 100) }}% 計）</span>
                             </div>
                             <div class="field-hint">最終增加傷害倍率：{{ fmtMultiplier(calcResult.finalIncreaseDamageMultiplier) }}</div>
                         </div>
@@ -1987,7 +2010,7 @@ onMounted(() => {
                                                 </td>
                                                 <td>{{ item.unit }}</td>
                                                 <td>{{ item.equivalentMaxDamage === null ? "-" : fmtDecimal(item.equivalentMaxDamage) }}</td>
-                                                <td>{{ item.deltaPercent == null ? "-" : `+${fmtDecimal(item.deltaPercent)}%` }}</td>
+                                                <td>{{ item.deltaPercent == null ? "-" : `${item.deltaPercent >= 0 ? "+" : ""}${fmtDecimal(item.deltaPercent)}%` }}</td>
                                             </tr>
                                         </template>
                                     </tbody>

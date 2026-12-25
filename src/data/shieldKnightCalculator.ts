@@ -821,6 +821,8 @@ export interface ExtraDamageSettings {
     totemPercent: number;
     farmModelPercent: number;
     setEffectActive: boolean;
+    /** 戶外套裝：連續攻擊 200%→230%、要害貫通 15%→18%。暮光／日月／戶外三者擇一（見 withEquipSet） */
+    outdoorSetActive: boolean;
     /** 日月效果（隨機發動，依覆蓋率算平均） */
     sunMoonActive: boolean;
     /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
@@ -852,6 +854,29 @@ export interface FinalIncreaseDamageSettings {
     masterAbrasiveActive: boolean;
     /** 要害貫通 最終傷害 +15%，且穿刺（銳利）等級 +1 */
     fatalPierceActive: boolean;
+    /** 特性：連續攻擊（被動），5% 機率追加最終傷害 200% 的追加傷害 */
+    comboStrikeActive: boolean;
+    /** 套裝效果：連續攻擊發動機率 5%→6% */
+    comboStrikeChanceSetActive: boolean;
+}
+
+export type EquipSet = "none" | "twilight" | "sunMoon" | "outdoor";
+
+export function getEquipSet(extra: ExtraDamageSettings): EquipSet {
+    return extra.sunMoonActive ? "sunMoon" : extra.outdoorSetActive ? "outdoor" : extra.setEffectActive ? "twilight" : "none";
+}
+
+export function withEquipSet(extra: ExtraDamageSettings, set: EquipSet): ExtraDamageSettings {
+    return { ...extra, setEffectActive: set === "twilight", sunMoonActive: set === "sunMoon", outdoorSetActive: set === "outdoor" };
+}
+
+export function fatalPiercePercent(settings: Pick<ShieldKnightSettings, "extraDamage">): number {
+    return settings.extraDamage.outdoorSetActive ? 18 : 15;
+}
+
+/** 連續攻擊發動機率% 與追加傷害%（依套裝） */
+export function comboStrikeStats(settings: Pick<ShieldKnightSettings, "extraDamage" | "finalIncreaseDamage">): { chance: number; damage: number } {
+    return { chance: settings.finalIncreaseDamage.comboStrikeChanceSetActive ? 6 : 5, damage: settings.extraDamage.outdoorSetActive ? 230 : 200 };
 }
 
 // ═══════════════════════════════════════════════════════
@@ -948,6 +973,10 @@ const DOUBLE_PIERCE_LEVEL_CAP = 18;
 
 /** 實際銳利等級 = 手動輸入的裝備銳利 + 單手武器搭配盾牌的職業被動（雙手劍且無法配盾時盾牌視為無） */
 export function getEffectiveSharpLevel(settings: ShieldKnightSettings): number {
+    return Math.min(SHARP_LEVEL_MAX, getUncappedSharpLevel(settings));
+}
+
+function getUncappedSharpLevel(settings: ShieldKnightSettings): number {
     const build = getCharacterBuild(settings.characterBuildId);
     const shieldEquipped =
         settings.shieldId !== "none" && !(settings.weaponType === "two_hand_sword" && !build.allowTwoHandSwordWithShield);
@@ -1002,9 +1031,13 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         arcanaSyncClass: "none",
         extraFlat: shield.maxDamageFlat ?? 0,
     });
+    // 要害貫通無法與狀態支援的最大傷害增加同時套用
+    const attackCoefficient = settings.finalIncreaseDamage.fatalPierceActive
+        ? { ...settings.attackCoefficient, statusSupportActive: false }
+        : settings.attackCoefficient;
     // 日月的大傷是隨機發動、不會在面板快照內，所以不受「面板已計入髒髒」影響；當成髒髒一起吃攻擊係數
     const sunMoon = calculateSunMoonBonus(settings.extraDamage);
-    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal + sunMoon.maxDamage, constantAttackPower, settings.attackCoefficient);
+    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal + sunMoon.maxDamage, constantAttackPower, attackCoefficient);
 
     // ── 破防結果（A 組、物理側）：保護減算、所受傷害增加、暴擊傷害 debuff ──
     const armorBreak = settings.armorBreak.enabled ? settings.armorBreak : null;
@@ -1065,7 +1098,9 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         (1 + (settings.finalIncreaseDamage.combatServiceBuffActive ? 1 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.dakotaGlowActive ? 5 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.masterAbrasiveActive ? 3 : 0) / 100) *
-        (1 + (settings.finalIncreaseDamage.fatalPierceActive ? 15 : 0) / 100) *
+        (1 + (settings.finalIncreaseDamage.fatalPierceActive ? fatalPiercePercent(settings) : 0) / 100) *
+        // 連續攻擊以期望值計：機率 × 追加傷害
+        (1 + (settings.finalIncreaseDamage.comboStrikeActive ? (comboStrikeStats(settings).chance * comboStrikeStats(settings).damage) / 10000 : 0)) *
         (1 + (armorBreak?.damageTakenPercent ?? 0) / 100) *
         (1 + (armorBreak && settings.rageImpactBuffActive ? armorBreak.meleePercent * coverageRatio(settings.rageImpactCoveragePercent) : 0) / 100);
     const arcaneFinalIncreaseDamageMultiplier = finalIncreaseDamageMultiplier * (1 + reflectionTracePercent / 100);
@@ -1193,7 +1228,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         abilities,
         cleanMaxDamage,
         dirtyMaxDamageTotal: dirty.total,
-        finalMaxDamageGameValue: calculateFinalMaxDamageGameValue(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, settings.attackCoefficient),
+        finalMaxDamageGameValue: calculateFinalMaxDamageGameValue(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, attackCoefficient),
         constantAttackPower,
         weaponExtraDamagePercent,
         criticalDamagePercent,
@@ -2001,6 +2036,9 @@ export interface DamageEfficiencyItem {
         | "fatalPierce"
         | "hymnBattlefield"
         | "sunMoon"
+        | "twilightSet"
+        | "outdoorSet"
+        | "comboStrikeChance"
         | "spiritWeakness"
         | "spiritTransform"
         | "battlefield"
@@ -2210,6 +2248,9 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "fatalPierce"
             | "hymnBattlefield"
             | "sunMoon"
+        | "twilightSet"
+        | "outdoorSet"
+        | "comboStrikeChance"
             | "spiritWeakness"
             | "spiritTransform"
             | "battlefield"
@@ -2257,7 +2298,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
         },
         {
             id: "fatalPierce",
-            label: "要害貫通（最終傷害 +15%、穿刺 +1）",
+            label: `要害貫通（最終傷害 +${fatalPiercePercent(settings)}%、穿刺 +1，狀態支援失效）`,
             isOn: settings.finalIncreaseDamage.fatalPierceActive,
             set: (on) => ({ ...settings, finalIncreaseDamage: { ...settings.finalIncreaseDamage, fatalPierceActive: on } }),
         },
@@ -2271,7 +2312,26 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             id: "sunMoon",
             label: "日月效果（太陽／月亮／日蝕，依覆蓋率平均）",
             isOn: settings.extraDamage.sunMoonActive,
-            set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, sunMoonActive: on } }),
+            // 套裝三選一：開啟＝換成這套
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "sunMoon") : { ...settings.extraDamage, sunMoonActive: false } }),
+        },
+        {
+            id: "twilightSet",
+            label: "暮光套裝（額外傷害 +5%）",
+            isOn: settings.extraDamage.setEffectActive,
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "twilight") : { ...settings.extraDamage, setEffectActive: false } }),
+        },
+        {
+            id: "outdoorSet",
+            label: "戶外套裝（連續攻擊 230%、要害貫通 18%）",
+            isOn: settings.extraDamage.outdoorSetActive,
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "outdoor") : { ...settings.extraDamage, outdoorSetActive: false } }),
+        },
+        {
+            id: "comboStrikeChance",
+            label: "套裝效果：連續攻擊發動機率 6%",
+            isOn: settings.finalIncreaseDamage.comboStrikeChanceSetActive,
+            set: (on) => ({ ...settings, finalIncreaseDamage: { ...settings.finalIncreaseDamage, comboStrikeChanceSetActive: on } }),
         },
         {
             id: "spiritWeakness",
@@ -2356,8 +2416,10 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
     });
 
     // ── 銳利等級：+1 級（已滿級 11 則以 −1 級反推），需套用破防結果才有效果 ──
-    const sharpUp = settings.sharpLevel < SHARP_LEVEL_MAX;
-    const sharpTotal = calculateTotalOutput({ ...settings, sharpLevel: settings.sharpLevel + (sharpUp ? 1 : -1) }, settings.skillUsageCounts);
+    // 上限看的是合計值（含被動與要害貫通），超出上限的部分 −1 不會有差，反推時一併扣掉
+    const sharpUp = getUncappedSharpLevel(settings) < SHARP_LEVEL_MAX;
+    const sharpStep = sharpUp ? 1 : -(getUncappedSharpLevel(settings) - SHARP_LEVEL_MAX + 1);
+    const sharpTotal = calculateTotalOutput({ ...settings, sharpLevel: settings.sharpLevel + sharpStep }, settings.skillUsageCounts);
     const sharpDelta = (sharpTotal - baseTotal) * (sharpUp ? 1 : -1) + 0; // + 0 避免顯示 -0
     const sharpResult = {
         id: "sharpLevel" as const,
@@ -2693,6 +2755,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
             totemPercent: 0,
             farmModelPercent: 0,
             setEffectActive: false,
+            outdoorSetActive: false,
             sunMoonActive: false,
             sunMoonTriggerSeconds: 1,
             hymnBattlefieldBonusActive: false,
@@ -2711,6 +2774,8 @@ export function createDefaultSettings(): ShieldKnightSettings {
             dakotaGlowActive: true,
             masterAbrasiveActive: false,
             fatalPierceActive: false,
+            comboStrikeActive: true,
+            comboStrikeChanceSetActive: false,
         },
         muliasRelic: {
             sacrificeRegenLevel: 0,
@@ -2769,6 +2834,8 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     merged.criticalRate = { ...defaults.criticalRate, ...(data.criticalRate ?? {}) };
     merged.criticalDamage = { ...defaults.criticalDamage, ...(data.criticalDamage ?? {}) };
     merged.extraDamage = { ...defaults.extraDamage, ...(data.extraDamage ?? {}) };
+    // 舊存檔可能同時勾了暮光和日月，套裝只能擇一
+    merged.extraDamage = withEquipSet(merged.extraDamage, getEquipSet(merged.extraDamage));
     merged.arcaneExtraDamage = { ...defaults.arcaneExtraDamage, ...(data.arcaneExtraDamage ?? {}) };
     // 匯入的資料只收認得的項目與有限數值
     merged.eventBuffs = (Array.isArray(data.eventBuffs) ? data.eventBuffs : [])
@@ -2783,6 +2850,8 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
         dakotaGlowActive: data.finalIncreaseDamage?.dakotaGlowActive ?? defaults.finalIncreaseDamage.dakotaGlowActive,
         masterAbrasiveActive: data.finalIncreaseDamage?.masterAbrasiveActive ?? defaults.finalIncreaseDamage.masterAbrasiveActive,
         fatalPierceActive: data.finalIncreaseDamage?.fatalPierceActive ?? defaults.finalIncreaseDamage.fatalPierceActive,
+        comboStrikeActive: data.finalIncreaseDamage?.comboStrikeActive ?? defaults.finalIncreaseDamage.comboStrikeActive,
+        comboStrikeChanceSetActive: data.finalIncreaseDamage?.comboStrikeChanceSetActive ?? defaults.finalIncreaseDamage.comboStrikeChanceSetActive,
     };
     merged.skillUsageCounts = { ...defaults.skillUsageCounts, ...(data.skillUsageCounts ?? {}) };
     merged.muliasRelic = { ...defaults.muliasRelic, ...(data.muliasRelic ?? {}) };
