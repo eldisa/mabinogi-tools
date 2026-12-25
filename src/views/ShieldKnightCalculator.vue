@@ -382,7 +382,7 @@ watch(
 );
 /** 目前的符文組（組合＋詞條加總）：使用次數跟傷害效益都要看是配哪組符文（會影響冷卻） */
 const oghamLoadoutText = computed(() => {
-    if (!settings.oghamEnabled) return "未啟用符文版本";
+    if (!settings.oghamEnabled) return "未啟用（勾選分頁上方的「符文版本」，才會出現歐甘分頁和歐甘詞條效益表）";
     const { synergy, synergyScore } = settings.ogham;
     const names = { none: "無組合", fortress: "盾崩強襲：要塞", execution: "光輝的斷罪：執行" };
     const totals = calculateOghamTotals(settings);
