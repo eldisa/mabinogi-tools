@@ -456,16 +456,17 @@ export interface OghamOptionDef {
     special: boolean;
 }
 
+/** 順序同遊戲：特殊歐甘的秘法詞條排在上面 */
 export const OGHAM_OPTIONS: OghamOptionDef[] = [
-    { id: "charge", label: "突擊 傷害倍率增加（+3%／級）", perLevel: 3, maxLevel: 20, special: false },
-    { id: "windmill", label: "風車（旋風擺蓮腿）傷害倍率增加（+2%／級）", perLevel: 2, maxLevel: 20, special: false },
-    { id: "smash", label: "重擊 傷害倍率增加（+2.5%／級）", perLevel: 2.5, maxLevel: 20, special: false },
-    { id: "axemastery", label: "精通斧頭 最大傷害增加（+1／級）", perLevel: 1, maxLevel: 10, special: false },
     { id: "sanctuary", label: "聖域展開 傷害倍率增加（+1%／級）", perLevel: 1, maxLevel: 10, special: true },
     { id: "ironwall", label: "盾崩強襲 傷害倍率增加（+5%／級）", perLevel: 5, maxLevel: 10, special: true },
     { id: "condemnation", label: "光輝的斷罪 2 階段起每階段傷害倍率增加（+0.8%／級）", perLevel: 0.8, maxLevel: 10, special: true },
     { id: "judgment", label: "審判重擊 傷害倍率增加（+20%／級）", perLevel: 20, maxLevel: 10, special: true },
     { id: "clash", label: "盾擊衝鋒 傷害倍率增加（+10%／級）", perLevel: 10, maxLevel: 10, special: true },
+    { id: "charge", label: "突擊 傷害倍率增加（+3%／級）", perLevel: 3, maxLevel: 20, special: false },
+    { id: "windmill", label: "風車（旋風擺蓮腿）傷害倍率增加（+2%／級）", perLevel: 2, maxLevel: 20, special: false },
+    { id: "smash", label: "重擊 傷害倍率增加（+2.5%／級）", perLevel: 2.5, maxLevel: 20, special: false },
+    { id: "axemastery", label: "精通斧頭 最大傷害增加（+1／級）", perLevel: 1, maxLevel: 10, special: false },
 ];
 
 export type OghamSlotType = "none" | "normal" | "special";
@@ -2645,7 +2646,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
         comboCardSkillId: "none",
-        oghamEnabled: false,
+        oghamEnabled: true,
         ogham: createDefaultOghamSettings(),
 
         panelMaxDamage: 0,
