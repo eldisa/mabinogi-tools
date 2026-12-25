@@ -959,10 +959,13 @@ export interface CalculationResult {
     activeTags: SetEffectTag[];
 }
 
-function collectActiveTags(weapon: WeaponPreset, shield: ShieldPreset): Set<SetEffectTag> {
-    const tags = new Set<SetEffectTag>();
-    weapon.tags?.forEach((t) => tags.add(t));
-    shield.tags?.forEach((t) => tags.add(t));
+function collectActiveTags(weapon: WeaponPreset, shield: ShieldPreset, isTwoHand: boolean): Set<SetEffectTag> {
+    const tags = new Set<SetEffectTag>([...(weapon.tags ?? []), ...(shield.tags ?? [])]);
+    // 風車最終傷害套裝：單手武器和盾牌各 5 點，同級兩件一起裝才發動；雙手劍單把就有 10 點
+    // （兇猛級單手斧官方仍在規劃中，所以兇猛哨兵盾牌的 +10% 目前沒有單手斧可湊）
+    for (const tag of ["windmill_enhance2", "windmill_enhance2_10"] as const) {
+        if (!weapon.tags?.includes(tag) || !(isTwoHand || shield.tags?.includes(tag))) tags.delete(tag);
+    }
     return tags;
 }
 
@@ -1004,7 +1007,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     // 只有巨人可以雙手劍+盾牌，其餘型態選雙手劍時盾牌強制視為「無」
     const effectiveShieldId = settings.weaponType === "two_hand_sword" && !build.allowTwoHandSwordWithShield ? "none" : settings.shieldId;
     const shield = getShieldPreset(effectiveShieldId);
-    const tags = collectActiveTags(weapon, shield);
+    const tags = collectActiveTags(weapon, shield, settings.weaponType === "two_hand_sword");
     if (settings.manualChargeEnhanceActive) tags.add("charge_enhance");
     if (settings.manualSmashEnhanceActive) tags.add("smash_enhance");
     if (settings.manualWindmillBase30Active) tags.add("windmill_enhance");
@@ -2621,7 +2624,7 @@ export interface ShieldKnightSettings {
     examinationTraceActive: boolean;
     /** 重擊套裝 +15%（smash_enhance，加進重擊最後一格），目前沒有已知裝備資料來源，先開放手動勾選 */
     manualSmashEnhanceActive: boolean;
-    /** 風車套裝 +30%（莊嚴騎士，windmill_enhance，最終乘算），手動勾選；欄位名沿用舊存檔的 Base30 */
+    /** 風車基礎倍率 +30%（莊嚴騎士盔甲＋手套，windmill_enhance，等同風車細工 10 級），手動勾選 */
     manualWindmillBase30Active: boolean;
     /** 連續技卡片（只能裝備一張，6 連擊依序增傷，秘法技能不吃） */
     comboCardSkillId: ComboCardSkillId;

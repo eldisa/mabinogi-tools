@@ -1367,10 +1367,10 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">套裝效果（風車/猛擊套裝與武器專屬增傷由武器／盾牌自動帶出）</div>
-                            <div class="field-hint">備註：憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定。</div>
+                            <div class="field-hint">風車最終傷害 +10%／+15%：單手斧和盾牌要同級兩件一起裝才發動，雙手劍單把即可。憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualWindmillBase30Active" />
-                                <span class="switch-label">風車基礎倍率 +30%（莊嚴騎士）</span>
+                                <span class="switch-label">風車基礎倍率 +30%（精製莊嚴的騎士盔甲＋手套，等同風車細工 10 級）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualChargeEnhanceActive" />
