@@ -1,4 +1,4 @@
-import { protRate } from "../utils/protectionCompare";
+import { protRate, netPierceLevel } from "../utils/protectionCompare";
 import { calculateFinalMaxDamage, CRITICAL_DAMAGE_SET_BONUS, type CriticalDamageSetTier } from "./mabinogiCombat";
 
 /**
@@ -255,7 +255,7 @@ const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 /** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後查減傷表 */
 export function calculateArmor(s: AlchemySettings) {
     const ab = s.armorBreak;
-    const netPierce = Math.max(0, s.pierceLevel - ab.pierceResist);
+    const netPierce = netPierceLevel(s.pierceLevel, ab.pierceResist);
     const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
     return {
         none: ab.enabled ? protRate(ab.protBeforePierce) : 0,

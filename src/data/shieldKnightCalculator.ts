@@ -50,7 +50,7 @@ import {
     type CriticalRateState,
     type RaceId,
 } from "./mabinogiCombat";
-import { protRate } from "../utils/protectionCompare";
+import { protRate, netPierceLevel } from "../utils/protectionCompare";
 
 export {
     PET_BONUS_OPTIONS,
@@ -778,8 +778,6 @@ export interface DirtyMaxDamageSettings {
 
 /** 破防面板（A 組、物理側）的結果快照；enabled 才會套用到傷害計算 */
 export const SHARP_LEVEL_MAX = 11;
-/** 扣掉怪物銳利抵抗後，實際採計的銳利等級上限 */
-export const NET_PIERCE_MAX = 9;
 
 export interface ArmorBreakSettings {
     enabled: boolean;
@@ -978,10 +976,10 @@ export function getEffectiveSharpLevel(settings: ShieldKnightSettings): number {
     return Math.min(SHARP_LEVEL_MAX, getUncappedSharpLevel(settings));
 }
 
-/** 實際吃到的銳利等級 = 合計銳利 − 怪物抵抗，最多 NET_PIERCE_MAX；沒套用破防結果時為 0 */
+/** 實際吃到的銳利等級 = 合計銳利 − 怪物抵抗，最多 NET_PIERCE_MAX（見 protectionCompare）；沒套用破防結果時為 0 */
 export function getNetPierceLevel(settings: ShieldKnightSettings): number {
     if (!settings.armorBreak.enabled) return 0;
-    return Math.min(NET_PIERCE_MAX, Math.max(0, getEffectiveSharpLevel(settings) - settings.armorBreak.pierceResist));
+    return netPierceLevel(getEffectiveSharpLevel(settings), settings.armorBreak.pierceResist);
 }
 
 function getUncappedSharpLevel(settings: ShieldKnightSettings): number {

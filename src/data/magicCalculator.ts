@@ -1,4 +1,4 @@
-import { protRate } from "../utils/protectionCompare";
+import { protRate, netPierceLevel } from "../utils/protectionCompare";
 import { calculateSunMoonBonus } from "./mabinogiCombat";
 
 /**
@@ -349,7 +349,7 @@ const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 /** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後查減傷表；秘法技能的技能部分穿刺加倍 */
 export function calculateArmor(s: MagicSettings) {
     const ab = s.armorBreak;
-    const netPierce = Math.max(0, s.pierceLevel - ab.pierceResist);
+    const netPierce = netPierceLevel(s.pierceLevel, ab.pierceResist);
     const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
     return {
         single: reduction(1),

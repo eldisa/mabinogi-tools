@@ -41,9 +41,13 @@ export const protRate = (p: number) =>
 export const protBeforePierce = (s: ProtCompareSettings, pct: number, fixed: number) =>
     Math.max(0, monsterStats(s).prot * Math.max(0, 1 - pct / 100) - fixed);
 
-// 最後扣銳利（每級 -5，扣除怪物銳利抵抗）；銳利順序暫定
+/** 扣掉怪物銳利抵抗後，實際採計的銳利等級上限（各職業計算器共用） */
+export const NET_PIERCE_MAX = 9;
+export const netPierceLevel = (level: number, resist: number) => Math.min(NET_PIERCE_MAX, Math.max(0, level - resist));
+
+// 最後扣銳利（每級 -5，扣除怪物銳利抵抗，最多採計 NET_PIERCE_MAX 級）；銳利順序暫定
 const protAfter = (s: ProtCompareSettings, pct: number, fixed: number, withPierce: boolean) => {
-    const pierce = withPierce ? Math.max(0, s.pierce - monsterStats(s).pierceResist) : 0;
+    const pierce = withPierce ? netPierceLevel(s.pierce, monsterStats(s).pierceResist) : 0;
     return Math.max(0, protBeforePierce(s, pct, fixed) - pierce * 5);
 };
 

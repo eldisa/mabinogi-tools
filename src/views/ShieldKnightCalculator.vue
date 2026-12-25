@@ -29,7 +29,6 @@ import {
     withEquipSet,
     type EquipSet,
     SHARP_LEVEL_MAX,
-    NET_PIERCE_MAX,
     getNetPierceLevel,
     calculateOghamTotals,
     EVENT_BUFF_STATS,
@@ -83,6 +82,7 @@ import {
     type DamageEfficiencyItem,
     type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
+import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 import { ARCANA_AWAKENING_EXTRA_PER_LEVEL, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";

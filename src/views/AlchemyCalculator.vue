@@ -685,7 +685,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                     套用破防結果到傷害計算（魔法側：保護減傷 {{ fmtPct(calcResult.armor.single) }}、所受傷害 +{{ fmtRatio(settings.armorBreak.damageTakenPercent) }}%、暴擊時通用額外傷害 +{{ fmtRatio(settings.armorBreak.critExtraPercent) }}%）
                                 </span>
                             </div>
-                            <div class="field-hint">銳利等級：{{ settings.pierceLevel }}（在「裝備」分頁設定），每級 −5 魔法保護（扣除怪物銳利抵抗）。</div>
+                            <div class="field-hint">銳利等級：{{ settings.pierceLevel }}（在「裝備」分頁設定），每級 −5 魔法保護（扣除怪物銳利抵抗後最多採計 9 級）。</div>
                             <div class="field-section-label">秘法技能借用的才能部分</div>
                             <el-radio-group v-model="settings.protectionMode" size="small">
                                 <el-radio-button value="reference">參考（韓服計算器）</el-radio-button>
