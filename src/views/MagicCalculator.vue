@@ -41,6 +41,7 @@ import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonCov
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 
@@ -848,6 +849,9 @@ const RESULT_DETAILS: Record<string, string> = {
                     <!-- 傷害效益 -->
                     <el-tab-pane label="傷害效益" name="efficiency">
                         <div class="tab-body">
+                            <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
+                            <SetCompareChart :settings="settings" :model="MAGIC_TRADEOFF" />
+
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="MAGIC_TRADEOFF" />
                         </div>

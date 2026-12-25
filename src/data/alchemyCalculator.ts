@@ -1,6 +1,6 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
-import type { TradeoffModel } from "./statTradeoff";
+import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import {
     arcaneAwakeningPercent,
     calculateFinalMaxDamage,
@@ -225,6 +225,7 @@ export interface AlchemySettings {
     independent: { battleService: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
     equipSet: EquipSet; // 裝備套裝擇一。日月只有日蝕的通用額外 +5% 影響鍊金（太陽加最大傷害、月亮加魔攻）
     sunMoonTriggerSeconds: number;
+    sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
     awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
     comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     protectionMode: ProtectionMode;
@@ -446,7 +447,7 @@ export function calculateArcaneExtraPercent(s: AlchemySettings): number {
 /** 套裝帶來的通用額外%：暮光 +5%、日月的日蝕平均 */
 export function calculateAlchemySetExtraPercent(s: AlchemySettings): number {
     if (s.equipSet === "twilight") return TWILIGHT_EXTRA_PERCENT;
-    return calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds }).extraDamagePercent;
+    return calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds, sunMoonFightSeconds: s.sunMoonFightSeconds }).extraDamagePercent;
 }
 
 /** 要害貫通%：套裝「要害貫通強化」或戶外套裝為 18% */
@@ -750,6 +751,7 @@ export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
         { id: "talentExtraDamage", label: "才能額外傷害", unit: "%", defaultAmount: 1 },
         { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
         ...REFORGE_FIELDS.map((f) => ({ id: f.key, label: `${f.label}細工`, unit: " 級", defaultAmount: 1 })),
+        ...SET_STATS,
     ],
     axes: [
         { id: "alchDamage", label: "面板鍊金術傷害（四屬性平均）", short: "鍊金術傷害", unit: "", range: "scale", current: (s) => ELEMENTS.reduce((sum, e) => sum + s.alchDamage[e], 0) / ELEMENTS.length },
@@ -761,6 +763,7 @@ export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
         if (reforge) return { ...s, reforge: { ...s.reforge, [reforge.key]: s.reforge[reforge.key] + amount } };
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as AlchemyEventBuffStat, value: amount, active: true }] };
     },
+    withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
     total: calculateTotalOutput,
     ready: (s) => ELEMENTS.some((e) => s.alchDamage[e] > 0),
     emptyHint: "請先在「技能使用次數」分頁填次數。",

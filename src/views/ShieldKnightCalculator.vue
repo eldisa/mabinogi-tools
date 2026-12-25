@@ -88,6 +88,7 @@ import { ARCANA_AWAKENING_EXTRA_PER_LEVEL, ARCANA_AWAKENING_MAX_LEVEL, calculate
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
+import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 
@@ -2019,6 +2020,9 @@ onMounted(() => {
                                     </tbody>
                                 </table>
                             </div>
+
+                            <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
+                            <SetCompareChart :settings="settings" :model="SHIELD_TRADEOFF" />
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="SHIELD_TRADEOFF" />

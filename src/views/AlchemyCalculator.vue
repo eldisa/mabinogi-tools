@@ -57,6 +57,7 @@ import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, E
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
 const settings = reactive<AlchemySettings>(createDefaultSettings());
@@ -905,6 +906,9 @@ const RESULT_DETAILS: Record<string, string> = {
                                 </table>
                             </div>
                             <div class="field-hint">等同鍊金術傷害 = 該項的總輸出增幅 ÷ 四屬性面板鍊金術傷害各 +1 的增幅（面板值會再乘藥水、buff 係數）。已達上限或沒有增幅的項目不列出。</div>
+
+                            <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
+                            <SetCompareChart :settings="settings" :model="ALCHEMY_TRADEOFF" />
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="ALCHEMY_TRADEOFF" />

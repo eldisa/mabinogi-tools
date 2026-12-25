@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="S">
 import { computed, reactive, ref } from "vue";
-import { calculateTradeoff, type TradeoffModel, type TradeoffOption } from "../data/statTradeoff";
+import { calculateTradeoff, comparesSet, type TradeoffModel, type TradeoffOption } from "../data/statTradeoff";
 
 /** 兩個提升項目的取捨：結論一句話＋兩條增幅曲線 */
 const props = defineProps<{ settings: S; model: TradeoffModel<S> }>();
@@ -17,7 +17,7 @@ const axisId = ref(props.model.axes[0].id);
 const axis = computed(() => props.model.axes.find((x) => x.id === axisId.value) ?? props.model.axes[0]);
 
 const meta = (stat: string) => props.model.stats.find((s) => s.id === stat)!;
-const describe = (key: string, o: TradeoffOption) => `${key}（${meta(o.stat).label} +${o.amount}${meta(o.stat).unit}）`;
+const describe = (key: string, o: TradeoffOption) => `${key}（${meta(o.stat).label}${meta(o.stat).set ? "" : ` +${o.amount}${meta(o.stat).unit}`}）`;
 function changeStat(o: TradeoffOption, stat: string) {
     o.stat = stat;
     o.amount = meta(stat).defaultAmount;
@@ -99,7 +99,7 @@ function onPointer(event: PointerEvent) {
             <el-select :model-value="o.model.stat" size="small" style="width: 140px" :aria-label="`項目 ${o.key}`" @change="(v: string) => changeStat(o.model, v)">
                 <el-option v-for="s in model.stats" :key="s.id" :value="s.id" :label="s.label" />
             </el-select>
-            <el-input-number v-model="o.model.amount" :min="0" :value-on-clear="0" size="small" style="width: 120px" :aria-label="`項目 ${o.key} 的數值`" />
+            <el-input-number v-if="!meta(o.model.stat).set" v-model="o.model.amount" :min="0" :value-on-clear="0" size="small" style="width: 120px" :aria-label="`項目 ${o.key} 的數值`" />
             <span class="st-muted">{{ meta(o.model.stat).unit }}</span>
         </div>
         <div class="st-row">
@@ -109,6 +109,7 @@ function onPointer(event: PointerEvent) {
             </el-radio-group>
         </div>
 
+        <div v-if="comparesSet(model, a, b)" class="st-muted">有選套裝：A、B 都以「沒穿套裝」為基準比較。日月用長期平均；{{ model.setNote ?? "只切換套裝本身，其他裝備效果（暴擊傷害套裝等）都沿用目前設定。" }}</div>
         <div v-if="!result" class="st-muted">{{ model.emptyHint }}</div>
         <template v-else-if="plot">
             <div class="st-summary" aria-live="polite">{{ summary }}</div>

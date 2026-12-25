@@ -54,7 +54,7 @@ import {
 } from "./mabinogiCombat";
 import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
-import type { TradeoffModel } from "./statTradeoff";
+import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 
 export {
     PET_BONUS_OPTIONS,
@@ -823,6 +823,8 @@ export interface ExtraDamageSettings {
     sunMoonActive: boolean;
     /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
     sunMoonTriggerSeconds: number;
+    /** 只給套裝比較圖用：打幾秒的平均，不存檔 */
+    sunMoonFightSeconds?: number;
     /** 聖詠演奏：戰場序曲% 的 10% 再加進額外傷害那一桶（要戰場序曲有發動才算） */
     hymnBattlefieldBonusActive: boolean;
     /** 精靈武器 弱點分析 +10%（才能額外傷害，只算才能技能與秘法技能借用的才能部分） */
@@ -2921,6 +2923,28 @@ export const USAGE_SCENARIOS: { id: string; label: string; counts: Partial<Skill
 // ═══════════════════════════════════════════════════════
 //  A／B 取捨曲線圖
 // ═══════════════════════════════════════════════════════
+/** 主流配裝在其他部位的大傷；整套暮光會用掉那些部位 */
+const MAINSTREAM_SET_MAX_DAMAGE = 50;
+
+/**
+ * 換套裝時連同其他部位一起換：主流配裝＝大傷 50＋暴傷 7%＋憤怒衝擊套裝，整套暮光＝暴傷 10%、沒有前兩者。
+ * 以暴傷套裝是否選 tier10 判斷目前是哪一種，所以重複呼叫不會重複扣。
+ */
+function withShieldSet(s: ShieldKnightSettings, set: EquipSet, sunMoonFightSeconds?: number): ShieldKnightSettings {
+    const next = { ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } };
+    const toTwilight = set === "twilight";
+    if (toTwilight === (s.criticalDamage.setTier === "tier10")) return next;
+    const sign = toTwilight ? -1 : 1;
+    const melee = s.armorBreak.meleePercent;
+    return {
+        ...next,
+        panelMaxDamage: Math.max(0, s.panelMaxDamage + sign * MAINSTREAM_SET_MAX_DAMAGE),
+        criticalDamage: { ...s.criticalDamage, setTier: toTwilight ? "tier10" : "tier7" },
+        // 破防面板沒套用（近戰 0）時沒有憤怒衝擊可言
+        armorBreak: { ...s.armorBreak, meleePercent: melee > 0 ? Math.max(0, melee + sign * RAGE_IMPACT_SET_PERCENT) : 0 },
+    };
+}
+
 export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
     stats: [
         { id: "maxDamage", label: "大傷", unit: "", defaultAmount: 25 },
@@ -2930,6 +2954,7 @@ export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
         { id: "smash", label: "重擊細工", unit: " 級", defaultAmount: 1 },
         { id: "windmill", label: "風車細工", unit: " 級", defaultAmount: 1 },
         { id: "charge", label: "突擊細工", unit: " 級", defaultAmount: 1 },
+        ...SET_STATS,
     ],
     axes: [
         { id: "maxDamage", label: "面板最大傷害", short: "大傷", unit: "", range: "scale", current: (s) => s.panelMaxDamage },
@@ -2945,6 +2970,8 @@ export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
         // 其餘能力和活動 buff 進同一個加總
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as EventBuffStat, value: amount, active: true }] };
     },
+    withSet: withShieldSet,
+    setNote: "暮光以整套計算：面板大傷 −50、拿掉憤怒衝擊套裝（近戰 −2%）、暴傷套裝改 10%；日月／戶外照目前配裝。目前暴傷套裝選「整套暮光」時反過來換算（日月／戶外 +50、+2%、暴傷 7%）。",
     total: (s) => calculateTotalOutput(s, s.skillUsageCounts),
     ready: (s) => s.panelMaxDamage > 0,
     emptyHint: "請先填面板最大傷害和技能使用次數。",

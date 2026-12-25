@@ -1,6 +1,6 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
-import type { TradeoffModel } from "./statTradeoff";
+import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
 
 /**
@@ -252,6 +252,7 @@ export interface MagicSettings {
     generalExtra: { farm: number; totem: number; title: number; starBloom: number; masterCooking: number; hymn: number; other: number };
     equipSet: EquipSet; // 裝備套裝擇一。日月：月亮 +60 魔攻、日蝕再 +5% 通用額外，依覆蓋率算平均
     sunMoonTriggerSeconds: number; // 平均幾秒攻擊一次（每秒最多判定 1 次）
+    sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
     chantVivace: boolean; // 聖詠唱的活潑：活潑板魔法攻擊的 10% 加進通用額外
     arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
     awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
@@ -368,7 +369,7 @@ export interface SkillResult {
 }
 
 /** 日月效果的平均加成（只有套裝選日月時） */
-export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds });
+export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds, sunMoonFightSeconds: s.sunMoonFightSeconds });
 
 /** 要害貫通%：戶外套裝把 15% 提高為 18% */
 export const vitalPiercePercent = (s: MagicSettings) => (s.independent.vitalPiercePercent && s.equipSet === "outdoor" ? 18 : s.independent.vitalPiercePercent);
@@ -754,9 +755,11 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         { id: "talentExtraDamage", label: "才能額外傷害", unit: "%", defaultAmount: 1 },
         { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
         ...REFORGE_FIELDS.map((f) => ({ id: f.key, label: `${f.label}細工`, unit: " 級", defaultAmount: 1 })),
+        ...SET_STATS,
     ],
     axes: [
-        { id: "magicAttack", label: "面板魔法攻擊力", short: "魔攻", unit: "", range: "scale", current: (s) => s.panelMagicAttack },
+        // 面板會先扣常數魔攻（精武 50 ＋ 黑魔 250），低於 300 會算出負傷害
+        { id: "magicAttack", label: "面板魔法攻擊力", short: "魔攻", unit: "", range: "scale", floor: 300, current: (s) => s.panelMagicAttack },
         { id: "criticalDamage", label: "暴擊傷害", short: "暴擊傷害", unit: "%", range: "offset", current: calculateCritDamagePercent },
     ],
     withStat: (s, stat, amount) => {
@@ -765,6 +768,7 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         if (reforge) return { ...s, reforge: { ...s.reforge, [reforge.key]: s.reforge[reforge.key] + amount } };
         return buffedBy(s, stat as MagicEventBuffStat, amount);
     },
+    withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
     total: calculateTotalOutput,
     ready: (s) => s.panelMagicAttack > 0,
     emptyHint: "請先在「技能使用次數」分頁填次數。",

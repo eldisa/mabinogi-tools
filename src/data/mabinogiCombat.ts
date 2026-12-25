@@ -342,11 +342,77 @@ export function calculateSunMoonCoverage(triggerSeconds: number): { sun: number;
     return { sun: singleSeconds / 2 / cycle, moon: singleSeconds / 2 / cycle, eclipse: eclipseSeconds / cycle };
 }
 
+const TIMELINE_STEP_SECONDS = 0.1;
+let timelineCache: { interval: number; seconds: number; single: Float64Array; eclipse: Float64Array } | null = null;
+/**
+ * 從沒有任何狀態開場、打 fightSeconds 秒的平均覆蓋率：規則同上，把各狀態的進入機率沿時間往後推。
+ * 打得越久越接近上面的長期覆蓋率。
+ */
+export function calculateSunMoonFightCoverage(triggerSeconds: number, fightSeconds: number): { sun: number; moon: number; eclipse: number } {
+    const steps = (seconds: number) => Math.round(seconds / TIMELINE_STEP_SECONDS);
+    const interval = steps(Math.min(SUN_MOON_DURATION_SECONDS, Math.max(1, triggerSeconds || 1)));
+    const total = Math.max(1, steps(fightSeconds));
+    if (!timelineCache || timelineCache.interval !== interval || timelineCache.seconds < total) {
+        const chance = SUN_MOON_CHANCE_EACH * 2;
+        const duration = steps(SUN_MOON_DURATION_SECONDS);
+        const eclipseSteps = steps(ECLIPSE_DURATION_SECONDS);
+        const enterNone = new Float64Array(total + 1);
+        const enterSingle = new Float64Array(total + 1);
+        const enterEclipse = new Float64Array(total + 1);
+        // 差分陣列：某狀態從 from 佔到 to
+        const single = new Float64Array(total + 1);
+        const eclipse = new Float64Array(total + 1);
+        const add = (target: Float64Array, at: number, p: number) => {
+            if (at <= total) target[at] += p;
+        };
+        enterNone[0] = 1;
+        for (let t = 0; t < total; t++) {
+            if (enterNone[t]) {
+                add(enterSingle, t + interval, enterNone[t] * chance);
+                add(enterNone, t + interval, enterNone[t] * (1 - chance));
+            }
+            if (enterSingle[t]) {
+                single[t] += enterSingle[t];
+                let alive = enterSingle[t];
+                for (let at = interval; at <= duration; at += interval) {
+                    const hit = alive * chance;
+                    add(enterSingle, t + at, hit / 2);
+                    add(enterEclipse, t + at, hit / 2);
+                    add(single, t + at, -hit);
+                    alive -= hit;
+                }
+                add(enterNone, t + duration, alive);
+                add(single, t + duration, -alive);
+            }
+            if (enterEclipse[t]) {
+                eclipse[t] += enterEclipse[t];
+                add(eclipse, t + eclipseSteps, -enterEclipse[t]);
+                add(enterNone, t + eclipseSteps, enterEclipse[t]);
+            }
+        }
+        // 差分 → 當下機率 → 累積時間
+        const accumulate = (diff: Float64Array) => {
+            const sum = new Float64Array(total + 1);
+            let now = 0;
+            for (let t = 0; t < total; t++) {
+                now += diff[t];
+                sum[t + 1] = sum[t] + now;
+            }
+            return sum;
+        };
+        timelineCache = { interval, seconds: total, single: accumulate(single), eclipse: accumulate(eclipse) };
+    }
+    const single = timelineCache.single[total] / total;
+    return { sun: single / 2, moon: single / 2, eclipse: timelineCache.eclipse[total] / total };
+}
+
 export interface SunMoonState {
     /** 日月效果（隨機發動，依覆蓋率算平均） */
     sunMoonActive: boolean;
     /** 平均幾秒判定一次（每秒最多 1 次） */
     sunMoonTriggerSeconds: number;
+    /** 只給套裝比較圖用：打幾秒的平均；沒給就用長期平均 */
+    sunMoonFightSeconds?: number;
 }
 
 /** 日月效果依覆蓋率換算的平均加成（日蝕保留太陽與月亮的效果；最大魔力／耐力不影響傷害，不列入） */
@@ -357,7 +423,9 @@ export function calculateSunMoonBonus(state: SunMoonState): {
     extraDamagePercent: number;
 } {
     if (!state.sunMoonActive) return { maxDamage: 0, maxHp: 0, magicAttack: 0, extraDamagePercent: 0 };
-    const { sun, moon, eclipse } = calculateSunMoonCoverage(state.sunMoonTriggerSeconds);
+    const { sun, moon, eclipse } = state.sunMoonFightSeconds
+        ? calculateSunMoonFightCoverage(state.sunMoonTriggerSeconds, state.sunMoonFightSeconds)
+        : calculateSunMoonCoverage(state.sunMoonTriggerSeconds);
     return {
         maxDamage: SUN_MAX_DAMAGE * (sun + eclipse),
         maxHp: SUN_MAX_HP * (sun + eclipse),
