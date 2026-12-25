@@ -8,6 +8,12 @@ import {
     MASTERY_REFORGE_MAX,
     CYLINDER_OPTIONS,
     REFORGE_FIELDS,
+    OGHAM_TALENT_FIELDS,
+    MAGIC_CIRCLE_FIELDS,
+    MAGIC_CIRCLE_MAX_LEVEL,
+    SPIRAL_CONDENSE,
+    SPIRAL_CONDENSE_MAX_IMPACTS,
+    spiralCondenseMultiplier,
     COMBO_META,
     COMBO_MAX_CRYSTALS,
     COMBO_OGHAM_LINES,
@@ -23,6 +29,8 @@ import {
     CHEMICAL_FOLLOW_UP_AVG_RATIO,
     SKILL_META,
     createDefaultSettings,
+    ALCHEMY_EVENT_BUFF_STATS,
+    ALCHEMY_TRADEOFF,
     calculateAlchemySetExtraPercent,
     alchemyVitalPiercePercent,
     alchemyPierceLevel,
@@ -46,6 +54,8 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import EventBuffList from "../components/EventBuffList.vue";
+import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
 const settings = reactive<AlchemySettings>(createDefaultSettings());
 const comboStats = computed(() => comboStrikeStats(settings.comboStrike.chanceSet, settings.equipSet === "outdoor"));
@@ -320,10 +330,6 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.tempAlch.banquet" :min="0" :max="9999" :precision="0" size="small" class="field-select" aria-label="辦桌 鍊金術傷害" />
                             </div>
                             <div class="field-row">
-                                <label class="field-label">活動加成</label>
-                                <el-input-number v-model="settings.tempAlch.event" :min="0" :max="9999" :precision="0" size="small" class="field-select" aria-label="活動加成 鍊金術傷害" />
-                            </div>
-                            <div class="field-row">
                                 <label class="field-label">屬性能量加成（每屬性）</label>
                                 <el-input-number v-model="settings.energyBonus" :min="0" :max="999" :precision="0" size="small" class="field-select" aria-label="屬性能量加成（每屬性）" />
                             </div>
@@ -383,6 +389,9 @@ const RESULT_DETAILS: Record<string, string> = {
                                 </el-select>
                             </div>
                             <div class="field-hint">鋼瓶獨立乘算，只有水炮、火焰噴射、高壓火爆（說明有「使用對應屬性的鋼瓶時增加 30%」）吃；四屬性 +30% 與一般鋼瓶已實測，其他未實測。</div>
+                            <div class="field-section-label">活動 Buff</div>
+                            <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時可都加進來，用勾選切換比較。同一種能力的多筆相加，不要又算在其他欄位裡。</div>
+                            <EventBuffList v-model="settings.eventBuffs" :stats="ALCHEMY_EVENT_BUFF_STATS" />
                         </div>
                     </el-tab-pane>
 
@@ -479,6 +488,44 @@ const RESULT_DETAILS: Record<string, string> = {
                                 </table>
                             </div>
                             <div class="field-hint">身上其他道具給的鑑定等級（例如水炮鑑定 +3）也要加進來。火焰噴射段數：{{ Math.floor(flamerHits(settings)) }}（捨去小數）；召喚噩夢借用時保留小數：{{ fmtRatio(flamerHits(settings)) }}</div>
+
+                            <div class="field-section-label">符文才能詞條（最大傷害值倍率增加）</div>
+                            <div v-for="f in OGHAM_TALENT_FIELDS" :key="f.key" class="field-row">
+                                <label class="field-label">{{ f.label }} %</label>
+                                <el-input-number
+                                    v-model="settings.oghamTalent[f.key]"
+                                    :min="0"
+                                    :max="f.full * COMBO_OGHAM_LINES"
+                                    :step="f.full / 20"
+                                    :precision="2"
+                                    size="small"
+                                    class="field-select-sm"
+                                    :aria-label="`${f.label} 符文詞條 % 合計`"
+                                />
+                                <span class="switch-label">一條滿級 {{ f.full }}%，最多 {{ COMBO_OGHAM_LINES }} 條</span>
+                            </div>
+                            <div class="field-hint">填各符文同詞條相加的 %。秘法詞條在「技能設定」分頁；四屬性鍊金術傷害 +10 的詞條已含在面板，不另外填。</div>
+
+                            <div class="field-section-label">符文組合</div>
+                            <div class="field-row">
+                                <label class="field-label">地裂螺旋：凝聚</label>
+                                <el-select v-model="settings.spiralCondense.level" size="small" class="field-select-sm" aria-label="地裂螺旋：凝聚 等級">
+                                    <el-option :value="0" label="無" />
+                                    <el-option v-for="(_, lv) in SPIRAL_CONDENSE" :key="lv" :value="Number(lv)" :label="`${lv} 級`" />
+                                </el-select>
+                                <template v-if="settings.spiralCondense.level">
+                                    <el-input-number v-model="settings.spiralCondense.impacts" :min="1" :max="SPIRAL_CONDENSE_MAX_IMPACTS" :precision="0" size="small" class="field-select-sm" aria-label="凝聚 衝擊次數" />
+                                    <span class="switch-label">次衝擊（常態 5），地裂螺旋 ×{{ fmtRatio(spiralCondenseMultiplier(settings)) }}</span>
+                                </template>
+                            </div>
+
+                            <div class="field-section-label">瑪奇魔法陣等級（0 = 沒有）</div>
+                            <div v-for="m in MAGIC_CIRCLE_FIELDS" :key="m.key" class="field-row">
+                                <label class="field-label">{{ m.label }}</label>
+                                <el-input-number v-model="settings.magicCircles[m.key]" :min="0" :max="MAGIC_CIRCLE_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" :aria-label="`${m.label} 魔法陣等級`" />
+                                <span class="switch-label">倍率 +{{ m.perLevel }}%／級</span>
+                            </div>
+                            <div class="field-hint">細工、符文才能詞條、魔法陣都直接加進技能倍率，秘法技能借用的才能部分也會跟著增加。</div>
 
                             <div class="field-section-label">穆利亞斯的遺物等級</div>
                             <div v-for="id in ARCANE_IDS" :key="id" class="field-row">
@@ -687,7 +734,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                     <span class="switch-label">曼德拉草（+5%）</span>
                                 </div>
                                 <div class="field-row">
-                                    <label class="field-label">符文詞條效果 %（台灣未開放）</label>
+                                    <label class="field-label">符文詞條效果 %</label>
                                     <el-input-number
                                         v-model="settings.combo[id].oghamPercent"
                                         :min="0"
@@ -850,6 +897,9 @@ const RESULT_DETAILS: Record<string, string> = {
                                 </table>
                             </div>
                             <div class="field-hint">等同鍊金術傷害 = 該項的總輸出增幅 ÷ 四屬性面板鍊金術傷害各 +1 的增幅（面板值會再乘藥水、buff 係數）。已達上限或沒有增幅的項目不列出。</div>
+
+                            <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
+                            <StatTradeoffChart :settings="settings" :model="ALCHEMY_TRADEOFF" />
                         </div>
                     </el-tab-pane>
                 </el-tabs>

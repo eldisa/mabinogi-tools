@@ -1,4 +1,6 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
+import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
+import type { TradeoffModel } from "./statTradeoff";
 import {
     arcaneAwakeningPercent,
     calculateFinalMaxDamage,
@@ -57,9 +59,39 @@ export const REFORGE_FIELDS = [
 ] as const;
 export type ReforgeKey = (typeof REFORGE_FIELDS)[number]["key"];
 
+/** 符文才能詞條「最大傷害值倍率增加」：和細工同區，直接加進技能倍率；填遊戲內顯示的 % 合計。full = 一條滿級（台服 ogham.ts） */
+export const OGHAM_TALENT_FIELDS = [
+    { key: "waterCannon", label: "水炮", full: 2 },
+    { key: "flamer", label: "火焰噴射", full: 2 },
+    { key: "heatBuster", label: "高壓火爆", full: 5 },
+] as const;
+export type OghamTalentKey = (typeof OGHAM_TALENT_FIELDS)[number]["key"];
+
+/** 瑪奇魔法陣：和細工同區，每級加進技能倍率的 %（火焰噴射的魔法陣只加攻擊角度，不影響傷害） */
+export const MAGIC_CIRCLE_FIELDS = [
+    { key: "waterCannon", label: "水炮", perLevel: 0.9 },
+    { key: "heatBuster", label: "高壓火爆", perLevel: 1 },
+] as const;
+export type MagicCircleKey = (typeof MAGIC_CIRCLE_FIELDS)[number]["key"];
+export const MAGIC_CIRCLE_MAX_LEVEL = 10;
+
+/** 符文組合「地裂螺旋：凝聚」5～9 級：地裂整發 × (base + perImpact × 衝擊次數)，次數 1～5、常態 5（台服玩家實測，使用者 2026-12-25 提供） */
+export const SPIRAL_CONDENSE: Record<number, { base: number; perImpact: number }> = {
+    5: { base: 1, perImpact: 0.38 },
+    6: { base: 1.05, perImpact: 0.41 },
+    7: { base: 1.1, perImpact: 0.44 },
+    8: { base: 1.15, perImpact: 0.47 },
+    9: { base: 1.2, perImpact: 0.5 },
+};
+export const SPIRAL_CONDENSE_MAX_IMPACTS = 5;
+export function spiralCondenseMultiplier(s: AlchemySettings): number {
+    const c = SPIRAL_CONDENSE[s.spiralCondense.level];
+    return c ? c.base + c.perImpact * Math.min(Math.max(Math.round(s.spiralCondense.impacts), 1), SPIRAL_CONDENSE_MAX_IMPACTS) : 1;
+}
+
 /**
  * 元素組合：每個結晶的最終傷害（地裂螺旋 水 20%、化學狂歡 火 3.75%（主目標，第一次與後續爆炸都吃）、召喚噩夢 土 5%）
- * 符文詞條「(X 鍊金術效果) 最終傷害倍率增加」每條最高：地裂螺旋 1%、化學狂歡／召喚噩夢 0.2%（韓服資料），最多 5 條
+ * 符文詞條「(X 鍊金術效果) 最終傷害倍率增加」每條最高：地裂螺旋 1%、化學狂歡／召喚噩夢 0.2%（台服 ogham.ts），最多 5 條
  */
 export const COMBO_META: Record<ArcaneId, { element: Element; perCrystal: number; effect: string; herb: string; oghamPerLine: number }> = {
     spiral: { element: "water", perCrystal: 0.2, effect: "水鍊金術效果：技能最終傷害", herb: "魔力藥草", oghamPerLine: 1 },
@@ -135,9 +167,21 @@ export interface CritDamageSettings {
     other: number;
 }
 
+export const ALCHEMY_EVENT_BUFF_STATS = [
+    { id: "alchDamage", label: "鍊金術傷害", unit: "" },
+    { id: "criticalDamage", label: "暴擊傷害", unit: "%" },
+    { id: "criticalRate", label: "暴擊率上限", unit: "%" },
+    { id: "extraDamage", label: "額外傷害", unit: "%" },
+    { id: "talentExtraDamage", label: "才能額外傷害", unit: "%" },
+    { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%" },
+    { id: "finalDamage", label: "最終傷害（獨立乘算）", unit: "%" },
+] as const;
+export type AlchemyEventBuffStat = (typeof ALCHEMY_EVENT_BUFF_STATS)[number]["id"];
+
 export interface AlchemySettings {
+    eventBuffs: EventBuff<AlchemyEventBuffStat>[];
     alchDamage: Record<Element, number>; // 角色資訊的鍊金術傷害
-    tempAlch: { hamster: boolean; banquet: number; event: number }; // 面板沒有的四屬性鍊金術傷害：寵物倉鼠 +40、辦桌、活動
+    tempAlch: { hamster: boolean; banquet: number }; // 面板沒有的四屬性鍊金術傷害：寵物倉鼠 +40、辦桌（活動走 eventBuffs）
     energyBonus: number; // 屬性能量累積觸發的四屬性提升（面板含此值）；化學狂歡、召喚噩夢消耗能量後扣掉
     // 鍊金術傷害 buff：面板填沒開這些 buff 的數值，依「(基礎 × 係數 + 常數) × Π(1 + buff% × 係數)」換算
     attackBuff: { battlefieldPercent: number; statusSupport: boolean; strengthGather: boolean; potion: boolean; arcanePassive: boolean; grandmaster: boolean };
@@ -146,6 +190,9 @@ export interface AlchemySettings {
     cylinderPercent: number;
     masteryReforge: Record<Element, number>;
     reforge: Record<ReforgeKey, number>;
+    oghamTalent: Record<OghamTalentKey, number>; // 符文才能詞條 % 合計
+    magicCircles: Record<MagicCircleKey, number>; // 瑪奇魔法陣等級 0~10，0 = 沒有
+    spiralCondense: { level: number; impacts: number }; // 符文組合「地裂螺旋：凝聚」等級 5~9（0 = 沒有）、衝擊次數 1~5
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
     darkCondensation: number; // 黑暗聚能等級 0～50，每級「鍊金術才能技能傷害增加」+0.12%，獨立乘算
     sets: { waterCannon: boolean; flamer: boolean; vitalPierce: boolean }; // 克萊希達套裝 +15%；要害貫通強化 15% → 18%
@@ -178,7 +225,8 @@ const defaultCombo = (): ComboSettings => ({ crystals: 4, elementHerb: true, man
 export function createDefaultSettings(): AlchemySettings {
     return {
         alchDamage: { fire: 2000, water: 2000, wind: 2000, earth: 2000 },
-        tempAlch: { hamster: false, banquet: 0, event: 0 },
+        eventBuffs: [],
+        tempAlch: { hamster: false, banquet: 0 },
         energyBonus: 0,
         attackBuff: { battlefieldPercent: 80, statusSupport: true, strengthGather: false, potion: true, arcanePassive: true, grandmaster: true },
         resonance: true,
@@ -186,6 +234,9 @@ export function createDefaultSettings(): AlchemySettings {
         cylinderPercent: 30,
         masteryReforge: { fire: 20, water: 20, wind: 0, earth: 0 },
         reforge: { waterCannon: 20, flamer: 0, flamerDuration: 15, heatBuster: 20, rain: 20 },
+        oghamTalent: { waterCannon: 0, flamer: 0, heatBuster: 0 },
+        magicCircles: { waterCannon: 0, heatBuster: 0 },
+        spiralCondense: { level: 0, impacts: SPIRAL_CONDENSE_MAX_IMPACTS },
         heatBusterWeaponPercent: 300,
         darkCondensation: 30,
         sets: { waterCannon: true, flamer: true, vitalPierce: false },
@@ -236,10 +287,13 @@ export function mergeSettings(data: unknown): AlchemySettings {
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
-    const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: unknown } | null;
+    const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: { event?: unknown }; eventBuffs?: unknown } | null;
+    merged.eventBuffs = sanitizeEventBuffs(old?.eventBuffs, ALCHEMY_EVENT_BUFF_STATS);
     const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
     if (old?.extra && finite(old.extra.weapon) && !("weaponMain" in old.extra)) merged.extra.weaponMain = old.extra.weapon;
-    if (finite(old?.tempAlchDamage) && old?.tempAlch === undefined) merged.tempAlch.event = old.tempAlchDamage;
+    // 舊版的單一「活動加成」欄位（更早是整個臨時鍊金術傷害一個數字）轉成一筆活動 buff
+    const legacyEvent = old?.tempAlch === undefined ? old?.tempAlchDamage : old.tempAlch.event;
+    if (finite(legacyEvent) && legacyEvent) merged.eventBuffs.push({ stat: "alchDamage", value: legacyEvent, active: true });
     // 舊存檔：黑暗聚能存的是 %，換回等級
     if (old?.extra && finite(old.extra.talentSkill) && !("darkCondensation" in old))
         merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(old.extra.talentSkill / DARK_CONDENSATION_PER_LEVEL)));
@@ -321,7 +375,7 @@ export function calculateAlchDamage(s: AlchemySettings, spent = false) {
 
 /** 臨時鍊金術傷害（四屬性同加）= 倉鼠 40 + 辦桌 + 活動 */
 export function calculateTempAlchDamage(s: AlchemySettings): number {
-    return (s.tempAlch.hamster ? HAMSTER_ALCH_DAMAGE : 0) + s.tempAlch.banquet + s.tempAlch.event;
+    return (s.tempAlch.hamster ? HAMSTER_ALCH_DAMAGE : 0) + s.tempAlch.banquet + sumEventBuffs(s.eventBuffs, "alchDamage");
 }
 
 /** 觸媒效應 = 8% × (1 + 藥草 15% + 火效率) + floor(平均 ÷ 500)%，配方固定 4 火＋生命藥草＋曼德拉草（2026-10-27、10-29 實測） */
@@ -350,7 +404,8 @@ export function calculateCritDamagePercent(s: AlchemySettings): number {
         cd.farm +
         cd.title +
         cd.coin +
-        cd.other
+        cd.other +
+        sumEventBuffs(s.eventBuffs, "criticalDamage")
     );
 }
 
@@ -359,6 +414,7 @@ export function calculateTalentExtraPercent(s: AlchemySettings): number {
     const t = s.talentSources;
     return (
         s.extra.talent +
+        sumEventBuffs(s.eventBuffs, "talentExtraDamage") +
         (t.radica ? 5 : 0) +
         (s.spiritWeakness ? 10 : 0) +
         (t.spiritBerserk ? 10 : 0) +
@@ -369,7 +425,7 @@ export function calculateTalentExtraPercent(s: AlchemySettings): number {
 /** 秘法額外％ = 布里萊赫的硬幣 + 不完美的空想王冠 3 + 月餅賦予接尾捲 1 × 個數 + 其他 */
 export function calculateArcaneExtraPercent(s: AlchemySettings): number {
     const a = s.arcaneSources;
-    return s.extra.arcane + a.coin + (a.crown ? 3 : 0) + a.mooncake + arcaneAwakeningPercent(s.awakeningLevel);
+    return s.extra.arcane + a.coin + (a.crown ? 3 : 0) + a.mooncake + arcaneAwakeningPercent(s.awakeningLevel) + sumEventBuffs(s.eventBuffs, "arcaneExtraDamage");
 }
 
 /** 套裝帶來的通用額外%：暮光 +5%、日月的日蝕平均 */
@@ -382,7 +438,7 @@ export function calculateAlchemySetExtraPercent(s: AlchemySettings): number {
 export const alchemyVitalPiercePercent = (s: AlchemySettings) => (s.sets.vitalPierce || s.equipSet === "outdoor" ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT);
 
 export function calculateCritRatePercent(s: AlchemySettings): number {
-    return Math.min(100, Math.max(0, s.crit.panelRatePercent));
+    return Math.min(100, Math.max(0, s.crit.panelRatePercent + sumEventBuffs(s.eventBuffs, "criticalRate")));
 }
 
 /** 火焰噴射段數 = 5 + 0.2 × 持續時間細工：火焰噴射本身無條件捨去，召喚噩夢保留小數（8.6 段實測） */
@@ -401,13 +457,13 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const W = (s.extra.weaponMain + s.extra.weaponOff) / 100;
     const catalyst = calculateCatalyst(s, alch.average);
     const setExtra = calculateAlchemySetExtraPercent(s) / 100;
-    const G = s.extra.general / 100 + setExtra + catalyst + sharpEye;
+    const G = (s.extra.general + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + setExtra + catalyst + sharpEye;
     const T = calculateTalentExtraPercent(s) / 100;
     const A = calculateArcaneExtraPercent(s) / 100;
     const vitalPierce = s.independent.vitalPierce ? alchemyVitalPiercePercent(s) / 100 : 0;
     // 連續攻擊以期望值計：機率 × 追加傷害
     const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent / 100 : 0;
-    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100);
+    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
     const gNote = (catalyst ? `（含觸媒效應 ${pct(catalyst)}）` : "") + (sharpEye ? `（含暴擊時通用額外 ${pct(sharpEye)}）` : "");
     const fWeapon: Factor = { label: "武器額外（主手＋副手）", value: 1 + W };
     const fTalentExtra: Factor[] = [fWeapon, { label: "通用額外＋才能額外", value: 1 + G + T, note: `${pct(G)}${gNote} + ${pct(T)}` }];
@@ -428,7 +484,15 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const fAvg = (a = alch): Factor => ({ label: "4 屬性鍊金術傷害平均", value: a.average, int: true });
 
     // ── 才能技能（不含暴擊、保護、額外傷害），秘法技能也借用 ──
-    const waterRatio = 0.607 + rf("waterCannon") * 0.006;
+    // 技能倍率 = 基礎 + 細工 + 符文才能詞條 + 魔法陣（同區相加）
+    const ratioBonus = (k: OghamTalentKey) => {
+        const og = OGHAM_TALENT_FIELDS.find((f) => f.key === k)!;
+        const circle = MAGIC_CIRCLE_FIELDS.find((f) => f.key === k);
+        const ogham = Math.min(Math.max(s.oghamTalent[k], 0), og.full * COMBO_OGHAM_LINES);
+        const level = circle ? Math.min(Math.max(s.magicCircles[circle.key], 0), MAGIC_CIRCLE_MAX_LEVEL) : 0;
+        return (ogham + level * (circle?.perLevel ?? 0)) / 100;
+    };
+    const waterRatio = 0.607 + rf("waterCannon") * 0.006 + ratioBonus("waterCannon");
     const rainBonus = s.rain || s.resonance ? 0.2 + rf("rain") * 0.05 : 0;
     const waterCannonCore: Factor[] = [
         fAlch("water"),
@@ -438,7 +502,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
         { label: "造雨", value: 1 + rainBonus },
         { label: "水炮強化（克萊希達套裝）", value: s.sets.waterCannon ? 1.15 : 1 },
     ];
-    const flamerRatio = 0.335 + rf("flamer") * 0.003;
+    const flamerRatio = 0.335 + rf("flamer") * 0.003 + ratioBonus("flamer");
     const flamerCore = (charge: number, hits: number, a = alch): Factor[] => [
         fAlch("fire", a),
         { label: "火焰噴射倍率", value: flamerRatio, note: pct(flamerRatio) },
@@ -447,7 +511,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
         { label: "火焰噴射強化（克萊希達套裝）", value: s.sets.flamer ? 1.15 : 1 },
         { label: "段數", value: hits, note: hits === 5 ? "基礎 5 段" : `5 + 0.2 × ${rf("flamerDuration")}${Number.isInteger(hits) ? "" : "（保留小數）"}` },
     ];
-    const heatRatio = 1.305 + rf("heatBuster") * 0.01;
+    const heatRatio = 1.305 + rf("heatBuster") * 0.01 + ratioBonus("heatBuster");
     const heatBusterCore = (a = alch): Factor[] => [
         fAlch("fire", a),
         { label: "高壓火爆倍率", value: heatRatio, note: pct(heatRatio) },
@@ -502,10 +566,12 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const fElementWave: Factor = { label: "元素波動", value: s.elementWave ? 1.25 : 1 };
     push("heatBuster", [talentSkill("高壓火爆", [...heatBusterCore(), fElementWave])], "火鍊金術傷害·倍率·(1+武器加成)·元素波動·精通區·暴擊·(1+武器)·(1+通用+才能)");
 
+    const condenseMultiplier = spiralCondenseMultiplier(s);
+    const condense: Factor[] = condenseMultiplier === 1 ? [] : [{ label: "符文組合：凝聚", value: condenseMultiplier, note: `${s.spiralCondense.level} 級、衝擊 ${s.spiralCondense.impacts} 次` }];
     push(
         "spiral",
-        arcaneSkill("spiral", "水炮部分（5 集氣）", waterCannonCore, [{ label: "地裂螺旋倍率", value: 10.8, note: "1080%" }, fRelic("spiral")]),
-        "[水炮·(1+才能額外)·黑暗聚能 + 平均·1080%·遺物] × 元素組合 × (1+武器)·(1+通用+秘法)",
+        arcaneSkill("spiral", "水炮部分（5 集氣）", waterCannonCore, [{ label: "地裂螺旋倍率", value: 10.8, note: "1080%" }, fRelic("spiral")], condense),
+        "[水炮·(1+才能額外)·黑暗聚能 + 平均·1080%·遺物] × 凝聚 × 元素組合 × (1+武器)·(1+通用+秘法)",
     );
 
     // 第一次爆炸 = 高壓火爆 + 平均 × 900%；後續爆炸 (能量 + 1) 段，每段 = 高壓火爆 + 平均 × 900% × 50%；遺物都乘平均部分、都吃火效果
@@ -649,3 +715,34 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         })
         .filter((r) => r.delta > 0);
 }
+
+// ── A／B 取捨曲線圖 ──
+const shiftAlch = (s: AlchemySettings, amount: number): AlchemySettings => ({
+    ...s,
+    alchDamage: Object.fromEntries(ELEMENTS.map((e) => [e, s.alchDamage[e] + amount])) as Record<Element, number>,
+});
+
+export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
+    stats: [
+        { id: "alchDamage", label: "四屬性鍊金術傷害", unit: "", defaultAmount: 25 },
+        { id: "criticalDamage", label: "暴擊傷害", unit: "%", defaultAmount: 5 },
+        { id: "extraDamage", label: "額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "talentExtraDamage", label: "才能額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
+        ...REFORGE_FIELDS.map((f) => ({ id: f.key, label: `${f.label}細工`, unit: " 級", defaultAmount: 1 })),
+    ],
+    axes: [
+        { id: "alchDamage", label: "面板鍊金術傷害（四屬性平均）", short: "鍊金術傷害", unit: "", range: "scale", current: (s) => ELEMENTS.reduce((sum, e) => sum + s.alchDamage[e], 0) / ELEMENTS.length },
+        { id: "criticalDamage", label: "暴擊傷害", short: "暴擊傷害", unit: "%", range: "offset", current: calculateCritDamagePercent },
+    ],
+    withStat: (s, stat, amount) => {
+        if (stat === "alchDamage") return shiftAlch(s, amount);
+        const reforge = REFORGE_FIELDS.find((f) => f.key === stat);
+        if (reforge) return { ...s, reforge: { ...s.reforge, [reforge.key]: s.reforge[reforge.key] + amount } };
+        return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as AlchemyEventBuffStat, value: amount, active: true }] };
+    },
+    total: calculateTotalOutput,
+    ready: (s) => ELEMENTS.some((e) => s.alchDamage[e] > 0),
+    emptyHint: "請先在「技能使用次數」分頁填次數。",
+    note: "縱軸是總輸出增幅，其他設定維持目前值。細工的價值取決於「技能使用次數」。觸媒效應每 500 平均鍊金術傷害 +1%，跨過門檻時曲線會跳動。",
+};

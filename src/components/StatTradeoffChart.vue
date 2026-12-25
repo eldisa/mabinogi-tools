@@ -1,31 +1,33 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="S">
 import { computed, reactive, ref } from "vue";
-import type { ShieldKnightSettings } from "../data/shieldKnightCalculator";
-import { calculateTradeoff, TRADEOFF_STATS, type TradeoffAxis, type TradeoffOption, type TradeoffStat } from "../data/statTradeoff";
+import { calculateTradeoff, type TradeoffModel, type TradeoffOption } from "../data/statTradeoff";
 
 /** 兩個提升項目的取捨：結論一句話＋兩條增幅曲線 */
-const props = defineProps<{ settings: ShieldKnightSettings }>();
+const props = defineProps<{ settings: S; model: TradeoffModel<S> }>();
 
-const a = reactive<TradeoffOption>({ stat: "maxDamage", amount: 25 });
-const b = reactive<TradeoffOption>({ stat: "criticalDamage", amount: 5 });
+const option = (i: number): TradeoffOption => ({ stat: props.model.stats[i].id, amount: props.model.stats[i].defaultAmount });
+// 各計算器的 stats 都把主要攻擊力、暴擊傷害排在前兩項
+const a = reactive<TradeoffOption>(option(0));
+const b = reactive<TradeoffOption>(option(1));
 const options = [
     { key: "A", model: a },
     { key: "B", model: b },
 ];
-const axis = ref<TradeoffAxis>("maxDamage");
+const axisId = ref(props.model.axes[0].id);
+const axis = computed(() => props.model.axes.find((x) => x.id === axisId.value) ?? props.model.axes[0]);
 
-const meta = (stat: TradeoffStat) => TRADEOFF_STATS.find((s) => s.id === stat)!;
+const meta = (stat: string) => props.model.stats.find((s) => s.id === stat)!;
 const describe = (key: string, o: TradeoffOption) => `${key}（${meta(o.stat).label} +${o.amount}${meta(o.stat).unit}）`;
-function changeStat(o: TradeoffOption, stat: TradeoffStat) {
+function changeStat(o: TradeoffOption, stat: string) {
     o.stat = stat;
     o.amount = meta(stat).defaultAmount;
 }
 
-const result = computed(() => calculateTradeoff(props.settings, a, b, axis.value));
+const result = computed(() => calculateTradeoff(props.model, props.settings, a, b, axisId.value));
 
-const fmtX = (x: number) => `${Math.round(x).toLocaleString("zh-Hant")}${axis.value === "criticalDamage" ? "%" : ""}`;
+const fmtX = (x: number) => `${Math.round(x).toLocaleString("zh-Hant")}${axis.value.unit}`;
 const fmtGain = (n: number) => `+${n.toFixed(2)}%`;
-const axisLabel = computed(() => (axis.value === "maxDamage" ? "面板最大傷害" : "暴擊傷害"));
+const axisLabel = computed(() => axis.value.label);
 
 const summary = computed(() => {
     const r = result.value;
@@ -35,6 +37,10 @@ const summary = computed(() => {
         Math.abs(diff) < 0.005
             ? `目前兩者幾乎相同（${fmtGain(r.now.a)}）`
             : `目前 ${diff > 0 ? describe("A", a) : describe("B", b)} 較好（A ${fmtGain(r.now.a)}、B ${fmtGain(r.now.b)}）`;
+    // 有數值門檻（無條件捨去）時兩條線會來回交叉，逐一列分界反而看不懂
+    if (r.crossovers.length > 2) {
+        return `${now}；兩者在 ${fmtX(r.crossovers[0])}～${fmtX(r.crossovers[r.crossovers.length - 1])} 之間互有高低（交叉 ${r.crossovers.length} 次），請直接看圖。`;
+    }
     const changes = r.crossovers.map((x) => {
         const after = r.points.find((p) => p.x > x)!;
         const [low, high] = after.a > after.b ? ["B", "A"] : ["A", "B"];
@@ -90,21 +96,20 @@ function onPointer(event: PointerEvent) {
     <div class="st">
         <div v-for="o in options" :key="o.key" class="st-row">
             <span class="st-key" :class="`st-key--${o.key}`">{{ o.key }}</span>
-            <el-select :model-value="o.model.stat" size="small" style="width: 140px" :aria-label="`項目 ${o.key}`" @change="(v: TradeoffStat) => changeStat(o.model, v)">
-                <el-option v-for="s in TRADEOFF_STATS" :key="s.id" :value="s.id" :label="s.label" />
+            <el-select :model-value="o.model.stat" size="small" style="width: 140px" :aria-label="`項目 ${o.key}`" @change="(v: string) => changeStat(o.model, v)">
+                <el-option v-for="s in model.stats" :key="s.id" :value="s.id" :label="s.label" />
             </el-select>
             <el-input-number v-model="o.model.amount" :min="0" :value-on-clear="0" size="small" style="width: 120px" :aria-label="`項目 ${o.key} 的數值`" />
             <span class="st-muted">{{ meta(o.model.stat).unit }}</span>
         </div>
         <div class="st-row">
             <span class="st-muted">x 軸</span>
-            <el-radio-group v-model="axis" size="small">
-                <el-radio-button value="maxDamage">大傷</el-radio-button>
-                <el-radio-button value="criticalDamage">暴擊傷害</el-radio-button>
+            <el-radio-group v-model="axisId" size="small">
+                <el-radio-button v-for="x in model.axes" :key="x.id" :value="x.id">{{ x.short }}</el-radio-button>
             </el-radio-group>
         </div>
 
-        <div v-if="!result" class="st-muted">請先填面板最大傷害和技能使用次數。</div>
+        <div v-if="!result" class="st-muted">{{ model.emptyHint }}</div>
         <template v-else-if="plot">
             <div class="st-summary" aria-live="polite">{{ summary }}</div>
             <svg :viewBox="`0 0 ${W} ${H}`" class="st-chart" role="img" :aria-label="`總輸出增幅對${axisLabel}的曲線。${summary}`" @pointermove="onPointer" @pointerdown="onPointer" @pointerleave="hoverIndex = null">
@@ -133,7 +138,7 @@ function onPointer(event: PointerEvent) {
                 <span v-if="hover" class="st-muted">{{ axisLabel }} {{ fmtX(hover.x) }}</span>
             </div>
             <div class="st-muted">
-                縱軸是總輸出增幅，其他設定維持目前值。細工的價值取決於「技能使用次數」；大傷指面板最大傷害，訓練所徽章之類加在面板上的大傷適用。
+                {{ model.note }}
             </div>
         </template>
     </div>

@@ -24,6 +24,8 @@ import {
     OFF_HAND_OPTIONS,
     SKILL_META,
     createDefaultSettings,
+    MAGIC_EVENT_BUFF_STATS,
+    MAGIC_TRADEOFF,
     calculateMagicSunMoon,
     vitalPiercePercent,
     magicPierceLevel,
@@ -38,6 +40,8 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonCoverage, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import EventBuffList from "../components/EventBuffList.vue";
+import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 
 const settings = reactive<MagicSettings>(createDefaultSettings());
@@ -327,6 +331,9 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-checkbox v-model="settings.strengthGather" />
                                 <span class="switch-label">[力量團聚]（+15%）</span>
                             </div>
+                            <div class="field-section-label">活動 Buff</div>
+                            <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時可都加進來，用勾選切換比較。同一種能力的多筆相加，不要又算在其他欄位裡。</div>
+                            <EventBuffList v-model="settings.eventBuffs" :stats="MAGIC_EVENT_BUFF_STATS" />
                         </div>
                     </el-tab-pane>
 
@@ -835,6 +842,14 @@ const RESULT_DETAILS: Record<string, string> = {
                                 </table>
                             </div>
                             <div class="field-hint">總輸出 ＝ Σ（單次傷害 × 使用次數）。</div>
+                        </div>
+                    </el-tab-pane>
+
+                    <!-- 傷害效益 -->
+                    <el-tab-pane label="傷害效益" name="efficiency">
+                        <div class="tab-body">
+                            <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
+                            <StatTradeoffChart :settings="settings" :model="MAGIC_TRADEOFF" />
                         </div>
                     </el-tab-pane>
                 </el-tabs>

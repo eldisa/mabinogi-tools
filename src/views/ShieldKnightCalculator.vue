@@ -32,6 +32,7 @@ import {
     getNetPierceLevel,
     calculateOghamTotals,
     EVENT_BUFF_STATS,
+    SHIELD_TRADEOFF,
     buildMergedSettings,
     applyNobleOath,
     shiftShieldHp,
@@ -88,6 +89,7 @@ import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
+import EventBuffList from "../components/EventBuffList.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -1182,18 +1184,7 @@ onMounted(() => {
 
                             <div class="field-section-label">活動 Buff</div>
                             <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時，可都加進來再用勾選切換比較。填在這裡的效果不要又算在上面的面板數值裡（「面板已計入」只會略過最大傷害）。同一種能力的多筆相加。</div>
-                            <div v-for="(buff, idx) in settings.eventBuffs" :key="idx" class="field-row">
-                                <el-checkbox v-model="buff.active" :aria-label="`啟用第 ${idx + 1} 筆活動 Buff`" />
-                                <el-select v-model="buff.stat" size="small" style="width: 160px" :aria-label="`第 ${idx + 1} 筆活動 Buff 的能力`">
-                                    <el-option v-for="s in EVENT_BUFF_STATS" :key="s.id" :value="s.id" :label="s.label" />
-                                </el-select>
-                                <el-input-number v-model="buff.value" :min="0" :value-on-clear="0" size="small" class="field-select-sm" :aria-label="`第 ${idx + 1} 筆活動 Buff 的數值`" />
-                                <span class="switch-label">{{ EVENT_BUFF_STATS.find((s) => s.id === buff.stat)?.unit }}</span>
-                                <el-button size="small" type="danger" plain :aria-label="`刪除第 ${idx + 1} 筆活動 Buff`" @click="settings.eventBuffs.splice(idx, 1)">✕</el-button>
-                            </div>
-                            <div class="field-row">
-                                <el-button size="small" plain @click="settings.eventBuffs.push({ stat: 'maxDamage', value: 0, active: true })">新增活動 Buff</el-button>
-                            </div>
+                            <EventBuffList v-model="settings.eventBuffs" :stats="EVENT_BUFF_STATS" />
 
                             <div class="field-section-label">常數攻擊力</div>
                             <div class="field-row">
@@ -2030,7 +2021,7 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
-                            <StatTradeoffChart :settings="settings" />
+                            <StatTradeoffChart :settings="settings" :model="SHIELD_TRADEOFF" />
 
                             <div class="field-section-label">武器特殊改造效益（R／S 只能擇一，各階段相當多少大傷，相對於完全沒有特殊改造）</div>
                             <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>

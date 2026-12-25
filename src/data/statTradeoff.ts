@@ -1,24 +1,38 @@
 /**
- * A／B 兩個提升項目的取捨：沿著「面板最大傷害」或「暴擊傷害%」變動，量兩者各自的總輸出增幅，找出交叉點。
- * 每個取樣點都完整重算總輸出，其他設定維持目前值。
+ * A／B 兩個提升項目的取捨：沿著某一項（主要攻擊力或暴擊傷害%）變動，量兩者各自的總輸出增幅，找出交叉點。
+ * 每個取樣點都完整重算總輸出，其他設定維持目前值。各計算器提供自己的 TradeoffModel。
  */
-import { calculateAll, calculateTotalOutput, type ShieldKnightSettings } from "./shieldKnightCalculator";
+export interface TradeoffStatOption {
+    readonly id: string;
+    readonly label: string;
+    readonly unit: string;
+    readonly defaultAmount: number;
+}
 
-export const TRADEOFF_STATS = [
-    { id: "maxDamage", label: "大傷", unit: "", defaultAmount: 25 },
-    { id: "criticalDamage", label: "暴擊傷害", unit: "%", defaultAmount: 5 },
-    { id: "extraDamage", label: "額外傷害", unit: "%", defaultAmount: 1 },
-    { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
-    { id: "smash", label: "重擊細工", unit: " 級", defaultAmount: 1 },
-    { id: "windmill", label: "風車細工", unit: " 級", defaultAmount: 1 },
-    { id: "charge", label: "突擊細工", unit: " 級", defaultAmount: 1 },
-] as const;
+export interface TradeoffAxisOption<S> {
+    /** 同時是 stats 裡某一項的 id：沿軸移動就是加那一項 */
+    readonly id: string;
+    readonly label: string;
+    readonly short: string;
+    readonly unit: string;
+    /** scale：目前值的 0.4～2 倍；offset：目前值 −200～+300 */
+    readonly range: "scale" | "offset";
+    readonly current: (settings: S) => number;
+}
 
-export type TradeoffStat = (typeof TRADEOFF_STATS)[number]["id"];
-export type TradeoffAxis = "maxDamage" | "criticalDamage";
+export interface TradeoffModel<S> {
+    readonly stats: readonly TradeoffStatOption[];
+    readonly axes: readonly TradeoffAxisOption<S>[];
+    readonly withStat: (settings: S, stat: string, amount: number) => S;
+    readonly total: (settings: S) => number;
+    /** 主要數值已經填了（沒填時不畫圖） */
+    readonly ready: (settings: S) => boolean;
+    readonly emptyHint: string;
+    readonly note: string;
+}
 
 export interface TradeoffOption {
-    stat: TradeoffStat;
+    stat: string;
     amount: number;
 }
 
@@ -40,36 +54,19 @@ export interface TradeoffResult {
 
 const SAMPLE_COUNT = 41;
 
-function withStat(settings: ShieldKnightSettings, stat: TradeoffStat, amount: number): ShieldKnightSettings {
-    switch (stat) {
-        case "maxDamage":
-            return { ...settings, panelMaxDamage: settings.panelMaxDamage + amount };
-        case "smash":
-        case "windmill":
-        case "charge": {
-            // 細工總等級是各部位加總，借武器欄位加上去（不受單一部位上限限制）
-            const weapon = { ...settings.reforge.weapon, [stat]: settings.reforge.weapon[stat] + amount };
-            return { ...settings, reforge: { ...settings.reforge, weapon } };
-        }
-        default:
-            // 這三種能力和活動 buff 進同一個加總
-            return { ...settings, eventBuffs: [...settings.eventBuffs, { stat, value: amount, active: true }] };
-    }
-}
-
 /** 總輸出為 0（沒填面板或技能次數）時回傳 null */
-export function calculateTradeoff(settings: ShieldKnightSettings, optionA: TradeoffOption, optionB: TradeoffOption, axis: TradeoffAxis): TradeoffResult | null {
-    const total = (s: ShieldKnightSettings) => calculateTotalOutput(s, s.skillUsageCounts);
-    if (settings.panelMaxDamage <= 0 || total(settings) <= 0) return null;
+export function calculateTradeoff<S>(model: TradeoffModel<S>, settings: S, optionA: TradeoffOption, optionB: TradeoffOption, axisId: string): TradeoffResult | null {
+    if (!model.ready(settings) || model.total(settings) <= 0) return null;
+    const axis = model.axes.find((a) => a.id === axisId) ?? model.axes[0];
 
-    const currentX = axis === "maxDamage" ? settings.panelMaxDamage : calculateAll(settings).criticalDamagePercent;
-    const min = axis === "maxDamage" ? Math.max(100, Math.round(currentX * 0.4)) : Math.max(100, currentX - 200);
-    const max = axis === "maxDamage" ? Math.round(currentX * 2) : currentX + 300;
+    const currentX = axis.current(settings);
+    const min = axis.range === "scale" ? Math.max(100, Math.round(currentX * 0.4)) : Math.max(100, currentX - 200);
+    const max = axis.range === "scale" ? Math.round(currentX * 2) : currentX + 300;
 
     const sample = (x: number): TradeoffPoint => {
-        const at = withStat(settings, axis, x - currentX);
-        const base = total(at);
-        const gain = (o: TradeoffOption) => (total(withStat(at, o.stat, o.amount)) / base - 1) * 100;
+        const at = model.withStat(settings, axis.id, x - currentX);
+        const base = model.total(at);
+        const gain = (o: TradeoffOption) => (model.total(model.withStat(at, o.stat, o.amount)) / base - 1) * 100;
         return { x, a: gain(optionA), b: gain(optionB) };
     };
     const points = Array.from({ length: SAMPLE_COUNT }, (_, i) => sample(min + ((max - min) * i) / (SAMPLE_COUNT - 1)));

@@ -53,6 +53,8 @@ import {
     type RaceId,
 } from "./mabinogiCombat";
 import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
+import type { TradeoffModel } from "./statTradeoff";
 
 export {
     PET_BONUS_OPTIONS,
@@ -756,16 +758,8 @@ export const EVENT_BUFF_STATS = [
 ] as const;
 
 export type EventBuffStat = (typeof EVENT_BUFF_STATS)[number]["id"];
-
-export interface EventBuff {
-    stat: EventBuffStat;
-    value: number;
-    active: boolean;
-}
-
-export function sumEventBuffs(buffs: EventBuff[], stat: EventBuffStat): number {
-    return buffs.reduce((sum, b) => sum + (b.active && b.stat === stat && Number.isFinite(b.value) ? b.value : 0), 0);
-}
+export type EventBuff = SharedEventBuff<EventBuffStat>;
+export { sumEventBuffs };
 
 export interface DirtyMaxDamageSettings {
     /** 已不使用：一代宗師 +30 含在面板內且吃攻擊係數，不需另外設定；欄位保留是為了相容舊存檔 */
@@ -2869,9 +2863,7 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     merged.extraDamage = withEquipSet(merged.extraDamage, getEquipSet(merged.extraDamage));
     merged.arcaneExtraDamage = { ...defaults.arcaneExtraDamage, ...(data.arcaneExtraDamage ?? {}) };
     // 匯入的資料只收認得的項目與有限數值
-    merged.eventBuffs = (Array.isArray(data.eventBuffs) ? data.eventBuffs : [])
-        .filter((b) => EVENT_BUFF_STATS.some((s) => s.id === b?.stat) && Number.isFinite(b.value))
-        .map((b) => ({ stat: b.stat, value: b.value, active: b.active !== false }));
+    merged.eventBuffs = sanitizeEventBuffs(data.eventBuffs, EVENT_BUFF_STATS);
     // 舊版的單一「活動加成」欄位轉成一筆最大傷害活動 buff
     const legacyEventBonus = (data.dirtyMaxDamage as { eventBonus?: number } | undefined)?.eventBonus;
     if (legacyEventBonus) merged.eventBuffs.push({ stat: "maxDamage", value: legacyEventBonus, active: true });
@@ -2925,3 +2917,36 @@ export const USAGE_SCENARIOS: { id: string; label: string; counts: Partial<Skill
         counts: { "holy-sanctuary": 10, "iron-wall-strike": 10, "radiant-judgement": 30, "meng-ji": 80, "smash-hit": 120, "windmill-hit": 120 },
     },
 ];
+
+// ═══════════════════════════════════════════════════════
+//  A／B 取捨曲線圖
+// ═══════════════════════════════════════════════════════
+export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
+    stats: [
+        { id: "maxDamage", label: "大傷", unit: "", defaultAmount: 25 },
+        { id: "criticalDamage", label: "暴擊傷害", unit: "%", defaultAmount: 5 },
+        { id: "extraDamage", label: "額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "smash", label: "重擊細工", unit: " 級", defaultAmount: 1 },
+        { id: "windmill", label: "風車細工", unit: " 級", defaultAmount: 1 },
+        { id: "charge", label: "突擊細工", unit: " 級", defaultAmount: 1 },
+    ],
+    axes: [
+        { id: "maxDamage", label: "面板最大傷害", short: "大傷", unit: "", range: "scale", current: (s) => s.panelMaxDamage },
+        { id: "criticalDamage", label: "暴擊傷害", short: "暴擊傷害", unit: "%", range: "offset", current: (s) => calculateAll(s).criticalDamagePercent },
+    ],
+    withStat: (s, stat, amount) => {
+        if (stat === "maxDamage") return { ...s, panelMaxDamage: s.panelMaxDamage + amount };
+        if (stat === "smash" || stat === "windmill" || stat === "charge") {
+            // 細工總等級是各部位加總，借武器欄位加上去（不受單一部位上限限制）
+            const weapon = { ...s.reforge.weapon, [stat]: s.reforge.weapon[stat] + amount };
+            return { ...s, reforge: { ...s.reforge, weapon } };
+        }
+        // 其餘能力和活動 buff 進同一個加總
+        return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as EventBuffStat, value: amount, active: true }] };
+    },
+    total: (s) => calculateTotalOutput(s, s.skillUsageCounts),
+    ready: (s) => s.panelMaxDamage > 0,
+    emptyHint: "請先填面板最大傷害和技能使用次數。",
+    note: "縱軸是總輸出增幅，其他設定維持目前值。細工的價值取決於「技能使用次數」；大傷指面板最大傷害，訓練所徽章之類加在面板上的大傷適用。",
+};
