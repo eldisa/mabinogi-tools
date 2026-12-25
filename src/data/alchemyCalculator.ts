@@ -85,9 +85,22 @@ export const SPIRAL_CONDENSE: Record<number, { base: number; perImpact: number }
 };
 export const SPIRAL_CONDENSE_MAX_IMPACTS = 5;
 export function spiralCondenseMultiplier(s: AlchemySettings): number {
-    const c = SPIRAL_CONDENSE[s.spiralCondense.level];
-    return c ? c.base + c.perImpact * Math.min(Math.max(Math.round(s.spiralCondense.impacts), 1), SPIRAL_CONDENSE_MAX_IMPACTS) : 1;
+    const c = s.oghamCombo.id === "condense" ? SPIRAL_CONDENSE[s.oghamCombo.level] : undefined;
+    return c ? c.base + c.perImpact * Math.min(Math.max(Math.round(s.oghamCombo.impacts), 1), SPIRAL_CONDENSE_MAX_IMPACTS) : 1;
 }
+
+/** 符文組合「化學狂歡：爆燃」5～9 級：後續爆炸合併成 1 段，倍率 = 50%（基礎 30% + 同步 20%）+ 此值，再 ×(能量 + 1)（倍率為台服玩家實測，能量比例由使用者 2026-12-25 決定） */
+export const CHEMICAL_BLAZE: Record<number, number> = { 5: 1.1, 6: 1.2, 7: 1.3, 8: 1.4, 9: 1.5 };
+export const chemicalBlazeBonus = (s: AlchemySettings) => (s.oghamCombo.id === "blaze" ? (CHEMICAL_BLAZE[s.oghamCombo.level] ?? 0) : 0);
+
+/** 符文組合：5 格只放得下一組 */
+export const OGHAM_COMBOS = [
+    { id: "none", label: "無" },
+    { id: "condense", label: "地裂螺旋：凝聚" },
+    { id: "blaze", label: "化學狂歡：爆燃" },
+] as const;
+export type OghamComboId = (typeof OGHAM_COMBOS)[number]["id"];
+export const OGHAM_COMBO_LEVELS = [5, 6, 7, 8, 9];
 
 /**
  * 元素組合：每個結晶的最終傷害（地裂螺旋 水 20%、化學狂歡 火 3.75%（主目標，第一次與後續爆炸都吃）、召喚噩夢 土 5%）
@@ -192,7 +205,7 @@ export interface AlchemySettings {
     reforge: Record<ReforgeKey, number>;
     oghamTalent: Record<OghamTalentKey, number>; // 符文才能詞條 % 合計
     magicCircles: Record<MagicCircleKey, number>; // 瑪奇魔法陣等級 0~10，0 = 沒有
-    spiralCondense: { level: number; impacts: number }; // 符文組合「地裂螺旋：凝聚」等級 5~9（0 = 沒有）、衝擊次數 1~5
+    oghamCombo: { id: OghamComboId; level: number; impacts: number }; // 符文組合、等級 5~9、凝聚的衝擊次數 1~5
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
     darkCondensation: number; // 黑暗聚能等級 0～50，每級「鍊金術才能技能傷害增加」+0.12%，獨立乘算
     sets: { waterCannon: boolean; flamer: boolean; vitalPierce: boolean }; // 克萊希達套裝 +15%；要害貫通強化 15% → 18%
@@ -236,7 +249,7 @@ export function createDefaultSettings(): AlchemySettings {
         reforge: { waterCannon: 20, flamer: 0, flamerDuration: 15, heatBuster: 20, rain: 20 },
         oghamTalent: { waterCannon: 0, flamer: 0, heatBuster: 0 },
         magicCircles: { waterCannon: 0, heatBuster: 0 },
-        spiralCondense: { level: 0, impacts: SPIRAL_CONDENSE_MAX_IMPACTS },
+        oghamCombo: { id: "none", level: 9, impacts: SPIRAL_CONDENSE_MAX_IMPACTS },
         heatBusterWeaponPercent: 300,
         darkCondensation: 30,
         sets: { waterCannon: true, flamer: true, vitalPierce: false },
@@ -285,6 +298,8 @@ export function mergeSettings(data: unknown): AlchemySettings {
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
     if (!(merged.critDamage.setTier in CRITICAL_DAMAGE_SET_BONUS)) merged.critDamage.setTier = "none";
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
+    if (!OGHAM_COMBOS.some((o) => o.id === merged.oghamCombo.id)) merged.oghamCombo.id = "none";
+    if (!OGHAM_COMBO_LEVELS.includes(merged.oghamCombo.level)) merged.oghamCombo.level = 9;
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
     const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: { event?: unknown }; eventBuffs?: unknown } | null;
@@ -567,7 +582,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     push("heatBuster", [talentSkill("高壓火爆", [...heatBusterCore(), fElementWave])], "火鍊金術傷害·倍率·(1+武器加成)·元素波動·精通區·暴擊·(1+武器)·(1+通用+才能)");
 
     const condenseMultiplier = spiralCondenseMultiplier(s);
-    const condense: Factor[] = condenseMultiplier === 1 ? [] : [{ label: "符文組合：凝聚", value: condenseMultiplier, note: `${s.spiralCondense.level} 級、衝擊 ${s.spiralCondense.impacts} 次` }];
+    const condense: Factor[] = condenseMultiplier === 1 ? [] : [{ label: "符文組合：凝聚", value: condenseMultiplier, note: `${s.oghamCombo.level} 級、衝擊 ${s.oghamCombo.impacts} 次` }];
     push(
         "spiral",
         arcaneSkill("spiral", "水炮部分（5 集氣）", waterCannonCore, [{ label: "地裂螺旋倍率", value: 10.8, note: "1080%" }, fRelic("spiral")], condense),
@@ -578,8 +593,13 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     // 消耗能量：用扣掉屬性能量加成的面板（施放前面板全滿，傷害吻合扣完的面板，2026-10-29）
     const chemicalEnergy = Math.min(Math.max(Math.round(s.chemicalEnergy), 0), 4);
     const fChemicalRatio: Factor = { label: "化學狂歡倍率", value: 9, note: "900%" };
-    const fFollowUpAvg: Factor = { label: "後續爆炸倍率", value: 9 * CHEMICAL_FOLLOW_UP_AVG_RATIO, note: `900% × ${pct(CHEMICAL_FOLLOW_UP_AVG_RATIO)}` };
-    const fFollowUpHits: Factor = { label: "後續爆炸段數", value: chemicalEnergy + 1, note: `能量 ${chemicalEnergy} + 1` };
+    const blaze = chemicalBlazeBonus(s);
+    const fFollowUpAvg: Factor = {
+        label: "後續爆炸倍率",
+        value: 9 * (CHEMICAL_FOLLOW_UP_AVG_RATIO + blaze),
+        note: blaze ? `900% × (${pct(CHEMICAL_FOLLOW_UP_AVG_RATIO)} + 爆燃 ${pct(blaze)})` : `900% × ${pct(CHEMICAL_FOLLOW_UP_AVG_RATIO)}`,
+    };
+    const fFollowUpHits: Factor = { label: blaze ? "爆燃能量比例（合併成 1 段）" : "後續爆炸段數", value: chemicalEnergy + 1, note: `能量 ${chemicalEnergy} + 1` };
     const spentAvg = fAvg(alchSpent);
     push(
         "chemical",

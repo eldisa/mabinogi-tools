@@ -11,7 +11,9 @@ import {
     OGHAM_TALENT_FIELDS,
     MAGIC_CIRCLE_FIELDS,
     MAGIC_CIRCLE_MAX_LEVEL,
-    SPIRAL_CONDENSE,
+    OGHAM_COMBOS,
+    OGHAM_COMBO_LEVELS,
+    chemicalBlazeBonus,
     SPIRAL_CONDENSE_MAX_IMPACTS,
     spiralCondenseMultiplier,
     COMBO_META,
@@ -508,15 +510,21 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">符文組合</div>
                             <div class="field-row">
-                                <label class="field-label">地裂螺旋：凝聚</label>
-                                <el-select v-model="settings.spiralCondense.level" size="small" class="field-select-sm" aria-label="地裂螺旋：凝聚 等級">
-                                    <el-option :value="0" label="無" />
-                                    <el-option v-for="(_, lv) in SPIRAL_CONDENSE" :key="lv" :value="Number(lv)" :label="`${lv} 級`" />
+                                <label class="field-label">組合（只能一組）</label>
+                                <el-select v-model="settings.oghamCombo.id" size="small" class="field-select" aria-label="符文組合">
+                                    <el-option v-for="o in OGHAM_COMBOS" :key="o.id" :value="o.id" :label="o.label" />
                                 </el-select>
-                                <template v-if="settings.spiralCondense.level">
-                                    <el-input-number v-model="settings.spiralCondense.impacts" :min="1" :max="SPIRAL_CONDENSE_MAX_IMPACTS" :precision="0" size="small" class="field-select-sm" aria-label="凝聚 衝擊次數" />
-                                    <span class="switch-label">次衝擊（常態 5），地裂螺旋 ×{{ fmtRatio(spiralCondenseMultiplier(settings)) }}</span>
-                                </template>
+                                <el-select v-if="settings.oghamCombo.id !== 'none'" v-model="settings.oghamCombo.level" size="small" class="field-select-sm" aria-label="符文組合等級">
+                                    <el-option v-for="lv in OGHAM_COMBO_LEVELS" :key="lv" :value="lv" :label="`${lv} 級`" />
+                                </el-select>
+                            </div>
+                            <div v-if="settings.oghamCombo.id === 'condense'" class="field-row">
+                                <label class="field-label">衝擊次數</label>
+                                <el-input-number v-model="settings.oghamCombo.impacts" :min="1" :max="SPIRAL_CONDENSE_MAX_IMPACTS" :precision="0" size="small" class="field-select-sm" aria-label="凝聚 衝擊次數" />
+                                <span class="switch-label">常態 5 次，地裂螺旋 ×{{ fmtRatio(spiralCondenseMultiplier(settings)) }}</span>
+                            </div>
+                            <div v-if="settings.oghamCombo.id === 'blaze'" class="field-hint">
+                                後續爆炸合併成 1 段，倍率 {{ fmtPct(CHEMICAL_FOLLOW_UP_AVG_RATIO) }} + {{ fmtPct(chemicalBlazeBonus(settings)) }}，再 ×(消耗能量 + 1)。能量比例尚未實測；8 秒持續傷害沒有算進來。
                             </div>
 
                             <div class="field-section-label">瑪奇魔法陣等級（0 = 沒有）</div>
