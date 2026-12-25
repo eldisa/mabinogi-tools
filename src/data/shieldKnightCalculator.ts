@@ -107,8 +107,8 @@ export type SetEffectTag =
 
 /** 套裝效果對應的顯示文字，供最終面板顯示「發動中的套裝效果」用 */
 export const SET_EFFECT_TAG_LABELS: Record<SetEffectTag, string> = {
-    windmill_enhance2: "風車套裝 +15%（武器/盾牌）",
-    windmill_enhance2_10: "風車套裝 +10%（兇猛系列）",
+    windmill_enhance2: "風車套裝 +15%（貓武／靈魂級）",
+    windmill_enhance2_10: "風車套裝 +10%（兇猛級）",
     windmill_enhance: "風車基礎倍率 +30%（莊嚴騎士）",
     charge_enhance: "突擊最終倍率 ×1.15",
     smash_enhance: "重擊套裝 +15%",
@@ -959,14 +959,23 @@ export interface CalculationResult {
     activeTags: SetEffectTag[];
 }
 
-function collectActiveTags(weapon: WeaponPreset, shield: ShieldPreset, isTwoHand: boolean): Set<SetEffectTag> {
+/** 風車最終傷害套裝：無／+10%（兇猛級）／+15%（貓武、靈魂級），兩級不同效果，只會擇一 */
+export type WindmillFinalSet = "none" | "10" | "15";
+
+/** 武器／盾牌自動帶出的套裝效果；風車最終傷害不在此列，改由使用者勾選（windmillFinalSet） */
+function collectActiveTags(weapon: WeaponPreset, shield: ShieldPreset): Set<SetEffectTag> {
     const tags = new Set<SetEffectTag>([...(weapon.tags ?? []), ...(shield.tags ?? [])]);
-    // 風車最終傷害套裝：單手武器和盾牌各 5 點，同級兩件一起裝才發動；雙手劍單把就有 10 點
-    // （兇猛級單手斧官方仍在規劃中，所以兇猛哨兵盾牌的 +10% 目前沒有單手斧可湊）
-    for (const tag of ["windmill_enhance2", "windmill_enhance2_10"] as const) {
-        if (!weapon.tags?.includes(tag) || !(isTwoHand || shield.tags?.includes(tag))) tags.delete(tag);
-    }
+    tags.delete("windmill_enhance2");
+    tags.delete("windmill_enhance2_10");
     return tags;
+}
+
+/** 只給沒有 windmillFinalSet 的舊存檔用：依當時的裝備推回去（單手斧和盾牌同級兩件，雙手劍單把即可） */
+function inferWindmillFinalSet(settings: ShieldKnightSettings): WindmillFinalSet {
+    const weapon = getWeaponPreset(settings.weaponType, settings.weaponId);
+    const shield = getShieldPreset(settings.shieldId);
+    const has = (tag: SetEffectTag) => !!weapon.tags?.includes(tag) && (settings.weaponType === "two_hand_sword" || !!shield.tags?.includes(tag));
+    return has("windmill_enhance2") ? "15" : has("windmill_enhance2_10") ? "10" : "none";
 }
 
 /** 職業被動：裝備單手武器和盾牌時，銳利增加 3 */
@@ -1007,7 +1016,9 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     // 只有巨人可以雙手劍+盾牌，其餘型態選雙手劍時盾牌強制視為「無」
     const effectiveShieldId = settings.weaponType === "two_hand_sword" && !build.allowTwoHandSwordWithShield ? "none" : settings.shieldId;
     const shield = getShieldPreset(effectiveShieldId);
-    const tags = collectActiveTags(weapon, shield, settings.weaponType === "two_hand_sword");
+    const tags = collectActiveTags(weapon, shield);
+    if (settings.windmillFinalSet === "15") tags.add("windmill_enhance2");
+    if (settings.windmillFinalSet === "10") tags.add("windmill_enhance2_10");
     if (settings.manualChargeEnhanceActive) tags.add("charge_enhance");
     if (settings.manualSmashEnhanceActive) tags.add("smash_enhance");
     if (settings.manualWindmillBase30Active) tags.add("windmill_enhance");
@@ -2065,6 +2076,8 @@ export interface DamageEfficiencyItem {
         | "sharpLevel"
         | "weaponExtraDamage"
         | "manualWindmillBase30"
+        | "windmillSet15"
+        | "windmillSet10"
         | "manualChargeEnhance"
         | "chargeMasterTitle"
         | "manualSmashEnhance";
@@ -2267,6 +2280,8 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "strengthGather"
             | "physicalPotion"
             | "manualWindmillBase30"
+        | "windmillSet15"
+        | "windmillSet10"
             | "manualChargeEnhance"
             | "chargeMasterTitle"
             | "manualSmashEnhance";
@@ -2370,6 +2385,8 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
         { id: "statusSupport", label: "狀態支援（+12%）", isOn: settings.attackCoefficient.statusSupportActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, statusSupportActive: on } }) },
         { id: "strengthGather", label: "力量團聚（+15%）", isOn: settings.attackCoefficient.strengthGatherActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, strengthGatherActive: on } }) },
         { id: "physicalPotion", label: "物理攻擊力增加藥水（×1.2）", isOn: settings.attackCoefficient.physicalPotionActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, physicalPotionActive: on } }) },
+        { id: "windmillSet15", label: "風車最終傷害套裝 +15%", isOn: settings.windmillFinalSet === "15", set: (on) => ({ ...settings, windmillFinalSet: on ? "15" : "none" }) },
+        { id: "windmillSet10", label: "風車最終傷害套裝 +10%", isOn: settings.windmillFinalSet === "10", set: (on) => ({ ...settings, windmillFinalSet: on ? "10" : "none" }) },
         { id: "manualWindmillBase30", label: "風車基礎倍率 +30%", isOn: settings.manualWindmillBase30Active, set: (on) => ({ ...settings, manualWindmillBase30Active: on }) },
         { id: "manualChargeEnhance", label: "突擊最終倍率 ×1.15", isOn: settings.manualChargeEnhanceActive, set: (on) => ({ ...settings, manualChargeEnhanceActive: on }) },
         { id: "chargeMasterTitle", label: "突擊大師稱號（突擊傷害 +15%）", isOn: settings.chargeMasterTitleActive, set: (on) => ({ ...settings, chargeMasterTitleActive: on }) },
@@ -2626,6 +2643,7 @@ export interface ShieldKnightSettings {
     manualSmashEnhanceActive: boolean;
     /** 風車基礎倍率 +30%（莊嚴騎士盔甲＋手套，windmill_enhance，等同風車細工 10 級），手動勾選 */
     manualWindmillBase30Active: boolean;
+    windmillFinalSet: WindmillFinalSet;
     /** 連續技卡片（只能裝備一張，6 連擊依序增傷，秘法技能不吃） */
     comboCardSkillId: ComboCardSkillId;
     /** 符文版本（歐甘）：勾選才顯示歐甘分頁並套用歐甘效果，預設關閉 */
@@ -2716,6 +2734,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         examinationTraceActive: false,
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
+        windmillFinalSet: "none",
         comboCardSkillId: "none",
         oghamEnabled: true,
         ogham: createDefaultOghamSettings(),
@@ -2828,6 +2847,7 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 注意：每個巢狀物件都要對著 defaults（未被污染的預設值）合併，不能對著 merged 合併——
     // merged 在 Object.assign 之後，巢狀物件已經被舊存檔整組換掉，舊存檔缺的欄位會變 undefined。
     const merged = { ...defaults, ...data };
+    merged.windmillFinalSet = data.windmillFinalSet ?? inferWindmillFinalSet(merged);
     // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
     merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };
     merged.holyWater = { ...defaults.holyWater, ...(data.holyWater ?? {}) };

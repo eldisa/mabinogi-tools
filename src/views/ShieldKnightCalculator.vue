@@ -323,7 +323,7 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "技能倍率／細工／銳利", ids: ["smashReforge", "windmillReforge", "chargeReforge", "sharpLevel"] },
     { label: "生存屬性", ids: ["defense", "maxHp"] },
     { label: "穆利亞斯的遺物", ids: ["muliasSacrificeRegen", "muliasReflectionTrace", "muliasJudgementStrike"] },
-    { label: "套裝效果（裝備分頁）", ids: ["manualWindmillBase30", "manualChargeEnhance", "chargeMasterTitle", "manualSmashEnhance"] },
+    { label: "套裝效果（裝備分頁）", ids: ["windmillSet15", "windmillSet10", "manualWindmillBase30", "manualChargeEnhance", "chargeMasterTitle", "manualSmashEnhance"] },
     { label: "攻擊係數（戰場序曲／狀態支援／力量團聚／藥水）", ids: ["battlefield", "statusSupport", "strengthGather", "physicalPotion"] },
     { label: "buff 覆蓋率", ids: ["rageCoverage", "reflectionCoverage"] },
     {
@@ -853,7 +853,8 @@ function encodeShareCode(): string {
     const current = settings as unknown as Record<string, unknown>;
     const diff: Record<string, unknown> = {};
     for (const key of Object.keys(defaults)) {
-        if (JSON.stringify(current[key]) !== JSON.stringify(defaults[key])) diff[key] = current[key];
+        // windmillFinalSet 一律寫入：代碼裡沒有它代表舊代碼，匯入時會依裝備推回去
+        if (key === "windmillFinalSet" || JSON.stringify(current[key]) !== JSON.stringify(defaults[key])) diff[key] = current[key];
     }
     const bytes = new TextEncoder().encode(JSON.stringify(diff));
     return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -1366,11 +1367,20 @@ onMounted(() => {
                                 影響省察的痕跡的持續時間，只出在頭和身體（一般建議頭），共 4 種詞條取最高的那個等級填入。持續時間 = 15 + 等級 × 0.15 秒，目前 {{ settings.reflectionReforgeLevel }} 級；用於「技能設定」分頁的覆蓋率估算。
                             </div>
 
-                            <div class="field-section-label">套裝效果（風車/猛擊套裝與武器專屬增傷由武器／盾牌自動帶出）</div>
-                            <div class="field-hint">風車最終傷害 +10%／+15%：單手斧和盾牌要同級兩件一起裝才發動，雙手劍單把即可。憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定。</div>
+                            <div class="field-section-label">套裝效果（猛擊/突擊套裝與武器專屬增傷由武器／盾牌自動帶出，風車套裝請自行勾選）</div>
+                            <div class="field-hint">憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定。</div>
+                            <div class="field-row">
+                                <label class="field-label">風車最終傷害套裝</label>
+                                <el-radio-group v-model="settings.windmillFinalSet" size="small" aria-label="風車最終傷害套裝">
+                                    <el-radio-button value="none">無</el-radio-button>
+                                    <el-radio-button value="10">+10%（兇猛級）</el-radio-button>
+                                    <el-radio-button value="15">+15%（貓武／靈魂級）</el-radio-button>
+                                </el-radio-group>
+                            </div>
+                            <div class="field-hint">單手斧和盾牌要同級兩件一起裝才發動，雙手劍單把即可。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualWindmillBase30Active" />
-                                <span class="switch-label">風車基礎倍率 +30%（精製莊嚴的騎士盔甲＋手套，等同風車細工 10 級）</span>
+                                <span class="switch-label">風車基礎倍率 +30%（莊嚴騎士盔甲＋手套）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualChargeEnhanceActive" />
