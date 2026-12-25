@@ -24,6 +24,8 @@ import {
     calculateCleanMaxDamage,
     calculateConstantAttackPower,
     calculateFinalMaxDamage,
+    comboStrikeStats as sharedComboStrikeStats,
+    type EquipSet,
     calculateFinalMaxDamageGameValue,
     calculateCriticalDamagePercent,
     calculateCriticalRatePercent,
@@ -860,7 +862,7 @@ export interface FinalIncreaseDamageSettings {
     comboStrikeChanceSetActive: boolean;
 }
 
-export type EquipSet = "none" | "twilight" | "sunMoon" | "outdoor";
+export type { EquipSet };
 
 export function getEquipSet(extra: ExtraDamageSettings): EquipSet {
     return extra.sunMoonActive ? "sunMoon" : extra.outdoorSetActive ? "outdoor" : extra.setEffectActive ? "twilight" : "none";
@@ -875,8 +877,8 @@ export function fatalPiercePercent(settings: Pick<ShieldKnightSettings, "extraDa
 }
 
 /** 連續攻擊發動機率% 與追加傷害%（依套裝） */
-export function comboStrikeStats(settings: Pick<ShieldKnightSettings, "extraDamage" | "finalIncreaseDamage">): { chance: number; damage: number } {
-    return { chance: settings.finalIncreaseDamage.comboStrikeChanceSetActive ? 6 : 5, damage: settings.extraDamage.outdoorSetActive ? 230 : 200 };
+export function comboStrikeStats(settings: Pick<ShieldKnightSettings, "extraDamage" | "finalIncreaseDamage">) {
+    return sharedComboStrikeStats(settings.finalIncreaseDamage.comboStrikeChanceSetActive, settings.extraDamage.outdoorSetActive);
 }
 
 // ═══════════════════════════════════════════════════════

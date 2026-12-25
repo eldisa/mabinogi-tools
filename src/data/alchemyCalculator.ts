@@ -1,5 +1,15 @@
 import { protRate, netPierceLevel } from "../utils/protectionCompare";
-import { calculateFinalMaxDamage, CRITICAL_DAMAGE_SET_BONUS, type CriticalDamageSetTier } from "./mabinogiCombat";
+import {
+    arcaneAwakeningPercent,
+    calculateFinalMaxDamage,
+    calculateSunMoonBonus,
+    comboStrikeStats,
+    CRITICAL_DAMAGE_SET_BONUS,
+    EQUIP_SETS,
+    TWILIGHT_EXTRA_PERCENT,
+    type CriticalDamageSetTier,
+    type EquipSet,
+} from "./mabinogiCombat";
 
 /**
  * 鍊金術傷害計算器（2026-10-23～25 實測＋韓服計算器對照，見 docs/alchemy-calculator-notes.md、damage-formula-common.md）
@@ -153,6 +163,10 @@ export interface AlchemySettings {
     talentSources: { radica: boolean; spiritBerserk: boolean; spiritTransform: boolean; spiritTransformEnhance: boolean };
     arcaneSources: { coin: number; crown: boolean; mooncake: number }; // 布里萊赫的硬幣 0.15~3%、不完美的空想王冠 3%、月餅賦予接尾捲 1% × 0~3
     independent: { battleService: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
+    equipSet: EquipSet; // 裝備套裝擇一。日月只有日蝕的通用額外 +5% 影響鍊金（太陽加最大傷害、月亮加魔攻）
+    sunMoonTriggerSeconds: number;
+    awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
+    comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     protectionMode: ProtectionMode;
     pierceLevel: number;
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
@@ -188,6 +202,10 @@ export function createDefaultSettings(): AlchemySettings {
         talentSources: { radica: false, spiritBerserk: false, spiritTransform: false, spiritTransformEnhance: false },
         arcaneSources: { coin: 0, crown: false, mooncake: 0 },
         independent: { battleService: true, sensePotion: false, vitalPierce: false, otherPercent: 0 },
+        equipSet: "none",
+        sunMoonTriggerSeconds: 1,
+        awakeningLevel: 0,
+        comboStrike: { active: true, chanceSet: false },
         protectionMode: "reference",
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
@@ -215,6 +233,7 @@ export function mergeSettings(data: unknown): AlchemySettings {
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as AlchemySettings;
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
     if (!(merged.critDamage.setTier in CRITICAL_DAMAGE_SET_BONUS)) merged.critDamage.setTier = "none";
+    if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
     const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: unknown } | null;
@@ -277,7 +296,8 @@ export function calculateAlchDamage(s: AlchemySettings, spent = false) {
     const buffState = {
         physicalPotionActive: b.potion,
         tripleEnchantActive: false,
-        statusSupportActive: b.statusSupport,
+        // 要害貫通無法與狀態支援的增加效果同時套用
+        statusSupportActive: b.statusSupport && !s.independent.vitalPierce,
         strengthGatherActive: b.strengthGather,
         battlefieldActive: b.battlefieldPercent > 0,
         battlefieldPercent: b.battlefieldPercent,
@@ -346,8 +366,17 @@ export function calculateTalentExtraPercent(s: AlchemySettings): number {
 /** 秘法額外％ = 布里萊赫的硬幣 + 不完美的空想王冠 3 + 月餅賦予接尾捲 1 × 個數 + 其他 */
 export function calculateArcaneExtraPercent(s: AlchemySettings): number {
     const a = s.arcaneSources;
-    return s.extra.arcane + a.coin + (a.crown ? 3 : 0) + a.mooncake;
+    return s.extra.arcane + a.coin + (a.crown ? 3 : 0) + a.mooncake + arcaneAwakeningPercent(s.awakeningLevel);
 }
+
+/** 套裝帶來的通用額外%：暮光 +5%、日月的日蝕平均 */
+export function calculateAlchemySetExtraPercent(s: AlchemySettings): number {
+    if (s.equipSet === "twilight") return TWILIGHT_EXTRA_PERCENT;
+    return calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds }).extraDamagePercent;
+}
+
+/** 要害貫通%：套裝「要害貫通強化」或戶外套裝為 18% */
+export const alchemyVitalPiercePercent = (s: AlchemySettings) => (s.sets.vitalPierce || s.equipSet === "outdoor" ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT);
 
 export function calculateCritRatePercent(s: AlchemySettings): number {
     return Math.min(100, Math.max(0, s.crit.panelRatePercent));
@@ -368,11 +397,14 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const sharpEye = isCrit ? armor.critExtra : 0;
     const W = (s.extra.weaponMain + s.extra.weaponOff) / 100;
     const catalyst = calculateCatalyst(s, alch.average);
-    const G = s.extra.general / 100 + catalyst + sharpEye;
+    const setExtra = calculateAlchemySetExtraPercent(s) / 100;
+    const G = s.extra.general / 100 + setExtra + catalyst + sharpEye;
     const T = calculateTalentExtraPercent(s) / 100;
     const A = calculateArcaneExtraPercent(s) / 100;
-    const vitalPierce = s.independent.vitalPierce ? (s.sets.vitalPierce ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT) / 100 : 0;
-    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + s.independent.otherPercent / 100);
+    const vitalPierce = s.independent.vitalPierce ? alchemyVitalPiercePercent(s) / 100 : 0;
+    // 連續攻擊以期望值計：機率 × 追加傷害
+    const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent / 100 : 0;
+    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100);
     const gNote = (catalyst ? `（含觸媒效應 ${pct(catalyst)}）` : "") + (sharpEye ? `（含暴擊時通用額外 ${pct(sharpEye)}）` : "");
     const fWeapon: Factor = { label: "武器額外（主手＋副手）", value: 1 + W };
     const fTalentExtra: Factor[] = [fWeapon, { label: "通用額外＋才能額外", value: 1 + G + T, note: `${pct(G)}${gNote} + ${pct(T)}` }];
@@ -380,7 +412,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const fT: Factor = { label: "才能額外（只有才能部分）", value: 1 + T };
     // 黑暗聚能「鍊金術才能技能傷害增加」：獨立乘算，不和才能額外（拉狄卡的氣息等）同區；秘法技能只乘才能部分（2026-10-27～28 實測）
     const fTalentSkill: Factor = { label: "鍊金術才能技能傷害增加（黑暗聚能）", value: 1 + (s.darkCondensation * DARK_CONDENSATION_PER_LEVEL) / 100 };
-    const fN: Factor = { label: "獨立加成（戰鬥服務、感應藥水、要害貫通、其他）", value: N };
+    const fN: Factor = { label: "獨立加成（戰鬥服務、感應藥水、要害貫通、連續攻擊、其他）", value: N };
     const fTaken: Factor = { label: "所受傷害增加（破防）", value: 1 + armor.damageTaken };
     const reductionFactor = (r: number, label = "保護減傷"): Factor[] => (r ? [{ label, value: 1 - r, note: pct(r) }] : []);
     const tail = [fN, ...(armor.damageTaken ? [fTaken] : [])];

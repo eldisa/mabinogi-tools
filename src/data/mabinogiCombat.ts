@@ -493,12 +493,33 @@ export interface ArcaneExtraDamageState {
 
 export const ARCANA_AWAKENING_MAX_LEVEL = 50;
 export const ARCANA_AWAKENING_EXTRA_PER_LEVEL = 0.1;
+/** 秘法覺醒等級被動：秘法額外傷害% = 等級 × 0.1（1～50 級） */
+export function arcaneAwakeningPercent(level: number | undefined): number {
+    return Math.min(ARCANA_AWAKENING_MAX_LEVEL, Math.max(0, level ?? 0)) * ARCANA_AWAKENING_EXTRA_PER_LEVEL;
+}
+
+// ── 全職業通用：裝備套裝（暮光／日月／戶外擇一）與特性 ──
+export type EquipSet = "none" | "twilight" | "sunMoon" | "outdoor";
+export const EQUIP_SETS: { id: EquipSet; label: string }[] = [
+    { id: "none", label: "無" },
+    { id: "twilight", label: "暮光" },
+    { id: "sunMoon", label: "日月" },
+    { id: "outdoor", label: "戶外" },
+];
+/** 暮光套被動：額外傷害 +5% */
+export const TWILIGHT_EXTRA_PERCENT = 5;
+/** 特性：連續攻擊（被動）。機率 5%（套裝效果 6%）追加最終傷害 200%（戶外套裝 230%） */
+export function comboStrikeStats(chanceSet: boolean, outdoor: boolean): { chance: number; damage: number; percent: number } {
+    const chance = chanceSet ? 6 : 5;
+    const damage = outdoor ? 230 : 200;
+    return { chance, damage, percent: (chance * damage) / 100 };
+}
 
 export function calculateArcaneExtraDamagePercent(state: ArcaneExtraDamageState): number {
     const crown = state.imperfectCrownAuraActive ? 3 : 0;
     const brirehe = state.brireheCoinPercent;
     const mulias = state.muliasRelicCount * 1;
-    const awakening = Math.min(ARCANA_AWAKENING_MAX_LEVEL, Math.max(0, state.awakeningLevel ?? 0)) * ARCANA_AWAKENING_EXTRA_PER_LEVEL;
+    const awakening = arcaneAwakeningPercent(state.awakeningLevel);
     return crown + brirehe + mulias + awakening;
 }
 

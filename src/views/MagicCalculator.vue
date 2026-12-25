@@ -24,6 +24,8 @@ import {
     OFF_HAND_OPTIONS,
     SKILL_META,
     createDefaultSettings,
+    calculateMagicSunMoon,
+    vitalPiercePercent,
     mergeSettings,
     calculateMagic,
     calculateTotalOutput,
@@ -32,7 +34,7 @@ import {
     type MagicSettings,
     type MagicCircleKey,
 } from "../data/magicCalculator";
-import { calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
+import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonCoverage, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 
@@ -207,8 +209,9 @@ watch(
     { deep: true },
 );
 
+const comboStats = computed(() => comboStrikeStats(settings.comboStrike.chanceSet, settings.equipSet === "outdoor"));
 const sunMoonCoverage = computed(() => calculateSunMoonCoverage(settings.sunMoonTriggerSeconds));
-const sunMoonBonus = computed(() => calculateSunMoonBonus(settings));
+const sunMoonBonus = computed(() => calculateMagicSunMoon(settings));
 
 const RESULT_DETAILS: Record<string, string> = {
     magicAttack:
@@ -315,8 +318,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.vivacePercent" :min="0" :max="100" :step="0.1" :precision="1" size="small" class="field-select" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.statusSupport" />
-                                <span class="switch-label">[狀態支援]（+12%）</span>
+                                <el-checkbox v-model="settings.statusSupport" :disabled="!!settings.independent.vitalPiercePercent" />
+                                <span class="switch-label">[狀態支援]（+12%）{{ settings.independent.vitalPiercePercent ? "：要害貫通開啟中，不生效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.strengthGather" />
@@ -634,10 +637,13 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <span class="switch-label">聖詠唱的活潑（活潑板魔法攻擊的 10%，目前 +{{ fmtRatio(settings.vivacePercent * 0.1) }}%）</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.sunMoonActive" />
-                                <span class="switch-label">日月效果（隨機發動，依覆蓋率算平均）</span>
+                                <label class="field-label">裝備套裝（擇一）</label>
+                                <el-radio-group v-model="settings.equipSet" size="small" aria-label="裝備套裝">
+                                    <el-radio-button v-for="o in EQUIP_SETS" :key="o.id" :value="o.id">{{ o.label }}</el-radio-button>
+                                </el-radio-group>
                             </div>
-                            <template v-if="settings.sunMoonActive">
+                            <div class="field-hint">暮光：通用額外 +5%；日月：依覆蓋率算平均；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
+                            <template v-if="settings.equipSet === 'sunMoon'">
                                 <div class="field-row">
                                     <label class="field-label">平均幾秒攻擊一次</label>
                                     <el-input-number v-model="settings.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select-sm" aria-label="日月效果平均幾秒攻擊一次" />
@@ -652,6 +658,11 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">J 秘法額外（只有秘法技能）</div>
                             <div class="field-row">
+                                <label class="field-label">秘法覺醒等級</label>
+                                <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" aria-label="秘法覺醒等級" />
+                                <span class="switch-label">被動：秘法額外傷害 +{{ fmtRatio(arcaneAwakeningPercent(settings.awakeningLevel)) }}%</span>
+                            </div>
+                            <div class="field-row">
                                 <el-checkbox v-model="settings.arcaneExtra.crown" />
                                 <span class="switch-label">不完美的空想王冠光環（+3%）</span>
                             </div>
@@ -665,12 +676,21 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
 
                             <div class="field-section-label">N 其他獨立加成（各自獨立相乘）</div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.comboStrike.active" aria-label="特性：連續攻擊" />
+                                <span class="switch-label">特性：連續攻擊（{{ comboStats.chance }}% 追加 {{ comboStats.damage }}%，+{{ comboStats.percent }}%）</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.comboStrike.chanceSet" aria-label="套裝效果：連續攻擊發動機率 6%" />
+                                <span class="switch-label">套裝效果：連續攻擊發動機率 5% → 6%</span>
+                            </div>
                             <div class="field-hint">死亡烙印、幸運草標記、倒吊人、洞察之眼等「所受傷害增加」改在「破防」分頁設定。</div>
                             <div class="field-row">
                                 <label class="field-label">要害貫通</label>
                                 <el-radio-group v-model="settings.independent.vitalPiercePercent" size="small">
                                     <el-radio-button v-for="v in VITAL_PIERCE_OPTIONS" :key="v" :value="v">{{ v ? `${v}%` : "無" }}</el-radio-button>
                                 </el-radio-group>
+                                <span v-if="settings.independent.vitalPiercePercent" class="switch-label">目前採計 {{ vitalPiercePercent(settings) }}%，無法與狀態支援並用</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.glow" />

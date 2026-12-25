@@ -23,6 +23,8 @@ import {
     CHEMICAL_FOLLOW_UP_AVG_RATIO,
     SKILL_META,
     createDefaultSettings,
+    calculateAlchemySetExtraPercent,
+    alchemyVitalPiercePercent,
     mergeSettings,
     calculateAlchemy,
     calculateTotalOutput,
@@ -40,10 +42,12 @@ import {
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
+import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 
 const settings = reactive<AlchemySettings>(createDefaultSettings());
+const comboStats = computed(() => comboStrikeStats(settings.comboStrike.chanceSet, settings.equipSet === "outdoor"));
 const ARCANE_IDS: ArcaneId[] = ["spiral", "chemical", "nightmare"];
 const ARCANE_LABELS: Record<ArcaneId, string> = { spiral: "地裂螺旋", chemical: "化學狂歡", nightmare: "召喚噩夢" };
 const RELIC_NOTES: Record<ArcaneId, string> = {
@@ -331,8 +335,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.attackBuff.battlefieldPercent" :min="0" :max="100" :step="0.01" :precision="2" size="small" class="field-select-sm" aria-label="活潑板 鍊金術傷害增加 %" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.statusSupport" aria-label="狀態支援" />
-                                <span class="switch-label">狀態支援（+12%）</span>
+                                <el-checkbox v-model="settings.attackBuff.statusSupport" :disabled="settings.independent.vitalPierce" aria-label="狀態支援" />
+                                <span class="switch-label">狀態支援（+12%）{{ settings.independent.vitalPierce ? "：要害貫通開啟中，不生效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.strengthGather" aria-label="力量團聚" />
@@ -420,6 +424,17 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-hint">黑暗聚能獨立乘算，不和才能額外相加；秘法技能只乘借用的才能部分（2026-10-27～30 實測）。</div>
 
                             <div class="field-section-label">套裝效果</div>
+                            <div class="field-row">
+                                <label class="field-label">裝備套裝（擇一）</label>
+                                <el-radio-group v-model="settings.equipSet" size="small" aria-label="裝備套裝">
+                                    <el-radio-button v-for="o in EQUIP_SETS" :key="o.id" :value="o.id">{{ o.label }}</el-radio-button>
+                                </el-radio-group>
+                            </div>
+                            <div v-if="settings.equipSet === 'sunMoon'" class="field-row">
+                                <label class="field-label">平均幾秒攻擊一次</label>
+                                <el-input-number v-model="settings.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select-sm" aria-label="日月效果平均幾秒攻擊一次" />
+                            </div>
+                            <div class="field-hint">暮光：通用額外 +5%；日月：只有日蝕的通用額外 +5% 影響鍊金（目前平均 +{{ fmtRatio(settings.equipSet === "sunMoon" ? calculateAlchemySetExtraPercent(settings) : 0) }}%）；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.sets.waterCannon" aria-label="水炮強化" />
                                 <span class="switch-label">水炮強化（克萊希達套裝，水炮 +15%）</span>
@@ -577,6 +592,11 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">秘法額外傷害（只算秘法技能）</div>
                             <div class="field-row">
+                                <label class="field-label">秘法覺醒等級</label>
+                                <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" aria-label="秘法覺醒等級" />
+                                <span class="switch-label">被動：秘法額外傷害 +{{ fmtRatio(arcaneAwakeningPercent(settings.awakeningLevel)) }}%</span>
+                            </div>
+                            <div class="field-row">
                                 <label class="field-label">布里萊赫的硬幣</label>
                                 <el-input-number v-model="settings.arcaneSources.coin" :min="0" :max="3" :step="0.15" :precision="2" size="small" class="field-select-sm" aria-label="布里萊赫的硬幣 秘法額外傷害 %" />
                                 <span class="switch-label">0.15～3%，沒有填 0</span>
@@ -598,6 +618,14 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">獨立加成（各自獨立相乘）</div>
                             <div class="field-row">
+                                <el-checkbox v-model="settings.comboStrike.active" aria-label="特性：連續攻擊" />
+                                <span class="switch-label">特性：連續攻擊（{{ comboStats.chance }}% 追加 {{ comboStats.damage }}%，+{{ comboStats.percent }}%）</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.comboStrike.chanceSet" aria-label="套裝效果：連續攻擊發動機率 6%" />
+                                <span class="switch-label">套裝效果：連續攻擊發動機率 5% → 6%</span>
+                            </div>
+                            <div class="field-row">
                                 <el-checkbox v-model="settings.independent.battleService" aria-label="優質戰鬥服務" />
                                 <span class="switch-label">優質戰鬥服務（+1%）</span>
                             </div>
@@ -607,7 +635,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.vitalPierce" aria-label="要害貫通" />
-                                <span class="switch-label">要害貫通（+{{ settings.sets.vitalPierce ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT }}%{{ settings.sets.vitalPierce ? "，含套裝強化" : "" }}）</span>
+                                <span class="switch-label">要害貫通（+{{ alchemyVitalPiercePercent(settings) }}%{{ alchemyVitalPiercePercent(settings) === VITAL_PIERCE_ENHANCED_PERCENT ? "，含套裝強化" : "" }}；無法與狀態支援並用）</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">其他 %</label>

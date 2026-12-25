@@ -1,5 +1,5 @@
 import { protRate, netPierceLevel } from "../utils/protectionCompare";
-import { calculateSunMoonBonus } from "./mabinogiCombat";
+import { arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -236,10 +236,12 @@ export interface MagicSettings {
     // 增傷
     talentExtra: { spiritCol1: boolean; spiritCol2: boolean; spiritMaterialize: boolean; blueMoon: boolean };
     generalExtra: { farm: number; totem: number; title: number; starBloom: number; masterCooking: number; hymn: number; other: number };
-    sunMoonActive: boolean; // 日月效果：月亮 +60 魔攻、日蝕再 +5% 通用額外，依覆蓋率算平均
+    equipSet: EquipSet; // 裝備套裝擇一。日月：月亮 +60 魔攻、日蝕再 +5% 通用額外，依覆蓋率算平均
     sunMoonTriggerSeconds: number; // 平均幾秒攻擊一次（每秒最多判定 1 次）
     chantVivace: boolean; // 聖詠唱的活潑：活潑板魔法攻擊的 10% 加進通用額外
     arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
+    awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
+    comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     independent: { combatService: boolean; vipService: boolean; vitalPiercePercent: number; glow: boolean; sensePotion: boolean; otherPercent: number };
     // 破防（魔法側，由破防面板提供）
     pierceLevel: number;
@@ -283,10 +285,12 @@ export function createDefaultSettings(): MagicSettings {
         critDamage: { spiritWeapon: true, sets: 0, dollBag: 0, holyWater: 0, farm: 7, totem: 5, other: 0 },
         talentExtra: { spiritCol1: false, spiritCol2: false, spiritMaterialize: false, blueMoon: false },
         generalExtra: { farm: 0, totem: 0, title: 0, starBloom: 0, masterCooking: 0, hymn: 0, other: 0 },
-        sunMoonActive: false,
+        equipSet: "none",
         sunMoonTriggerSeconds: 1,
         chantVivace: false,
         arcaneExtra: { crown: false, fragments: 0, coinPercent: 0 },
+        awakeningLevel: 0,
+        comboStrike: { active: true, chanceSet: false },
         independent: { combatService: false, vipService: false, vitalPiercePercent: 0, glow: false, sensePotion: false, otherPercent: 0 },
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
@@ -313,6 +317,10 @@ export function mergeSettings(data: unknown): MagicSettings {
     const weapons = WEAPON_PRESETS[merged.weaponType];
     if (!weapons.some((w) => w.id === merged.weaponId)) merged.weaponId = weapons[0].id;
     if (!OFF_HAND_OPTIONS.some((o) => o.id === merged.offHand)) merged.offHand = OFF_HAND_OPTIONS[0].id;
+    // 舊存檔只有「日月效果」勾選框
+    const old = data as { sunMoonActive?: unknown; equipSet?: unknown } | null;
+    if (old?.sunMoonActive === true && old.equipSet === undefined) merged.equipSet = "sunMoon";
+    if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     return merged;
 }
 
@@ -342,6 +350,12 @@ export interface SkillResult {
     formula: string;
     locked?: string;
 }
+
+/** 日月效果的平均加成（只有套裝選日月時） */
+export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds });
+
+/** 要害貫通%：戶外套裝把 15% 提高為 18% */
+export const vitalPiercePercent = (s: MagicSettings) => (s.independent.vitalPiercePercent && s.equipSet === "outdoor" ? 18 : s.independent.vitalPiercePercent);
 
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
@@ -400,17 +414,19 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const g = s.generalExtra;
     const sharpEye = isCrit ? armor.critExtra : 0;
     const I =
-        (g.farm + g.totem + g.title + g.starBloom + g.masterCooking + g.hymn + g.other + calculateSunMoonBonus(s).extraDamagePercent) / 100 +
+        (g.farm + g.totem + g.title + g.starBloom + g.masterCooking + g.hymn + g.other + calculateMagicSunMoon(s).extraDamagePercent + (s.equipSet === "twilight" ? TWILIGHT_EXTRA_PERCENT : 0)) / 100 +
         reform.extra +
         (rowan || s.secondaryTitle === "frieren" ? 0.01 : 0) +
         (s.chantVivace ? (s.vivacePercent / 100) * 0.1 : 0) +
         sharpEye;
-    const J = (s.arcaneExtra.crown ? 0.03 : 0) + Math.min(Math.max(s.arcaneExtra.fragments, 0), 3) * 0.01 + s.arcaneExtra.coinPercent / 100;
+    const J = (s.arcaneExtra.crown ? 0.03 : 0) + Math.min(Math.max(s.arcaneExtra.fragments, 0), 3) * 0.01 + s.arcaneExtra.coinPercent / 100 + arcaneAwakeningPercent(s.awakeningLevel) / 100;
     const K = calculateRankExtra(s);
     const linkBase = isWand ? 0.1 : 0.15;
     const darkErg = (0.07 * Math.min(Math.max(s.darkErgLevel, 0), DARK_ERG_MAX_LEVEL)) / DARK_ERG_MAX_LEVEL;
     const ind = s.independent;
-    const N = [ind.combatService ? 1 : 0, ind.vipService ? 1 : 0, ind.vitalPiercePercent, ind.glow ? 5 : 0, ind.sensePotion ? 3 : 0, ind.otherPercent].reduce(
+    // 連續攻擊以期望值計：機率 × 追加傷害
+    const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent : 0;
+    const N = [ind.combatService ? 1 : 0, ind.vipService ? 1 : 0, vitalPiercePercent(s), ind.glow ? 5 : 0, ind.sensePotion ? 3 : 0, ind.otherPercent, comboStrike].reduce(
         (p, v) => p * (1 + v / 100),
         1,
     );
@@ -646,9 +662,10 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
 export function calculateMagicAttack(s: MagicSettings): number {
     const constAtk = (s.spiritWeapon100 ? 50 : 0) + (s.darkMagic ? 250 : 0);
     const coeff = s.magAtkPotion ? 1.2 : 1;
-    let atk = Math.floor(constAtk + (s.panelMagicAttack - constAtk + s.extraMagicAttack + (s.arcaneGlove ? 100 : 0) + calculateSunMoonBonus(s).magicAttack) * coeff);
+    let atk = Math.floor(constAtk + (s.panelMagicAttack - constAtk + s.extraMagicAttack + (s.arcaneGlove ? 100 : 0) + calculateMagicSunMoon(s).magicAttack) * coeff);
     atk = Math.floor(atk * (1 + (s.vivacePercent / 100) * coeff));
-    atk = Math.floor(atk * (1 + (s.statusSupport ? 0.12 : 0) * coeff));
+    // 要害貫通無法與狀態支援的增加效果同時套用
+    atk = Math.floor(atk * (1 + (s.statusSupport && !s.independent.vitalPiercePercent ? 0.12 : 0) * coeff));
     return Math.floor(atk * (1 + (s.strengthGather ? 0.15 : 0) * coeff));
 }
 
