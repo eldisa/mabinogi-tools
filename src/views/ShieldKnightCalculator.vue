@@ -29,6 +29,8 @@ import {
     withEquipSet,
     type EquipSet,
     SHARP_LEVEL_MAX,
+    NET_PIERCE_MAX,
+    getNetPierceLevel,
     calculateOghamTotals,
     EVENT_BUFF_STATS,
     buildMergedSettings,
@@ -532,7 +534,7 @@ const effectiveSharpLevel = computed(() => getEffectiveSharpLevel(settings));
 const targetSummary = computed(() =>
     settings.armorBreak.enabled
         ? {
-              effectiveSharp: Math.max(0, effectiveSharpLevel.value - settings.armorBreak.pierceResist),
+              effectiveSharp: getNetPierceLevel(settings),
               reductionPercent: (1 - calcResult.value.protectionReduction) * 100,
               damageTakenPercent: settings.armorBreak.damageTakenPercent,
           }
@@ -1264,7 +1266,7 @@ onMounted(() => {
                             <div class="field-row">
                                 <label class="field-label">銳利等級</label>
                                 <el-input-number v-model="settings.sharpLevel" :min="0" :max="11" size="small" class="field-select" />
-                                <span class="switch-label">武器／裝備各自不同，手動輸入（不含職業被動）；單手武器搭配盾牌時職業被動自動 +3，目前實際 {{ effectiveSharpLevel }}；合計上限 {{ SHARP_LEVEL_MAX }}；套用破防結果時每級 −5 怪物保護（扣除怪物銳利抵抗）</span>
+                                <span class="switch-label">武器／裝備各自不同，手動輸入（不含職業被動）；單手武器搭配盾牌時職業被動自動 +3，目前實際 {{ effectiveSharpLevel }}；合計上限 {{ SHARP_LEVEL_MAX }}；套用破防結果時，扣除怪物銳利抵抗後最多採計 {{ NET_PIERCE_MAX }} 級，每級 −5 怪物保護</span>
                             </div>
 
                             <div class="field-section-label">聚能</div>

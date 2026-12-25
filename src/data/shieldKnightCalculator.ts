@@ -778,6 +778,8 @@ export interface DirtyMaxDamageSettings {
 
 /** 破防面板（A 組、物理側）的結果快照；enabled 才會套用到傷害計算 */
 export const SHARP_LEVEL_MAX = 11;
+/** 扣掉怪物銳利抵抗後，實際採計的銳利等級上限 */
+export const NET_PIERCE_MAX = 9;
 
 export interface ArmorBreakSettings {
     enabled: boolean;
@@ -976,6 +978,12 @@ export function getEffectiveSharpLevel(settings: ShieldKnightSettings): number {
     return Math.min(SHARP_LEVEL_MAX, getUncappedSharpLevel(settings));
 }
 
+/** 實際吃到的銳利等級 = 合計銳利 − 怪物抵抗，最多 NET_PIERCE_MAX；沒套用破防結果時為 0 */
+export function getNetPierceLevel(settings: ShieldKnightSettings): number {
+    if (!settings.armorBreak.enabled) return 0;
+    return Math.min(NET_PIERCE_MAX, Math.max(0, getEffectiveSharpLevel(settings) - settings.armorBreak.pierceResist));
+}
+
 function getUncappedSharpLevel(settings: ShieldKnightSettings): number {
     const build = getCharacterBuild(settings.characterBuildId);
     const shieldEquipped =
@@ -1042,7 +1050,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     // ── 破防結果（A 組、物理側）：保護減算、所受傷害增加、暴擊傷害 debuff ──
     const armorBreak = settings.armorBreak.enabled ? settings.armorBreak : null;
     // 保護：先扣%、再扣固定（面板已算好 protBeforePierce）、最後扣銳利（每級 −5，扣除怪物銳利抵抗），無條件捨去後查減傷表
-    const netPierce = armorBreak ? Math.max(0, getEffectiveSharpLevel(settings) - armorBreak.pierceResist) : 0;
+    const netPierce = getNetPierceLevel(settings);
     const protectionReduction = armorBreak ? 1 - protRate(Math.max(0, armorBreak.protBeforePierce - netPierce * 5)) : 1;
     // 秘法技能內借用的才能技能部分用「雙重穿刺」：穿刺等級 ×2（上限 18）
     const talentProtectionReduction = armorBreak
