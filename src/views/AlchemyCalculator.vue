@@ -8,7 +8,13 @@ import {
     MASTERY_REFORGE_MAX,
     CYLINDER_OPTIONS,
     REFORGE_FIELDS,
-    OGHAM_TALENT_FIELDS,
+    OGHAM_OPTIONS,
+    oghamSpecialLimit,
+    oghamOptionValue,
+    normalizeOghamSlots,
+    calculateOghamTotals,
+    calculateOghamEfficiency,
+    EFFICIENCY_TOGGLE_UNIT,
     MAGIC_CIRCLE_FIELDS,
     MAGIC_CIRCLE_MAX_LEVEL,
     OGHAM_COMBOS,
@@ -18,7 +24,6 @@ import {
     spiralCondenseMultiplier,
     COMBO_META,
     COMBO_MAX_CRYSTALS,
-    COMBO_OGHAM_LINES,
     RELIC_MAX_LEVEL,
     RELIC_DESC,
     HAMSTER_ALCH_DAMAGE,
@@ -43,6 +48,8 @@ import {
     calculateCatalyst,
     calculateAlchDamage,
     type ArcaneId,
+    type OghamOptionId,
+    type OghamSlot,
     type CritMode,
     type AlchemySettings,
     DARK_CONDENSATION_MAX_LEVEL,
@@ -72,7 +79,7 @@ const RELIC_NOTES: Record<ArcaneId, string> = {
 
 // 畫面偏好（分頁／暴擊顯示模式）：只存這台瀏覽器
 const DISPLAY_PREFS_KEY = "alchemy_calc_display_v1";
-const TAB_NAMES = ["attack", "reforge", "critextra", "skill", "armorbreak", "usage", "compare", "efficiency"];
+const TAB_NAMES = ["attack", "reforge", "critextra", "skill", "ogham", "armorbreak", "usage", "compare", "efficiency"];
 const CRIT_MODES: CritMode[] = ["noCrit", "crit", "expected"];
 function readJson<T>(key: string): T | null {
     try {
@@ -95,6 +102,44 @@ const critDisplayMode = ref<CritMode>(CRIT_MODES.includes(displayPrefs.critMode 
 // 火焰噴射卡片：顯示整段或單下（整段 ÷ 段數）
 const flamerSingle = ref(displayPrefs.flamerSingle === true);
 watch([activeTab, critDisplayMode, flamerSingle], () => writeJson(DISPLAY_PREFS_KEY, { tab: activeTab.value, critMode: critDisplayMode.value, flamerSingle: flamerSingle.value }));
+
+// ── 歐甘（符文版本） ──
+const oghamSpecialCount = computed(() => settings.oghamSlots.filter((x) => x.type === "special").length);
+/** 這一列可選的詞條：普通符文不能選特殊詞條，同一顆不可重複 */
+const oghamChoices = (slot: OghamSlot, row: number) => OGHAM_OPTIONS.filter((o) => (slot.type === "special" || !o.special) && !slot.options.some((x, i) => i !== row && x.id === o.id));
+const oghamMaxLevel = (id: OghamOptionId | "none") => OGHAM_OPTIONS.find((o) => o.id === id)?.maxLevel ?? 1;
+/** 改符文種類或組合後，套用特殊符文上限並清掉不合規的詞條 */
+const fixOghamSlots = (keep = -1) => (settings.oghamSlots = normalizeOghamSlots(settings.oghamSlots, settings.oghamCombo.id, keep));
+const oghamLoadoutText = computed(() => {
+    if (!settings.oghamEnabled) return "未啟用（勾選分頁上方的「符文版本」才會計算）";
+    const combo = OGHAM_COMBOS.find((o) => o.id === settings.oghamCombo.id)!;
+    const totals = calculateOghamTotals(settings);
+    const lines = OGHAM_OPTIONS.filter((o) => totals[o.id]).map((o) => `${SKILL_META.find((m) => m.id === o.id)!.label.split("（")[0]} +${fmtRatio(totals[o.id])}%`);
+    return `${combo.id === "none" ? "無組合" : `${combo.label}（${settings.oghamCombo.level} 級）`}｜${lines.join("、") || "未選詞條"}`;
+});
+/** 技能卡片的符文標示：組合、自己的詞條、秘法借用的才能技能詞條 */
+const OGHAM_COMBO_SKILL: Record<string, string> = { condense: "spiral", blaze: "chemical" };
+const ARCANE_BORROWS: Record<ArcaneId, OghamOptionId> = { spiral: "waterCannon", chemical: "heatBuster", nightmare: "flamer" };
+const skillOghamTags = computed(() => {
+    const totals = calculateOghamTotals(settings);
+    const { id: comboId, level } = settings.oghamCombo;
+    return Object.fromEntries(
+        SKILL_META.map(({ id }) => {
+            const combo = settings.oghamEnabled && OGHAM_COMBO_SKILL[comboId] === id ? `符文 ${OGHAM_COMBOS.find((o) => o.id === comboId)!.label.split("：")[1]} ${level} 級` : "";
+            const own = totals[id] ? `符文詞條 +${fmtRatio(totals[id])}%` : "";
+            const borrowed = ARCANE_BORROWS[id as ArcaneId];
+            const borrow = borrowed && totals[borrowed] ? `${SKILL_META.find((m) => m.id === borrowed)!.label.split("（")[0]}符文詞條 +${fmtRatio(totals[borrowed])}%` : "";
+            return [id, { combo, lines: [own, borrow].filter(Boolean) }];
+        }),
+    );
+});
+watch(
+    () => settings.oghamEnabled,
+    (on) => {
+        if (!on && activeTab.value === "ogham") activeTab.value = "attack";
+    },
+    { immediate: true },
+);
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
 type ArmorBreakResult = { protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critDamagePercent: number };
@@ -245,7 +290,13 @@ const bestOf = (values: number[]) => Math.max(...values);
 
 // ── 傷害效益 ──
 const efficiencyRows = computed(() => (hasAnyUsage.value ? calculateEfficiency(settings) : []));
+const efficiencySortByGain = ref(false);
+const efficiencyTopN = ref(0);
 const efficiencyGroups = computed(() => {
+    if (efficiencySortByGain.value) {
+        const sorted = [...efficiencyRows.value].sort((a, b) => b.delta - a.delta);
+        return [{ label: "依總輸出增幅排序", rows: efficiencyTopN.value ? sorted.slice(0, efficiencyTopN.value) : sorted }];
+    }
     const groups: { label: string; rows: typeof efficiencyRows.value }[] = [];
     for (const r of efficiencyRows.value) {
         const g = groups.find((x) => x.label === r.group);
@@ -253,6 +304,18 @@ const efficiencyGroups = computed(() => {
         else groups.push({ label: r.group, rows: [r] });
     }
     return groups;
+});
+
+const fmtGain = (delta: number) => `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(3)}%`;
+const OGHAM_SORT_COLUMNS = [
+    { key: "levelDelta", alch: "levelAlch", label: "再加 1 級" },
+    { key: "maxDelta", alch: "maxAlch", label: "一條滿級" },
+] as const;
+const oghamSortKey = ref<"levelDelta" | "maxDelta" | null>(null);
+const oghamEfficiencyRows = computed(() => {
+    const rows = calculateOghamEfficiency(settings);
+    const key = oghamSortKey.value;
+    return key ? rows.sort((a, b) => b[key] - a[key]) : rows;
 });
 
 const RESULT_DETAILS: Record<string, string> = {
@@ -310,6 +373,7 @@ const RESULT_DETAILS: Record<string, string> = {
                 </el-card>
 
                 <div class="quick-actions">
+                    <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
                 </div>
 
@@ -492,49 +556,13 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-hint">身上其他道具給的鑑定等級（例如水炮鑑定 +3）也要加進來。火焰噴射段數：{{ Math.floor(flamerHits(settings)) }}（捨去小數）；召喚噩夢借用時保留小數：{{ fmtRatio(flamerHits(settings)) }}</div>
 
-                            <div class="field-section-label">符文才能詞條（最大傷害值倍率增加）</div>
-                            <div v-for="f in OGHAM_TALENT_FIELDS" :key="f.key" class="field-row">
-                                <label class="field-label">{{ f.label }} %</label>
-                                <el-input-number
-                                    v-model="settings.oghamTalent[f.key]"
-                                    :min="0"
-                                    :max="f.full * COMBO_OGHAM_LINES"
-                                    :step="f.full / 20"
-                                    :precision="2"
-                                    size="small"
-                                    class="field-select-sm"
-                                    :aria-label="`${f.label} 符文詞條 % 合計`"
-                                />
-                                <span class="switch-label">一條滿級 {{ f.full }}%，最多 {{ COMBO_OGHAM_LINES }} 條</span>
-                            </div>
-                            <div class="field-hint">填各符文同詞條相加的 %。秘法詞條在「技能設定」分頁；四屬性鍊金術傷害 +10 的詞條已含在面板，不另外填。</div>
-
-                            <div class="field-section-label">符文組合</div>
-                            <div class="field-row">
-                                <label class="field-label">組合（只能一組）</label>
-                                <el-select v-model="settings.oghamCombo.id" size="small" class="field-select" aria-label="符文組合">
-                                    <el-option v-for="o in OGHAM_COMBOS" :key="o.id" :value="o.id" :label="o.label" />
-                                </el-select>
-                                <el-select v-if="settings.oghamCombo.id !== 'none'" v-model="settings.oghamCombo.level" size="small" class="field-select-sm" aria-label="符文組合等級">
-                                    <el-option v-for="lv in OGHAM_COMBO_LEVELS" :key="lv" :value="lv" :label="`${lv} 級`" />
-                                </el-select>
-                            </div>
-                            <div v-if="settings.oghamCombo.id === 'condense'" class="field-row">
-                                <label class="field-label">衝擊次數</label>
-                                <el-input-number v-model="settings.oghamCombo.impacts" :min="1" :max="SPIRAL_CONDENSE_MAX_IMPACTS" :precision="0" size="small" class="field-select-sm" aria-label="凝聚 衝擊次數" />
-                                <span class="switch-label">常態 5 次，地裂螺旋 ×{{ fmtRatio(spiralCondenseMultiplier(settings)) }}</span>
-                            </div>
-                            <div v-if="settings.oghamCombo.id === 'blaze'" class="field-hint">
-                                後續爆炸合併成 1 段，倍率 {{ fmtPct(CHEMICAL_FOLLOW_UP_AVG_RATIO) }} + {{ fmtPct(chemicalBlazeBonus(settings)) }}，再 ×(消耗能量 + 1)。能量比例尚未實測；8 秒持續傷害沒有算進來。
-                            </div>
-
                             <div class="field-section-label">瑪奇魔法陣等級（0 = 沒有）</div>
                             <div v-for="m in MAGIC_CIRCLE_FIELDS" :key="m.key" class="field-row">
                                 <label class="field-label">{{ m.label }}</label>
                                 <el-input-number v-model="settings.magicCircles[m.key]" :min="0" :max="MAGIC_CIRCLE_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" :aria-label="`${m.label} 魔法陣等級`" />
                                 <span class="switch-label">倍率 +{{ m.perLevel }}%／級</span>
                             </div>
-                            <div class="field-hint">細工、符文才能詞條、魔法陣都直接加進技能倍率，秘法技能借用的才能部分也會跟著增加。</div>
+                            <div class="field-hint">細工、符文才能詞條（在「歐甘」分頁）、魔法陣都直接加進技能倍率，秘法技能借用的才能部分也會跟著增加。</div>
 
                             <div class="field-section-label">穆利亞斯的遺物等級</div>
                             <div v-for="id in ARCANE_IDS" :key="id" class="field-row">
@@ -742,22 +770,58 @@ const RESULT_DETAILS: Record<string, string> = {
                                     <el-checkbox v-model="settings.combo[id].mandrake" aria-label="曼德拉草" />
                                     <span class="switch-label">曼德拉草（+5%）</span>
                                 </div>
-                                <div class="field-row">
-                                    <label class="field-label">符文詞條效果 %</label>
-                                    <el-input-number
-                                        v-model="settings.combo[id].oghamPercent"
-                                        :min="0"
-                                        :max="COMBO_OGHAM_LINES * COMBO_META[id].oghamPerLine"
-                                        :step="COMBO_META[id].oghamPerLine / 10"
-                                        :precision="2"
-                                        size="small"
-                                        class="field-select-sm"
-                                        :aria-label="`${ARCANE_LABELS[id]} 符文詞條效果 %`"
-                                    />
-                                    <span class="switch-label">（{{ ELEMENT_LABELS[COMBO_META[id].element] }}鍊金術效果）最終傷害倍率增加，每條最高 {{ COMBO_META[id].oghamPerLine }}%，最多 {{ COMBO_OGHAM_LINES }} 條</span>
-                                </div>
                             </template>
                             <div class="field-hint">元素組合 = 1 + 結晶效果 × (1 + 藥草 + 效率)，效率 = 10% + 精通效率細工（遊戲畫面只顯示結晶效果）。化學狂歡的第一次與後續爆炸都吃火效果。</div>
+                        </div>
+                    </el-tab-pane>
+
+                    <!-- 歐甘（符文版本） -->
+                    <el-tab-pane v-if="settings.oghamEnabled" label="歐甘" name="ogham">
+                        <div class="tab-body">
+                            <div class="field-section-label">符文組合</div>
+                            <div class="field-row">
+                                <label class="field-label">組合（只能一組）</label>
+                                <el-select v-model="settings.oghamCombo.id" size="small" class="field-select" aria-label="符文組合" @change="fixOghamSlots()">
+                                    <el-option v-for="o in OGHAM_COMBOS" :key="o.id" :value="o.id" :label="o.label" />
+                                </el-select>
+                                <el-select v-if="settings.oghamCombo.id !== 'none'" v-model="settings.oghamCombo.level" size="small" class="field-select-sm" aria-label="符文組合等級">
+                                    <el-option v-for="lv in OGHAM_COMBO_LEVELS" :key="lv" :value="lv" :label="`${lv} 級`" />
+                                </el-select>
+                            </div>
+                            <div v-if="settings.oghamCombo.id === 'condense'" class="field-row">
+                                <label class="field-label">衝擊次數</label>
+                                <el-input-number v-model="settings.oghamCombo.impacts" :min="1" :max="SPIRAL_CONDENSE_MAX_IMPACTS" :precision="0" size="small" class="field-select-sm" aria-label="凝聚 衝擊次數" />
+                                <span class="switch-label">常態 5 次，地裂螺旋 ×{{ fmtRatio(spiralCondenseMultiplier(settings)) }}</span>
+                            </div>
+                            <div v-if="settings.oghamCombo.id === 'blaze'" class="field-hint">
+                                後續爆炸合併成 1 段，倍率 {{ fmtPct(CHEMICAL_FOLLOW_UP_AVG_RATIO) }} + {{ fmtPct(chemicalBlazeBonus(settings)) }}，再 ×(消耗能量 + 1)。能量比例尚未實測；8 秒持續傷害沒有算進來。
+                            </div>
+
+                            <div class="field-section-label">歐甘欄位（特殊符文最多 {{ oghamSpecialLimit(settings.oghamCombo.id) }} 顆，目前 {{ oghamSpecialCount }} 顆）</div>
+                            <div class="field-hint">組合需要 1 顆特殊、2 顆普通符文，所以有組合時特殊符文最多 3 顆。火、水、風、土屬性鍊金術傷害詞條（各自只加對應屬性，滿級 +10）已含在面板，不用選。</div>
+                            <div v-for="(slot, si) in settings.oghamSlots" :key="si" class="ogham-slot">
+                                <div class="field-row">
+                                    <label class="field-label">歐甘 #{{ si + 1 }}</label>
+                                    <el-select v-model="slot.type" size="small" class="field-select-sm" :aria-label="`歐甘 ${si + 1} 種類`" @change="fixOghamSlots(si)">
+                                        <el-option value="none" label="未裝備" />
+                                        <el-option value="normal" label="普通符文" />
+                                        <el-option value="special" label="特殊符文" />
+                                    </el-select>
+                                </div>
+                                <template v-if="slot.type !== 'none'">
+                                    <div v-for="(opt, row) in slot.options" :key="row" class="field-row">
+                                        <label class="field-label">詞條 {{ row + 1 }}</label>
+                                        <el-select v-model="opt.id" size="small" class="field-select-wide" :aria-label="`歐甘 ${si + 1} 詞條 ${row + 1}`" @change="opt.level = oghamMaxLevel(opt.id)">
+                                            <el-option value="none" label="無" />
+                                            <el-option v-for="o in oghamChoices(slot, row)" :key="o.id" :value="o.id" :label="o.label" />
+                                        </el-select>
+                                        <el-select v-if="opt.id !== 'none'" v-model="opt.level" size="small" class="field-select-sm" :aria-label="`歐甘 ${si + 1} 詞條 ${row + 1} 等級`">
+                                            <el-option v-for="lv in oghamMaxLevel(opt.id)" :key="lv" :value="lv" :label="`${lv} 級（+${oghamOptionValue(opt.id, lv)}%）`" />
+                                        </el-select>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="field-hint">水炮、火焰噴射、高壓火爆的詞條直接加進技能倍率（秘法借用的才能部分也會增加）；秘法詞條加進元素組合的結晶效果。</div>
                         </div>
                     </el-tab-pane>
 
@@ -789,6 +853,7 @@ const RESULT_DETAILS: Record<string, string> = {
                     <!-- 技能使用次數 -->
                     <el-tab-pane label="技能使用次數" name="usage">
                         <div class="tab-body">
+                            <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各技能使用次數（單次傷害為期望值）</div>
                             <div class="equip-table-wrap">
                                 <table class="equip-table">
@@ -878,9 +943,18 @@ const RESULT_DETAILS: Record<string, string> = {
                     <!-- 傷害效益 -->
                     <el-tab-pane label="傷害效益" name="efficiency">
                         <div class="tab-body">
+                            <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各項加 1 單位，相當多少「四屬性面板鍊金術傷害」，以及總輸出增幅（依目前設定與技能使用次數）</div>
                             <div v-if="!hasAnyUsage" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <div v-else class="equip-table-wrap">
+                            <div v-if="hasAnyUsage" class="field-row">
+                                <el-checkbox v-model="efficiencySortByGain">依總輸出增幅由高到低排序</el-checkbox>
+                                <el-select v-if="efficiencySortByGain" v-model="efficiencyTopN" size="small" class="field-select-sm" aria-label="顯示幾名">
+                                    <el-option :value="0" label="全部" />
+                                    <el-option :value="5" label="前 5 名" />
+                                    <el-option :value="10" label="前 10 名" />
+                                </el-select>
+                            </div>
+                            <div v-if="hasAnyUsage" class="equip-table-wrap">
                                 <table class="equip-table">
                                     <thead>
                                         <tr>
@@ -899,13 +973,39 @@ const RESULT_DETAILS: Record<string, string> = {
                                                 <td class="equip-slot-label">{{ r.label }}</td>
                                                 <td>{{ r.unit }}</td>
                                                 <td>{{ fmtRatio(r.equivalentAlch) }}</td>
-                                                <td>+{{ (r.delta * 100).toFixed(3) }}%</td>
+                                                <td>{{ fmtGain(r.delta) }}</td>
                                             </tr>
                                         </template>
                                     </tbody>
                                 </table>
                             </div>
-                            <div class="field-hint">等同鍊金術傷害 = 該項的總輸出增幅 ÷ 四屬性面板鍊金術傷害各 +1 的增幅（面板值會再乘藥水、buff 係數）。已達上限或沒有增幅的項目不列出。</div>
+                            <div class="field-hint">等同鍊金術傷害 = 該項的總輸出增幅 ÷ 四屬性面板鍊金術傷害各 +1 的增幅（面板值會再乘藥水、buff 係數）。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為整組切換後的淨值（可能為負），和每 1 級／1% 不能直接比。已開啟、已達上限或沒有影響的項目不列出。</div>
+
+                            <template v-if="oghamEfficiencyRows.length">
+                                <div class="field-section-label">歐甘詞條效益（在目前設定再加上去，相當多少四屬性面板鍊金術傷害）</div>
+                                <div class="equip-table-wrap">
+                                    <table class="equip-table">
+                                        <thead>
+                                            <tr>
+                                                <th>詞條</th>
+                                                <th v-for="col in OGHAM_SORT_COLUMNS" :key="col.key" :aria-sort="oghamSortKey === col.key ? 'descending' : 'none'">
+                                                    <button type="button" class="sort-header" title="點一下由高到低排序，再點一下回復原順序" @click="oghamSortKey = oghamSortKey === col.key ? null : col.key">
+                                                        {{ col.label }} {{ oghamSortKey === col.key ? "▼" : "↕" }}
+                                                    </button>
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="r in oghamEfficiencyRows" :key="r.id">
+                                                <td class="equip-slot-label ogham-row-label">{{ r.label }}{{ r.note && `（${r.note}）` }}</td>
+                                                <td v-for="col in OGHAM_SORT_COLUMNS" :key="col.key">
+                                                    {{ fmtRatio(r[col.alch]) }} <span class="switch-label">（{{ col.key === "maxDelta" ? `${r.maxLevel} 級，` : "" }}{{ fmtGain(r[col.key]) }}）</span>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </template>
 
                             <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
                             <SetCompareChart :settings="settings" :model="ALCHEMY_TRADEOFF" />
@@ -1035,6 +1135,10 @@ const RESULT_DETAILS: Record<string, string> = {
                             {{ skill.id === "flamer" ? (flamerSingle ? "火焰噴射（單下）" : "火焰噴射（整段）") : skill.label }}
                         </span>
                         <span class="skill-damage">{{ fmtInt(cardDamage(skill)) }}</span>
+                    </div>
+                    <div v-if="skillOghamTags[skill.id].combo || skillOghamTags[skill.id].lines.length" class="skill-ogham">
+                        <el-tag v-if="skillOghamTags[skill.id].combo" size="small" type="warning" disable-transitions effect="dark">{{ skillOghamTags[skill.id].combo }}</el-tag>
+                        <el-tag v-for="line in skillOghamTags[skill.id].lines" :key="line" size="small" type="warning" disable-transitions effect="plain">{{ line }}</el-tag>
                     </div>
                     <el-radio-group v-if="skill.id === 'flamer'" v-model="flamerSingle" size="small" aria-label="火焰噴射顯示方式">
                         <el-radio-button :value="false">整段</el-radio-button>
@@ -1253,6 +1357,31 @@ const RESULT_DETAILS: Record<string, string> = {
 }
 
 /* ── 小表格 ── */
+.ogham-slot {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border-primary, #374151);
+    border-radius: 8px;
+}
+.ogham-loadout {
+    font-size: 0.8rem;
+    color: var(--color-text-secondary, #d1d5db);
+    border-left: 3px solid var(--color-border-primary, #374151);
+    padding-left: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+.equip-table .ogham-row-label,
+.equip-table .ogham-row-label ~ td {
+    white-space: normal;
+}
+.sort-header {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
 .equip-table-wrap {
     overflow-x: auto;
 }
@@ -1420,6 +1549,11 @@ const RESULT_DETAILS: Record<string, string> = {
     gap: 0.5rem;
     padding-bottom: 0.4rem;
     border-bottom: 1px solid var(--color-border-primary, #374151);
+}
+.skill-ogham {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
 }
 .skill-name {
     display: inline-flex;

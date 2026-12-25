@@ -1,7 +1,8 @@
-import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import {
+    ARCANA_AWAKENING_MAX_LEVEL,
     arcaneAwakeningPercent,
     calculateFinalMaxDamage,
     calculateSunMoonBonus,
@@ -59,13 +60,87 @@ export const REFORGE_FIELDS = [
 ] as const;
 export type ReforgeKey = (typeof REFORGE_FIELDS)[number]["key"];
 
-/** 符文才能詞條「最大傷害值倍率增加」：和細工同區，直接加進技能倍率；填遊戲內顯示的 % 合計。full = 一條滿級（台服 ogham.ts） */
-export const OGHAM_TALENT_FIELDS = [
-    { key: "waterCannon", label: "水炮", full: 2 },
-    { key: "flamer", label: "火焰噴射", full: 2 },
-    { key: "heatBuster", label: "高壓火爆", full: 5 },
+/**
+ * 符文（歐甘）詞條：每級數值 = offset + step × 等級，滿級值同台服 ogham.ts。特殊詞條（秘法）只能放特殊符文。
+ * 才能詞條和細工同區，直接加進技能倍率；秘法詞條加進元素組合的結晶效果。
+ * 火／水／風／土屬性鍊金術傷害詞條（各自只加該屬性，滿級 +10）已含在面板，不放進選單，只在傷害效益列出價值。
+ */
+export const OGHAM_OPTIONS = [
+    { id: "spiral", label: "地裂螺旋（水鍊金術效果）最終傷害倍率增加", offset: 0, step: 0.1, maxLevel: 10, special: true },
+    { id: "chemical", label: "化學狂歡（火鍊金術效果）主要目標最終傷害倍率增加", offset: 0, step: 0.02, maxLevel: 10, special: true },
+    { id: "nightmare", label: "召喚噩夢（土鍊金術效果）最終傷害倍率增加", offset: 0, step: 0.02, maxLevel: 10, special: true },
+    { id: "heatBuster", label: "高壓火爆 最大傷害倍率增加", offset: 1, step: 0.2, maxLevel: 20, special: false },
+    { id: "waterCannon", label: "水炮 最大傷害倍率增加", offset: 0, step: 0.1, maxLevel: 20, special: false },
+    { id: "flamer", label: "火焰噴射 最大傷害倍率增加", offset: 0, step: 0.1, maxLevel: 20, special: false },
 ] as const;
-export type OghamTalentKey = (typeof OGHAM_TALENT_FIELDS)[number]["key"];
+export type OghamOptionId = (typeof OGHAM_OPTIONS)[number]["id"];
+export interface OghamSlot {
+    type: "none" | "normal" | "special";
+    options: { id: OghamOptionId | "none"; level: number }[];
+}
+export const OGHAM_SLOT_COUNT = 5;
+export const OGHAM_OPTIONS_PER_SLOT = 3;
+/** 組合要 1 顆特殊 + 2 顆普通符文，所以有組合時特殊符文最多 3 顆 */
+export const oghamSpecialLimit = (combo: OghamComboId) => (combo === "none" ? OGHAM_SLOT_COUNT : 3);
+export const oghamOptionValue = (id: OghamOptionId, level: number) => {
+    const o = OGHAM_OPTIONS.find((x) => x.id === id)!;
+    return Math.round((o.offset + o.step * level) * 100) / 100;
+};
+
+/** 整理符文欄位：補滿 5 顆 × 3 詞條、清掉不合規的詞條（重複、普通符文放特殊詞條），特殊符文超過上限時從後面降為普通（keep 那顆保留） */
+export function normalizeOghamSlots(raw: unknown, combo: OghamComboId, keep = -1): OghamSlot[] {
+    const src = Array.isArray(raw) ? (raw as Partial<OghamSlot>[]) : [];
+    const types = Array.from({ length: OGHAM_SLOT_COUNT }, (_, i): OghamSlot["type"] => {
+        const type = src[i]?.type;
+        return type === "none" || type === "normal" || type === "special" ? type : i < 3 ? "special" : "normal";
+    });
+    let excess = types.filter((t) => t === "special").length - oghamSpecialLimit(combo);
+    for (let i = types.length - 1; i >= 0 && excess > 0; i--) {
+        if (i === keep || types[i] !== "special") continue;
+        types[i] = "normal";
+        excess--;
+    }
+    return types.map((type, i) => {
+        const used = new Set<string>();
+        const options = src[i]?.options;
+        return {
+            type,
+            options: Array.from({ length: OGHAM_OPTIONS_PER_SLOT }, (_, row) => {
+                const opt = Array.isArray(options) ? options[row] : undefined;
+                const def = OGHAM_OPTIONS.find((o) => o.id === opt?.id);
+                if (!opt || !def || type === "none" || (def.special && type !== "special") || used.has(def.id)) return { id: "none" as const, level: 1 };
+                used.add(def.id);
+                return { id: def.id, level: Number.isFinite(opt.level) ? Math.min(def.maxLevel, Math.max(1, Math.round(opt.level))) : 1 };
+            }),
+        };
+    });
+}
+
+/** 各詞條加總（%）；沒開符文版本時全部為 0 */
+export function calculateOghamTotals(s: AlchemySettings): Record<OghamOptionId, number> {
+    const totals = Object.fromEntries(OGHAM_OPTIONS.map((o) => [o.id, 0])) as Record<OghamOptionId, number>;
+    if (!s.oghamEnabled) return totals;
+    for (const slot of s.oghamSlots) for (const opt of slot.options) if (opt.id !== "none") totals[opt.id] += oghamOptionValue(opt.id, opt.level);
+    for (const o of OGHAM_OPTIONS) totals[o.id] += s.oghamProbe?.[o.id] ?? 0;
+    return totals;
+}
+
+/** 舊存檔填的是各詞條 % 合計：換成最少條數的詞條放進欄位 */
+function legacyOghamSlots(percents: Partial<Record<OghamOptionId, unknown>>, combo: OghamComboId): OghamSlot[] {
+    const slots = normalizeOghamSlots(Array.from({ length: OGHAM_SLOT_COUNT }, () => ({ type: "special" })), combo);
+    for (const o of OGHAM_OPTIONS) {
+        let rest = Number(percents[o.id]) || 0;
+        for (const slot of slots) {
+            const free = slot.options.find((x) => x.id === "none");
+            if (rest < o.step / 2) break;
+            if (!free || (o.special && slot.type !== "special")) continue;
+            free.id = o.id;
+            free.level = Math.min(o.maxLevel, Math.max(1, Math.round((rest - o.offset) / o.step)));
+            rest -= oghamOptionValue(o.id, free.level);
+        }
+    }
+    return slots;
+}
 
 /** 瑪奇魔法陣：和細工同區，每級加進技能倍率的 %（火焰噴射的魔法陣只加攻擊角度，不影響傷害） */
 export const MAGIC_CIRCLE_FIELDS = [
@@ -85,13 +160,13 @@ export const SPIRAL_CONDENSE: Record<number, { base: number; perImpact: number }
 };
 export const SPIRAL_CONDENSE_MAX_IMPACTS = 5;
 export function spiralCondenseMultiplier(s: AlchemySettings): number {
-    const c = s.oghamCombo.id === "condense" ? SPIRAL_CONDENSE[s.oghamCombo.level] : undefined;
+    const c = s.oghamEnabled && s.oghamCombo.id === "condense" ? SPIRAL_CONDENSE[s.oghamCombo.level] : undefined;
     return c ? c.base + c.perImpact * Math.min(Math.max(Math.round(s.oghamCombo.impacts), 1), SPIRAL_CONDENSE_MAX_IMPACTS) : 1;
 }
 
 /** 符文組合「化學狂歡：爆燃」5～9 級：後續爆炸合併成 1 段，倍率 = 50%（基礎 30% + 同步 20%）+ 此值，再 ×(能量 + 1)（倍率為台服玩家實測，能量比例由使用者 2026-12-25 決定） */
 export const CHEMICAL_BLAZE: Record<number, number> = { 5: 1.1, 6: 1.2, 7: 1.3, 8: 1.4, 9: 1.5 };
-export const chemicalBlazeBonus = (s: AlchemySettings) => (s.oghamCombo.id === "blaze" ? (CHEMICAL_BLAZE[s.oghamCombo.level] ?? 0) : 0);
+export const chemicalBlazeBonus = (s: AlchemySettings) => (s.oghamEnabled && s.oghamCombo.id === "blaze" ? (CHEMICAL_BLAZE[s.oghamCombo.level] ?? 0) : 0);
 
 /** 符文組合：5 格只放得下一組 */
 export const OGHAM_COMBOS = [
@@ -104,15 +179,13 @@ export const OGHAM_COMBO_LEVELS = [5, 6, 7, 8, 9];
 
 /**
  * 元素組合：每個結晶的最終傷害（地裂螺旋 水 20%、化學狂歡 火 3.75%（主目標，第一次與後續爆炸都吃）、召喚噩夢 土 5%）
- * 符文詞條「(X 鍊金術效果) 最終傷害倍率增加」每條最高：地裂螺旋 1%、化學狂歡／召喚噩夢 0.2%（台服 ogham.ts），最多 5 條
  */
-export const COMBO_META: Record<ArcaneId, { element: Element; perCrystal: number; effect: string; herb: string; oghamPerLine: number }> = {
-    spiral: { element: "water", perCrystal: 0.2, effect: "水鍊金術效果：技能最終傷害", herb: "魔力藥草", oghamPerLine: 1 },
-    chemical: { element: "fire", perCrystal: 0.0375, effect: "火鍊金術效果：主目標最終傷害", herb: "生命藥草", oghamPerLine: 0.2 },
-    nightmare: { element: "earth", perCrystal: 0.05, effect: "土鍊金術效果：技能最終傷害", herb: "基礎藥草", oghamPerLine: 0.2 },
+export const COMBO_META: Record<ArcaneId, { element: Element; perCrystal: number; effect: string; herb: string }> = {
+    spiral: { element: "water", perCrystal: 0.2, effect: "水鍊金術效果：技能最終傷害", herb: "魔力藥草" },
+    chemical: { element: "fire", perCrystal: 0.0375, effect: "火鍊金術效果：主目標最終傷害", herb: "生命藥草" },
+    nightmare: { element: "earth", perCrystal: 0.05, effect: "土鍊金術效果：技能最終傷害", herb: "基礎藥草" },
 };
 export const COMBO_MAX_CRYSTALS = 4;
-export const COMBO_OGHAM_LINES = 5;
 
 /** 遺物 0~10 級。地裂螺旋、化學狂歡：秘法部分 ×(1 + 說明數字 ÷ 10)，即每級 2%／3%（地裂 1、10 級，化學 3、5 級實測）；召喚噩夢：4 能量倍率 +5%／級 */
 export const RELIC_MAX_LEVEL = 10;
@@ -164,7 +237,6 @@ interface ComboSettings {
     crystals: number;
     elementHerb: boolean; // 屬性藥草 +10%
     mandrake: boolean; // 曼德拉草 +5%
-    oghamPercent: number;
 }
 
 export interface CritDamageSettings {
@@ -203,7 +275,9 @@ export interface AlchemySettings {
     cylinderPercent: number;
     masteryReforge: Record<Element, number>;
     reforge: Record<ReforgeKey, number>;
-    oghamTalent: Record<OghamTalentKey, number>; // 符文才能詞條 % 合計
+    oghamEnabled: boolean; // 符文版本：關閉時詞條與組合都不計
+    oghamSlots: OghamSlot[];
+    oghamProbe?: Partial<Record<OghamOptionId, number>>; // 只給傷害效益試算用的額外詞條 %，不存檔
     magicCircles: Record<MagicCircleKey, number>; // 瑪奇魔法陣等級 0~10，0 = 沒有
     oghamCombo: { id: OghamComboId; level: number; impacts: number }; // 符文組合、等級 5~9、凝聚的衝擊次數 1~5
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
@@ -234,7 +308,7 @@ export interface AlchemySettings {
     usage: Record<SkillId, number>;
 }
 
-const defaultCombo = (): ComboSettings => ({ crystals: 4, elementHerb: true, mandrake: true, oghamPercent: 0 });
+const defaultCombo = (): ComboSettings => ({ crystals: 4, elementHerb: true, mandrake: true });
 
 export function createDefaultSettings(): AlchemySettings {
     return {
@@ -248,7 +322,8 @@ export function createDefaultSettings(): AlchemySettings {
         cylinderPercent: 30,
         masteryReforge: { fire: 20, water: 20, wind: 0, earth: 0 },
         reforge: { waterCannon: 20, flamer: 0, flamerDuration: 15, heatBuster: 20, rain: 20 },
-        oghamTalent: { waterCannon: 0, flamer: 0, heatBuster: 0 },
+        oghamEnabled: true,
+        oghamSlots: normalizeOghamSlots(null, "none"),
         magicCircles: { waterCannon: 0, heatBuster: 0 },
         oghamCombo: { id: "none", level: 9, impacts: SPIRAL_CONDENSE_MAX_IMPACTS },
         heatBusterWeaponPercent: 300,
@@ -301,6 +376,13 @@ export function mergeSettings(data: unknown): AlchemySettings {
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     if (!OGHAM_COMBOS.some((o) => o.id === merged.oghamCombo.id)) merged.oghamCombo.id = "none";
     if (!OGHAM_COMBO_LEVELS.includes(merged.oghamCombo.level)) merged.oghamCombo.level = 9;
+    const legacy = data as { oghamSlots?: unknown; oghamTalent?: Record<string, unknown>; combo?: Partial<Record<ArcaneId, { oghamPercent?: unknown }>> } | null;
+    merged.oghamSlots = legacy?.oghamSlots
+        ? normalizeOghamSlots(legacy.oghamSlots, merged.oghamCombo.id)
+        : legacyOghamSlots(
+              { ...legacy?.oghamTalent, spiral: legacy?.combo?.spiral?.oghamPercent, chemical: legacy?.combo?.chemical?.oghamPercent, nightmare: legacy?.combo?.nightmare?.oghamPercent },
+              merged.oghamCombo.id,
+          );
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
     const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: { event?: unknown }; eventBuffs?: unknown } | null;
@@ -501,12 +583,11 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
 
     // ── 才能技能（不含暴擊、保護、額外傷害），秘法技能也借用 ──
     // 技能倍率 = 基礎 + 細工 + 符文才能詞條 + 魔法陣（同區相加）
-    const ratioBonus = (k: OghamTalentKey) => {
-        const og = OGHAM_TALENT_FIELDS.find((f) => f.key === k)!;
+    const ogham = calculateOghamTotals(s);
+    const ratioBonus = (k: "waterCannon" | "flamer" | "heatBuster") => {
         const circle = MAGIC_CIRCLE_FIELDS.find((f) => f.key === k);
-        const ogham = Math.min(Math.max(s.oghamTalent[k], 0), og.full * COMBO_OGHAM_LINES);
         const level = circle ? Math.min(Math.max(s.magicCircles[circle.key], 0), MAGIC_CIRCLE_MAX_LEVEL) : 0;
-        return (ogham + level * (circle?.perLevel ?? 0)) / 100;
+        return (ogham[k] + level * (circle?.perLevel ?? 0)) / 100;
     };
     const waterRatio = 0.607 + rf("waterCannon") * 0.006 + ratioBonus("waterCannon");
     const rainBonus = s.rain || s.resonance ? 0.2 + rf("rain") * 0.05 : 0;
@@ -543,7 +624,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const combo = (id: ArcaneId): Factor => {
         const c = s.combo[id];
         const meta = COMBO_META[id];
-        const effect = Math.min(Math.max(c.crystals, 0), COMBO_MAX_CRYSTALS) * meta.perCrystal + c.oghamPercent / 100;
+        const effect = Math.min(Math.max(c.crystals, 0), COMBO_MAX_CRYSTALS) * meta.perCrystal + ogham[id] / 100;
         const herb = (c.elementHerb ? 0.1 : 0) + (c.mandrake ? 0.05 : 0);
         // 1 + 藥草 + 效率（10% + 細工），水火土結晶數、藥草有無、土效率 19 都實測吻合（2026-10-27～29）
         const eff = 0.1 + s.masteryReforge[meta.element] * MASTERY_REFORGE_STEP[meta.element] * 2;
@@ -587,7 +668,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     push(
         "spiral",
         arcaneSkill("spiral", "水炮部分（5 集氣）", waterCannonCore, [{ label: "地裂螺旋倍率", value: 10.8, note: "1080%" }, fRelic("spiral")], condense),
-        "[水炮·(1+才能額外)·黑暗聚能 + 平均·1080%·遺物] × 凝聚 × 元素組合 × (1+武器)·(1+通用+秘法)",
+        `[水炮·(1+才能額外)·黑暗聚能 + 平均·1080%·遺物]${condense.length ? " × 凝聚" : ""} × 元素組合 × (1+武器)·(1+通用+秘法)`,
     );
 
     // 第一次爆炸 = 高壓火爆 + 平均 × 900%；後續爆炸 (能量 + 1) 段，每段 = 高壓火爆 + 平均 × 900% × 50%；遺物都乘平均部分、都吃火效果
@@ -608,7 +689,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
             ...arcaneSkill("chemical", "第一次爆炸：高壓火爆部分", heatBusterCore(alchSpent), [fChemicalRatio, fRelic("chemical")], [], spentAvg, "第一次爆炸：平均部分"),
             ...arcaneSkill("chemical", "後續爆炸：高壓火爆部分", heatBusterCore(alchSpent), [fFollowUpAvg, fRelic("chemical")], [fFollowUpHits], spentAvg, "後續爆炸：平均部分"),
         ],
-        "第一次爆炸 [高壓火爆·(1+才能額外)·黑暗聚能 + 平均·900%·遺物] + 後續 (能量+1) 段 × [高壓火爆·(1+才能額外)·黑暗聚能 + 平均·900%·50%·遺物]，各 × 元素組合 × (1+武器)·(1+通用+秘法)",
+        `第一次爆炸 [高壓火爆·(1+才能額外)·黑暗聚能 + 平均·900%·遺物] + 後續 ${blaze ? "1 段（爆燃）× (能量+1)" : "(能量+1) 段"} × [高壓火爆·(1+才能額外)·黑暗聚能 + 平均·900%·${pct(CHEMICAL_FOLLOW_UP_AVG_RATIO + blaze)}·遺物]，各 × 元素組合 × (1+武器)·(1+通用+秘法)`,
     );
 
     // (火焰噴射 5 集氣 × 段數 + 平均) × 額外傷害值倍率；段數 5（10-24）與 8.6（持續時間 18 級）都實測吻合，平均部分不乘段數
@@ -689,27 +770,48 @@ export interface EfficiencyRow {
     equivalentAlch: number;
 }
 
-/** 傷害效益：在目前設定上把各項加 1 單位，量總輸出增幅，換算成「四屬性面板鍊金術傷害各 +N」 */
+/** 開關類項目的單位文字 */
+export const EFFICIENCY_TOGGLE_UNIT = "開關";
+type Tweak = (c: AlchemySettings) => void;
+/** 在複製的設定上試改，量總輸出增幅（比例）；base = 目前總輸出，要大於 0 */
+function outputGain(s: AlchemySettings, base: number, tweak: Tweak): number {
+    const c = mergeSettings(JSON.parse(JSON.stringify(s)));
+    tweak(c);
+    return calculateTotalOutput(c) / base - 1;
+}
+/** 面板鍊金術傷害 +1 的增幅：取 +1 與 −1 較小的一邊，避開觸媒效應每 500 平均 +1% 的跳階 */
+function alchUnitGain(s: AlchemySettings, base: number, els: Element[] = ELEMENTS): number {
+    const shift = (n: number) => outputGain(s, base, (c) => els.forEach((e) => (c.alchDamage[e] += n)));
+    return Math.min(shift(1), -shift(-1));
+}
+
+/**
+ * 傷害效益：在目前設定上把各項加 1 單位，量總輸出增幅，換算成「四屬性面板鍊金術傷害各 +N」。
+ * 開關只列目前沒開的，量整組切換後的淨值（要害貫通會失去狀態支援、換套裝會失去原套裝），所以可能是負的。
+ */
 export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
     const base = calculateTotalOutput(s);
     if (base <= 0) return [];
-    const gain = (tweak: (c: AlchemySettings) => void) => {
-        const c = mergeSettings(JSON.parse(JSON.stringify(s)));
-        tweak(c);
-        return calculateTotalOutput(c) / base - 1;
-    };
-    const unitGain = gain((c) => ELEMENTS.forEach((e) => (c.alchDamage[e] += 1)));
-    const items: { id: string; group: string; label: string; unit: string; can: boolean; tweak: (c: AlchemySettings) => void }[] = [
-        { id: "alchAll", group: "鍊金術傷害", label: "四屬性鍊金術傷害", unit: "+1", can: true, tweak: (c) => ELEMENTS.forEach((e) => (c.alchDamage[e] += 1)) },
-        ...ELEMENTS.map((e) => ({ id: `alch-${e}`, group: "鍊金術傷害", label: `${ELEMENT_LABELS[e]}鍊金術傷害`, unit: "+1", can: true, tweak: (c: AlchemySettings) => (c.alchDamage[e] += 1) })),
-        { id: "critRate", group: "暴擊", label: "暴擊率", unit: "+1%", can: s.crit.panelRatePercent < 100, tweak: (c) => (c.crit.panelRatePercent += 1) },
+    const gain = (tweak: Tweak) => outputGain(s, base, tweak);
+    const unitGain = alchUnitGain(s, base);
+    const toggle = (id: string, group: string, label: string, on: boolean, tweak: Tweak) => ({ id, group, label, unit: EFFICIENCY_TOGGLE_UNIT, can: !on, tweak });
+    const t = s.talentSources;
+    const items: { id: string; group: string; label: string; unit: string; can: boolean; tweak: Tweak; delta?: number }[] = [
+        { id: "alchAll", group: "鍊金術傷害", label: "四屬性鍊金術傷害", unit: "+1", can: true, tweak: () => {}, delta: unitGain },
+        ...ELEMENTS.map((e) => ({ id: `alch-${e}`, group: "鍊金術傷害", label: `${ELEMENT_LABELS[e]}鍊金術傷害`, unit: "+1", can: true, tweak: () => {}, delta: alchUnitGain(s, base, [e]) })),
+        { id: "critRate", group: "暴擊", label: "暴擊率上限", unit: "+1%", can: calculateCritRatePercent(s) < 100, tweak: (c) => (c.crit.panelRatePercent += 1) },
         { id: "critDamage", group: "暴擊", label: "暴擊傷害", unit: "+1%", can: true, tweak: (c) => (c.critDamage.other += 1) },
+        { id: "reformR", group: "暴擊", label: "武器特殊改造 R", unit: "+1 階", can: s.critDamage.reformR < CYLINDER_REFORM_R_STAGES, tweak: (c) => (c.critDamage.reformR += 1) },
         { id: "weapon", group: "額外傷害", label: "武器額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.weaponMain += 1) },
         { id: "general", group: "額外傷害", label: "通用額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.general += 1) },
         { id: "talent", group: "額外傷害", label: "才能額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.talent += 1) },
         { id: "arcane", group: "額外傷害", label: "秘法額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.arcane += 1) },
+        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.awakeningLevel < ARCANA_AWAKENING_MAX_LEVEL, tweak: (c) => (c.awakeningLevel += 1) },
         { id: "independent", group: "額外傷害", label: "獨立加成", unit: "+1%", can: true, tweak: (c) => (c.independent.otherPercent += 1) },
         { id: "dark", group: "裝備", label: "黑暗聚能", unit: "+1 級", can: s.darkCondensation < DARK_CONDENSATION_MAX_LEVEL, tweak: (c) => (c.darkCondensation += 1) },
+        { id: "pierce", group: "裝備", label: "銳利等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
+        toggle("s50", "裝備", "聚能 S50 高壓火爆傷害 +300%", s.heatBusterWeaponPercent > 0, (c) => (c.heatBusterWeaponPercent = 300)),
+        toggle("cylinder", "裝備", "換成四屬性鋼瓶（×1.30）", s.cylinderPercent >= 30, (c) => (c.cylinderPercent = 30)),
         ...ELEMENTS.map((e) => ({
             id: `mastery-${e}`,
             group: "裝備",
@@ -719,6 +821,14 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
             tweak: (c: AlchemySettings) => (c.masteryReforge[e] += 1),
         })),
         ...REFORGE_FIELDS.map((f) => ({ id: `reforge-${f.key}`, group: "技能細工", label: f.label, unit: "+1 級", can: s.reforge[f.key] < f.max, tweak: (c: AlchemySettings) => (c.reforge[f.key] += 1) })),
+        ...MAGIC_CIRCLE_FIELDS.map((f) => ({
+            id: `circle-${f.key}`,
+            group: "瑪奇魔法陣",
+            label: f.label,
+            unit: "+1 級",
+            can: s.magicCircles[f.key] < MAGIC_CIRCLE_MAX_LEVEL,
+            tweak: (c: AlchemySettings) => (c.magicCircles[f.key] += 1),
+        })),
         ...(["spiral", "chemical", "nightmare"] as ArcaneId[]).map((id) => ({
             id: `relic-${id}`,
             group: "穆利亞斯的遺物",
@@ -727,14 +837,80 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
             can: s.relic[id] < RELIC_MAX_LEVEL,
             tweak: (c: AlchemySettings) => (c.relic[id] += 1),
         })),
+        ...OGHAM_COMBOS.filter((o) => o.id !== "none").map((o) =>
+            toggle(`combo-${o.id}`, "符文組合", `${o.label}（${s.oghamCombo.level} 級）`, !s.oghamEnabled || s.oghamCombo.id === o.id, (c) => {
+                c.oghamCombo.id = o.id;
+                c.oghamSlots = normalizeOghamSlots(c.oghamSlots, o.id);
+            }),
+        ),
+        ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, s.equipSet === o.id, (c) => (c.equipSet = o.id))),
+        toggle("set-water", "套裝效果", "水炮強化 +15%", s.sets.waterCannon, (c) => (c.sets.waterCannon = true)),
+        toggle("set-flamer", "套裝效果", "火焰噴射強化 +15%", s.sets.flamer, (c) => (c.sets.flamer = true)),
+        toggle("set-vital", "套裝效果", "要害貫通強化（15% → 18%）", s.sets.vitalPierce, (c) => (c.sets.vitalPierce = true)),
+        toggle("set-combo", "套裝效果", "連續攻擊發動機率 6%", s.comboStrike.chanceSet, (c) => (c.comboStrike.chanceSet = true)),
+        { id: "battlefield", group: "鍊金術傷害 buff", label: "活潑板（鍊金術傷害增加）", unit: "+1%", can: true, tweak: (c) => (c.attackBuff.battlefieldPercent += 1) },
+        toggle("status", "鍊金術傷害 buff", "狀態支援（+12%）", s.attackBuff.statusSupport, (c) => (c.attackBuff.statusSupport = true)),
+        toggle("gather", "鍊金術傷害 buff", "力量團聚（+15%）", s.attackBuff.strengthGather, (c) => (c.attackBuff.strengthGather = true)),
+        toggle("potion", "鍊金術傷害 buff", "攻擊力藥水（×1.2）", s.attackBuff.potion, (c) => (c.attackBuff.potion = true)),
+        toggle("resonance", "鍊金術傷害 buff", "屬性共鳴（×1.03）", s.resonance, (c) => (c.resonance = true)),
+        toggle("hamster", "鍊金術傷害 buff", `寵物加成：倉鼠（+${HAMSTER_ALCH_DAMAGE}）`, s.tempAlch.hamster, (c) => (c.tempAlch.hamster = true)),
+        toggle("catalyst", "其他開關", "觸媒效應", s.catalyst, (c) => (c.catalyst = true)),
+        toggle("wave", "其他開關", "元素波動（高壓火爆 +25%）", s.elementWave, (c) => (c.elementWave = true)),
+        toggle("rain", "其他開關", "造雨", s.rain, (c) => (c.rain = true)),
+        toggle("vital", "其他開關", `要害貫通（+${alchemyVitalPiercePercent(s)}%、銳利 +1，狀態支援失效）`, s.independent.vitalPierce, (c) => (c.independent.vitalPierce = true)),
+        toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
+        toggle("service", "其他開關", "優質戰鬥服務（+1%）", s.independent.battleService, (c) => (c.independent.battleService = true)),
+        toggle("sense", "其他開關", "名匠的感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
+        toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", t.radica, (c) => (c.talentSources.radica = true)),
+        toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", s.spiritWeakness, (c) => (c.spiritWeakness = true)),
+        toggle("berserk", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", t.spiritBerserk, (c) => (c.talentSources.spiritBerserk = true)),
+        toggle("transform", "其他開關", "精靈武器 實體化（才能額外 +10%）", t.spiritTransform, (c) => (c.talentSources.spiritTransform = true)),
+        toggle("transformPlus", "其他開關", "實體化增益效果強化（才能額外再 +15%）", t.spiritTransformEnhance, (c) => (c.talentSources.spiritTransformEnhance = true)),
+        toggle("crown", "其他開關", "不完美的空想王冠（秘法額外 +3%）", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true)),
     ];
     return items
         .filter((it) => it.can)
         .map((it) => {
-            const delta = gain(it.tweak);
+            const delta = it.delta ?? gain(it.tweak);
             return { id: it.id, group: it.group, label: it.label, unit: it.unit, delta, equivalentAlch: unitGain > 0 ? delta / unitGain : 0 };
         })
-        .filter((r) => r.delta > 0);
+        .filter((r) => Math.abs(r.delta) > 1e-9);
+}
+
+export interface OghamEfficiencyRow {
+    id: string;
+    label: string;
+    note: string;
+    maxLevel: number;
+    /** 再加 1 級／一條滿級的總輸出增幅（比例），與相當多少四屬性面板鍊金術傷害 */
+    levelDelta: number;
+    levelAlch: number;
+    maxDelta: number;
+    maxAlch: number;
+}
+/** 符文詞條效益：在目前設定上再加 1 級／再加一條滿級 */
+export function calculateOghamEfficiency(s: AlchemySettings): OghamEfficiencyRow[] {
+    const base = s.oghamEnabled ? calculateTotalOutput(s) : 0;
+    if (base <= 0) return [];
+    const unitGain = alchUnitGain(s, base);
+    const row = (id: string, label: string, note: string, maxLevel: number, levelDelta: number, maxDelta: number): OghamEfficiencyRow => ({
+        id,
+        label,
+        note,
+        maxLevel,
+        levelDelta,
+        maxDelta,
+        levelAlch: unitGain > 0 ? levelDelta / unitGain : 0,
+        maxAlch: unitGain > 0 ? maxDelta / unitGain : 0,
+    });
+    const probe = (id: OghamOptionId, amount: number) => outputGain(s, base, (c) => (c.oghamProbe = { [id]: amount }));
+    return [
+        ...OGHAM_OPTIONS.map((o) => row(o.id, o.label, o.special ? "特殊符文" : "", o.maxLevel, probe(o.id, o.step), probe(o.id, oghamOptionValue(o.id, o.maxLevel)))),
+        ...ELEMENTS.map((e) => {
+            const unit = alchUnitGain(s, base, [e]);
+            return row(`alch-${e}`, `${ELEMENT_LABELS[e]}屬性鍊金術傷害增加`, "", 10, unit, unit * 10);
+        }),
+    ];
 }
 
 // ── A／B 取捨曲線圖 ──
