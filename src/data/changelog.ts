@@ -17,6 +17,7 @@ export interface TodoItem {
 
 export const announcements: Announcement[] = [
     { date: "2026-12-27", type: "new", text: "新增 人偶傷害計算器：旋律人偶師各幕與秘法技能的最大傷害、裝備比較與傷害效益（依玩家實測，可套用目標保護與銳利）" },
+    { date: "2026-12-21", type: "new", text: "首頁與側邊欄新增搜尋功能：輸入名稱或關鍵字就能找到工具（例如：洗詞條、月餅），並重新整理功能分類" },
     { date: "2026-12-18", type: "update", text: "聖盾騎士／魔法傷害計算器：新增日月效果（太陽／月亮／日蝕），依攻擊頻率換算平均覆蓋率與加成" },
     { date: "2026-12-13", type: "update", text: "魔法陣查詢：依台服資料更新" },
     { date: "2026-12-13", type: "new", text: "符文查詢：組合技新增推薦詞條（依 kidmaoTV 影片與陸服玩家整理），會記住所選祕法並同步到帳號" },
@@ -68,7 +69,15 @@ export const announcements: Announcement[] = [
 ];
 
 export const todoItems: TodoItem[] = [
-    { title: "頂裝差距", status: "in_progress", path: "/gear-gap" },
-    { title: "普洛貓計算機整合", status: "planned" },
-    { title: "名片系統", status: "planned" },
+    { title: "更新歐甘 V2", status: "planned" },
+    { title: "更新資料到對應功能", status: "planned", note: "G28 副本獎勵" },
+    { title: "之後隨緣更新", status: "planned" },
+];
+
+/** 向玩家徵求的內容，清空就不顯示該區塊 */
+export const requests: { title: string; text: string }[] = [
+    {
+        title: "徵稿：一分鐘技能使用次數",
+        text: "隨著覺醒系統實裝，有了新的輸出循環。在此徵求各祕法常態輸出時，一分鐘內各技能的使用次數，作為計算機的樣板。",
+    },
 ];

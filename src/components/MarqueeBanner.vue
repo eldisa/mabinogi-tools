@@ -4,6 +4,7 @@ import { ref } from "vue";
 const MESSAGES = [
     { text: "符文詞條不知道洗什麼？快點進歐甘符文看看", to: "/ogham" },
     { text: "不知道詞條有多好洗？快點進歐甘符文模擬器證明你的歐洲皇室血統", to: "/ogham-simulator" },
+    { text: "徵求各祕法一分鐘技能使用次數，幫計算機做樣板！", to: "/changelog" },
 ];
 const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
 const SECONDS_PER_CHAR = 0.25; // 依字數計算動畫時長，文案變長時捲動速度不變
