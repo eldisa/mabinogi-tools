@@ -19,11 +19,13 @@ const ARCANA_OPTIONS = [
     { value: "elemental_knight", label: "元素騎士 (魔劍) — 裝備近距離才能武器 大傷+200" },
     { value: "soul_binder", label: "縛魂者 (黑魔) — 魔法攻擊+250" },
     { value: "arcane_ranger", label: "秘術遊俠 (弓鋼) — 裝備弓/弩 大傷+100" },
-    { value: "bard_sacred", label: "聖詠者 — 魔法攻擊+200、音樂效果+3、音樂持續時間+180秒" },
+    { value: "bard_sacred", label: "聖詠者 — 魔法攻擊+200、音樂效果+3、音樂持續時間+300秒" },
     { value: "holy_guard", label: "聖盾守衛" },
     { value: "burst_lancer", label: "爆裂槍兵 — 裝備騎槍 大傷+200" },
     { value: "phantom_gunner", label: "幻變槍手 — 裝備雙槍 大傷+100、暴傷+5%" },
     { value: "forbidden_alchemist", label: "禁忌鍊金士 — 4屬鍊金+200" },
+    { value: "melody_marionettist", label: "旋律人偶師 — 裝備樂器" },
+    { value: "fury_fighter", label: "狂怒鬥士" },
 ];
 
 const ARMOR_TYPE_OPTIONS = [
@@ -76,15 +78,18 @@ const STATS = [
 
 type StatKey   = (typeof STATS)[number]["key"];
 
-const STAT_SELF_MAX = 2650; // 版本上限，需版本更新時調整
+const STAT_SELF_MAX = 2750; // 版本上限（除智力外）
+const STAT_INT_MAX  = 2719; // 智力上限（遊戲 bug，尚未修復）
 const STAT_ECHO_MAX = 130;
+
+const statSelfMax = (key: StatKey) => key === "int" ? STAT_INT_MAX : STAT_SELF_MAX;
 
 // Self defaults: str/dex/int/will/luk = cap, hp/mp/sp = 5000
 const HP_DEFAULT = 5000;
 const statsTable = reactive(
     Object.fromEntries(STATS.map(s => [
         s.key,
-        ["hp", "mp", "sp"].includes(s.key) ? HP_DEFAULT : STAT_SELF_MAX,
+        ["hp", "mp", "sp"].includes(s.key) ? HP_DEFAULT : statSelfMax(s.key as StatKey),
     ]))
 ) as Record<StatKey, number>;
 
@@ -216,6 +221,8 @@ const arcanaAbilityFilter = computed(() => {
         case "holy_guard":
         case "burst_lancer":
         case "phantom_gunner":
+        case "melody_marionettist":
+        case "fury_fighter":
             return "attack_max";
         default:
             return "";
@@ -288,8 +295,10 @@ const ARCANA_JOB_MAP: Record<string, string> = {
     bard_sacred:         "聖詠者",
     holy_guard:          "聖盾守衛",
     burst_lancer:        "爆裂槍兵",
-    phantom_gunner:      "幻變槍手",
-    forbidden_alchemist: "禁忌煉金士",
+    phantom_gunner:       "幻變槍手",
+    forbidden_alchemist:  "禁忌煉金士",
+    melody_marionettist:  "旋律人偶師",
+    fury_fighter:         "狂怒鬥士",
 };
 
 const arcanaSkillOptions = computed(() => {
@@ -536,6 +545,8 @@ const ARCANA_WEAPON_MAP: Record<
     burst_lancer: { base: ["lance"], raceForbidden: ["elf"] },
     phantom_gunner: { base: ["dualgun"] },
     holy_guard: { base: ["oh_sword", "oh_axe", "oh_blunt"], giant: ["th_sword"] },
+    melody_marionettist: { base: ["instrument"] },
+    fury_fighter: { base: ["oh_sword", "oh_axe", "oh_blunt", "th_sword", "th_axe", "th_blunt", "knuckle"] },
     elemental_knight: {
         base: ["oh_sword", "oh_axe", "oh_blunt", "th_sword", "th_axe", "th_blunt"],
         giant: ["giant_th_sword_sh", "dualwield_blunt"],
@@ -682,8 +693,8 @@ watch([arcana, race], () => {
 // Auto-set armor type based on arcana
 watch(arcana, (val) => {
     if (!val) return;
-    if (val === "soul_binder") armorType.value = "cloth";
-    else if (val === "holy_guard") armorType.value = "heavy";
+    if (val === "soul_binder" || val === "melody_marionettist") armorType.value = "cloth";
+    else if (val === "holy_guard" || val === "fury_fighter") armorType.value = "heavy";
     else armorType.value = "light";
 });
 watch([weaponType, arcana, race], () => {
@@ -946,7 +957,7 @@ function setAllHolyWaterMax() {
 const relicForArcana = computed(() => {
     if (!arcana.value) return "";
     if (arcana.value === "soul_binder" || arcana.value === "bard_sacred") return "int_cape";
-    if (arcana.value === "forbidden_alchemist") return "";
+    if (arcana.value === "forbidden_alchemist" || arcana.value === "melody_marionettist") return "";
     return "str_axe"; // all physical arcanas
 });
 
@@ -1122,11 +1133,35 @@ const totalStats = computed(() => {
     const add = (id: string, v: number) => { const k = toCanon(id); m.set(k, (m.get(k) ?? 0) + v); };
 
     // 能力值
-    add("STR", statTotal("str"));
-    add("DEX", statTotal("dex"));
-    add("INT", statTotal("int"));
-    add("WIL", statTotal("will"));
-    add("LUK", statTotal("luk"));
+    const _str  = statTotal("str");
+    const _dex  = statTotal("dex");
+    const _int  = statTotal("int");
+    const _will = statTotal("will");
+    add("STR",  _str);
+    add("DEX",  _dex);
+    add("INT",  _int);
+    add("WIL",  _will);
+    add("LUK",  statTotal("luk"));
+
+    // 能力值 → 傷害轉換
+    switch (arcana.value) {
+        case "elemental_knight":
+        case "burst_lancer":
+        case "holy_guard":
+            add("attack_max", Math.floor(_str / 2.5)); break;
+        case "soul_binder":
+        case "bard_sacred":
+            add("magic_attack", Math.floor(_int / 4)); break;
+        case "arcane_ranger":
+            add("attack_max", Math.floor(_dex / 2.5)); break;
+        case "phantom_gunner": // 幻變槍手 4智力/力量 = 1最大傷害
+            add("attack_max", Math.floor(_str / 4) + Math.floor(_int / 4)); break;
+        case "melody_marionettist": // 旋律人偶師 3.5敏捷/力量 = 1最大傷害
+            add("attack_max", Math.floor(_dex / 3.5) + Math.floor(_str / 3.5)); break;
+        case "fury_fighter": // 狂怒鬥士 2.5意志 = 1最大傷害
+            add("attack_max", Math.floor(_will / 2.5)); break;
+        // forbidden_alchemist: 公式待研究，暫略
+    }
 
     // 秘法 bonuses
     for (const [k, v] of ARCANA_BONUSES_MAP[arcana.value] ?? []) add(k, v);
@@ -1171,6 +1206,24 @@ const totalStats = computed(() => {
     if (spCrt) add("critical_damage", spCrt);
     if (spExt) add("bonus_damage",    spExt);
     if (spMus) add("music_buff_bonus", spMus);
+
+    // 稱號
+    for (const titleId of [title1.value, title2.value]) {
+        if (!titleId) continue;
+        const td = TITLE_LIST.find(t => t.id === titleId);
+        if (!td) continue;
+        for (const [k, v] of Object.entries(td.effects)) { if (v) add(k, v); }
+    }
+
+    // 娃娃包
+    for (const bagId of [dollBag1.value, dollBag2.value, dollBag3.value]) {
+        if (!bagId) continue;
+        const bag = (dollBagsData as any[]).find(d => String(d.id) === bagId);
+        if (!bag) continue;
+        for (const eff of (bag.effects ?? []) as { key: string; value: number }[]) {
+            if (eff.value) add(eff.key, eff.value);
+        }
+    }
 
     // 訓練所徽章
     for (const [k, v] of BADGE_EFF[badgeType.value] ?? []) add(k, v);
@@ -1229,6 +1282,39 @@ const displayStatsByCategory = computed(() => {
 
 const CATEGORY_ORDER = ["基本能力值", "攻擊", "防禦", "人偶", "特殊", "其他"];
 
+// ── 現在面板 ─────────────────────────────────────────────────
+// 使用者直接填遊戲內讀到的面板數字，用來計算與頂裝的差距
+const CURRENT_PANEL_FIELDS = [
+    { key: "attack_max",         label: "最大傷害",           unit: ""  },
+    { key: "magic_attack",       label: "魔法攻擊力",         unit: ""  },
+    { key: "all_alchemy_damage", label: "4大屬性鍊金術傷害",  unit: ""  },
+    { key: "critical_damage",    label: "暴擊傷害",           unit: "%" },
+    { key: "bonus_damage",       label: "額外傷害",           unit: "%" },
+    { key: "music_buff_bonus",   label: "音樂效果",           unit: ""  },
+] as const;
+
+const currentPanel = reactive<Record<string, number | undefined>>(
+    Object.fromEntries(CURRENT_PANEL_FIELDS.map(f => [f.key, undefined]))
+);
+
+const hasCurrentPanel = computed(() =>
+    Object.values(currentPanel).some(v => v !== undefined && v !== null)
+);
+
+// 依秘法決定顯示哪些現在面板欄位（只顯示和自己有關的傷害類型）
+const currentPanelFields = computed(() => {
+    const isDmg    = !arcanaIsAlchemy.value && !arcanaIsMagic.value && arcana.value !== "bard_sacred";
+    const isMagic  = arcanaIsMagic.value || arcana.value === "bard_sacred";
+    const isAlch   = arcanaIsAlchemy.value;
+    return CURRENT_PANEL_FIELDS.filter(f => {
+        if (f.key === "attack_max")         return isDmg;
+        if (f.key === "magic_attack")       return isMagic || !isDmg; // 非物理秘法顯示
+        if (f.key === "all_alchemy_damage") return isAlch;
+        if (f.key === "music_buff_bonus")   return arcana.value === "bard_sacred";
+        return true; // critical_damage, bonus_damage 永遠顯示
+    });
+});
+
 // ── Save / Load ─────────────────────────────────────────────
 const STORAGE_KEY = "gear_gap_presets_v1";
 
@@ -1275,6 +1361,7 @@ function snapshot(): Record<string, unknown> {
         mooncakeLevels: JSON.parse(JSON.stringify(mooncakeLevels)),
         titleFilterAbilities: [...titleFilterAbilities.value],
         titleWeights: JSON.parse(JSON.stringify(titleWeights)),
+        currentPanel: JSON.parse(JSON.stringify(currentPanel)),
     };
 }
 
@@ -1335,6 +1422,7 @@ function loadPreset(idx: number) {
     Object.assign(mooncakeLevels, d.mooncakeLevels ?? {});
     if ("titleFilterAbilities" in d) titleFilterAbilities.value = (d.titleFilterAbilities as string[]);
     if ("titleWeights" in d)        Object.assign(titleWeights, d.titleWeights);
+    if ("currentPanel" in d)        Object.assign(currentPanel, d.currentPanel);
 }
 
 function deletePreset(idx: number) {
@@ -1520,7 +1608,7 @@ function fmtDate(ts: number): string {
                 <!-- ② 能力值 -->
                 <el-tab-pane label="能力值" :disabled="!basicSettingsComplete">
                     <div class="pt-3 pb-1 text-xs text-gray-500">
-                        自身上限 {{ STAT_SELF_MAX.toLocaleString() }}
+                        自身上限 {{ STAT_SELF_MAX.toLocaleString() }}（智力 {{ STAT_INT_MAX.toLocaleString() }}，遊戲 bug）
                     </div>
                     <div class="pt-1 overflow-x-auto">
                         <table class="w-full text-sm border-collapse">
@@ -1539,7 +1627,7 @@ function fmtDate(ts: number): string {
                                         <el-input-number
                                             v-model="statsTable[stat.key]"
                                             :min="0"
-                                            :max="['hp','mp','sp'].includes(stat.key) ? undefined : STAT_SELF_MAX"
+                                            :max="['hp','mp','sp'].includes(stat.key) ? undefined : statSelfMax(stat.key as StatKey)"
                                             controls-position="right"
                                             size="small"
                                             class="stat-input"
@@ -2114,8 +2202,31 @@ function fmtDate(ts: number): string {
 
                 <!-- ⑨ 總和 -->
                 <el-tab-pane label="總和" :disabled="!basicSettingsComplete">
-                    <div class="pt-4">
-                        <p class="text-xs text-gray-500 mb-4">整合所有欄位（能力值、秘法、賦予、聖水、農場、硬幣、套裝、遺物等），不含稱號與娃娃包</p>
+                    <div class="pt-4 space-y-4">
+
+                        <!-- 現在面板輸入 -->
+                        <div class="rounded-xl border border-gray-700 bg-gray-800/60 p-4">
+                            <p class="text-xs text-gray-400 font-semibold mb-3">現在面板 <span class="text-gray-600 font-normal">（直接填遊戲內面板數字，算出與頂裝差距）</span></p>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <div
+                                    v-for="f in currentPanelFields"
+                                    :key="f.key"
+                                >
+                                    <p class="text-xs text-gray-400 mb-1">{{ f.label }}</p>
+                                    <el-input-number
+                                        v-model="currentPanel[f.key]"
+                                        :min="0"
+                                        :placeholder="f.unit ? '輸入 %' : '輸入數值'"
+                                        controls-position="right"
+                                        size="small"
+                                        class="w-full"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 總和 / 差距表格 -->
+                        <p class="text-xs text-gray-500">整合所有欄位（能力值、秘法、賦予、聖水、農場、硬幣、套裝、遺物、稱號、娃娃包等）</p>
                         <div v-if="displayStats.length === 0" class="text-gray-600 text-sm py-4">
                             尚未輸入任何資料
                         </div>
@@ -2129,6 +2240,14 @@ function fmtDate(ts: number): string {
                                         {{ cat }}
                                     </p>
                                     <table class="w-full text-sm">
+                                        <thead v-if="hasCurrentPanel">
+                                            <tr class="text-xs text-gray-600">
+                                                <th class="text-left py-1 font-normal"></th>
+                                                <th class="text-right py-1 font-normal">頂裝</th>
+                                                <th class="text-right py-1 font-normal">現在</th>
+                                                <th class="text-right py-1 font-normal">差距</th>
+                                            </tr>
+                                        </thead>
                                         <tbody>
                                             <tr
                                                 v-for="row in displayStatsByCategory.get(cat)"
@@ -2142,6 +2261,20 @@ function fmtDate(ts: number): string {
                                                 >
                                                     {{ row.value > 0 ? '+' : '' }}{{ row.value }}{{ row.unit }}
                                                 </td>
+                                                <template v-if="hasCurrentPanel && currentPanel[row.key] !== undefined">
+                                                    <td class="py-1 text-right tabular-nums text-gray-400 pl-2">
+                                                        {{ currentPanel[row.key] }}{{ row.unit }}
+                                                    </td>
+                                                    <td class="py-1 text-right font-bold tabular-nums pl-2"
+                                                        :class="(row.value - (currentPanel[row.key] ?? 0)) > 0 ? 'text-emerald-400' : 'text-gray-600'"
+                                                    >
+                                                        {{ row.value - (currentPanel[row.key] ?? 0) > 0 ? '+' : '' }}{{ row.value - (currentPanel[row.key] ?? 0) }}{{ row.unit }}
+                                                    </td>
+                                                </template>
+                                                <template v-else-if="hasCurrentPanel">
+                                                    <td class="py-1 text-right text-gray-700 pl-2">—</td>
+                                                    <td class="py-1 text-right text-gray-700 pl-2">—</td>
+                                                </template>
                                             </tr>
                                         </tbody>
                                     </table>
