@@ -5,13 +5,13 @@ import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
     COMBO_CARD_OPTIONS,
-    CRESCENDO_PERCENT,
     EFFICIENCY_TOGGLE_UNIT,
-    ENSEMBLE_PERCENT,
     EVENT_BUFF_STATS,
     HANDLES,
     MAGIC_CIRCLE_MAX_LEVEL,
     MARIONETTE_TRADEOFF,
+    OGHAM_COMBOS,
+    OGHAM_COMBO_LEVELS,
     OGHAM_FIELDS,
     REFORGE_MAX_LEVEL,
     RELIC_FIELDS,
@@ -130,6 +130,12 @@ const transformation = computed(() => {
     const id = CHARACTER_BUILDS.find((b) => b.id === settings.characterBuildId)?.transformationId;
     return TRANSFORMATION_OPTIONS.find((t) => t.id === id) ?? TRANSFORMATION_OPTIONS[0];
 });
+const oghamCombo = computed(() => OGHAM_COMBOS.find((c) => c.id === settings.oghamCombo.id));
+const OGHAM_COMBO_HINTS = {
+    crescendo: "以疊滿 3 層計：(採計比例 + 每層 %) × 3。8 級疊滿已實測，其他等級依遊戲說明。",
+    ensemble: "9 級已實測，5～8 級依遊戲說明。冷卻由 4 秒變 8 秒，比較輸出時請把重拍的使用次數減半。",
+    trap: "持續 3 秒、每秒 1 下，以 3 下全中計。台服尚未開放，依韓服說明計算，未實測。冷卻同樣是 10 秒，使用次數不用改。",
+};
 const race = computed(() => raceSkillInfo(settings));
 const dirty = computed(() => calculateDirty(settings));
 const comboStrike = computed(() => marionetteComboStrike(settings));
@@ -221,7 +227,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         </label>
                         <el-checkbox v-model="settings.raceSkill" :disabled="!race.percent">種族特殊技能 {{ race.skillName }}（{{ race.description }}{{ race.percent ? "" : "，人偶術不適用" }}）</el-checkbox>
 
-                        <h2 class="section">髒髒最大傷害（面板不會顯示的加成）</h2>
+                        <h2 class="section">髒髒最大傷害</h2>
                         <el-checkbox v-model="settings.dirty.included">面板最大傷害已計入以下加成（不重複計算）</el-checkbox>
                         <el-checkbox-group v-model="settings.dirty.petIds" :disabled="settings.dirty.included" aria-label="寵物加成">
                             <el-checkbox v-for="p in PET_BONUS_OPTIONS" :key="p.id" :value="p.id">{{ p.label }}（+{{ p.bonus }}）</el-checkbox>
@@ -510,23 +516,18 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <span class="label">{{ f.label }}</span>
                             <el-input-number v-model="settings.ogham[f.key]" :min="0" :max="99999" :value-on-clear="0" size="small" :aria-label="`${f.label} 歐甘詞條合計 %`" />
                         </label>
-                        <h2 class="section">歐甘組合技</h2>
-                        <label class="row">
-                            <span class="label">間奏斬擊：漸強</span>
-                            <el-select v-model="settings.crescendoLevel" size="small" style="width: 150px" aria-label="間奏斬擊：漸強 等級">
-                                <el-option :value="0" label="無" />
-                                <el-option v-for="(percent, level) in CRESCENDO_PERCENT" :key="level" :value="Number(level)" :label="`${level} 級（每層 +${percent}%）`" />
+                        <h2 class="section">符文組合（只能擇一）</h2>
+                        <div class="row">
+                            <span class="label">符文組合</span>
+                            <el-select v-model="settings.oghamCombo.id" size="small" style="width: 240px" aria-label="符文組合">
+                                <el-option value="none" label="無" />
+                                <el-option v-for="c in OGHAM_COMBOS" :key="c.id" :value="c.id" :label="c.label" />
                             </el-select>
-                        </label>
-                        <p class="hint">以疊滿 3 層計：(採計比例 + 每層 %) × 3。8 級疊滿已實測，其他等級依遊戲說明。</p>
-                        <label class="row">
-                            <span class="label">重拍強音：合奏</span>
-                            <el-select v-model="settings.ensembleLevel" size="small" style="width: 150px" aria-label="重拍強音：合奏 等級">
-                                <el-option :value="0" label="無" />
-                                <el-option v-for="(percent, level) in ENSEMBLE_PERCENT" :key="level" :value="Number(level)" :label="`${level} 級（${percent}% × 3 下）`" />
+                            <el-select v-if="oghamCombo" v-model="settings.oghamCombo.level" size="small" style="width: 170px" aria-label="符文組合等級">
+                                <el-option v-for="n in OGHAM_COMBO_LEVELS" :key="n" :value="n" :label="`${n} 級（${oghamCombo.id === 'crescendo' ? `每層 +${oghamCombo.percent[n]}%` : `${oghamCombo.percent[n]}% × 3 下`}）`" />
                             </el-select>
-                        </label>
-                        <p class="hint">合奏 9 級已實測，5～8 級依遊戲說明。冷卻由 4 秒變 8 秒，比較輸出時請把重拍的使用次數減半。陷阱（弦音）沒有計入。</p>
+                        </div>
+                        <p v-if="oghamCombo" class="hint">{{ OGHAM_COMBO_HINTS[oghamCombo.id] }}</p>
                     </el-tab-pane>
 
                     <el-tab-pane label="目標與破防" name="target">
@@ -641,7 +642,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                                 </table>
                             </div>
                             <p class="hint">
-                                等同大傷 = 該項的總輸出增幅 ÷ 面板最大傷害 +1 的增幅。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為切換後的淨值（可能為負）。已開啟、已達上限或沒有影響的項目不列；歐甘組合技不列。
+                                等同大傷 = 該項的總輸出增幅 ÷ 面板最大傷害 +1 的增幅。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為切換後的淨值（可能為負）。已開啟、已達上限或沒有影響的項目不列；符文組合不列。
                             </p>
                         </template>
 
