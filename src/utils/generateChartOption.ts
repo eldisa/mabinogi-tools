@@ -1,5 +1,5 @@
 import type * as echarts from "echarts";
-import { protectionData } from "../data/protectionData";
+import { protRate } from "./protectionCompare";
 import { CompareEntry, Debuff, MonsterEntry } from "../types";
 import { calculateMonsterStatusAfterDebuff } from "../utils/calculateDebuff";
 import { calculateDamage } from "../utils/damageCalculate";
@@ -140,12 +140,12 @@ export const generateDamageCompareBar = (
         let infoText = ``;
         if (isPhysical) {
             infoText = `物保 ${physicalProtect} -${(
-                protectionData[physicalProtect] * 100
-            ).toFixed(1)}%`;
+                protRate(physicalProtect) * 100
+            ).toFixed(2)}%`;
         } else {
             infoText = `魔保 ${magicalProtect} -${(
-                protectionData[magicalProtect] * 100
-            ).toFixed(1)}%`;
+                protRate(magicalProtect) * 100
+            ).toFixed(2)}%`;
         }
 
         monsterAfterDebuffArray.push(monsterAfterDebuff);

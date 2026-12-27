@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { protectionData } from "../data/protectionData";
+import { PROT_MAX, protRate } from "../utils/protectionCompare";
 
 export interface PiercingLevelData {
     protection: number;
@@ -39,17 +39,8 @@ export const usePiercingLevelAnalysis = () => {
     });
 
     const calculateDamage = (baseDmg: number, piercingLevel: number, protection: number): number => {
-        // Calculate protection index after piercing and debuff
-        let protectionIndex = protection - piercingLevel * 5 - debuffProtection;
-
-        if (protectionIndex < 0) {
-            protectionIndex = 0;
-        }
-        if (protectionIndex >= protectionData.length) {
-            protectionIndex = protectionData.length - 1;
-        }
-
-        return baseDmg * (1 - protectionData[protectionIndex]);
+        // Protection after piercing and debuff
+        return baseDmg * (1 - protRate(protection - piercingLevel * 5 - debuffProtection));
     };
 
     const calculateIncrease = (base: number, value: number): number => {
@@ -59,7 +50,7 @@ export const usePiercingLevelAnalysis = () => {
     const generateChartData = (): PiercingLevelData[] => {
         const result: PiercingLevelData[] = [];
 
-        for (let i = 0; i < protectionData.length - 1; i++) {
+        for (let i = 0; i < PROT_MAX; i++) {
             const protection = i;
             const rawDamages = testData.map((level) => calculateDamage(damage.value, level, protection));
 

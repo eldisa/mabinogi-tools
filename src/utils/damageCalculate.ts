@@ -38,7 +38,7 @@
 屬於暴擊傷害但我目前不想特別處理的部分：
 人偶暴擊傷害提升套裝、審判之刃副技能利刃審判、凱爾特系列武器象徵效果
 */
-import { protectionData } from "../data/protectionData";
+import { protRate } from "./protectionCompare";
 const basicDamageCalculate = (damage: number, multiplier: number): number => {
     return damage * multiplier;
 };
@@ -48,17 +48,7 @@ const calculateDamage = (
     piercingLevel: number,
     protection: number
 ): number => {
-    // Calculate protection index after piercing and debuff
-    let protectionIndex = protection - piercingLevel * 5;
-
-    if (protectionIndex < 0) {
-        protectionIndex = 0;
-    }
-    if (protectionIndex >= protectionData.length) {
-        protectionIndex = protectionData.length - 1;
-    }
-
-    return baseDmg * (1 - protectionData[protectionIndex]);
+    return baseDmg * (1 - protRate(protection - piercingLevel * 5));
 };
 
 // const magicDamageCalculate = (magicAtk: number, skillDamage : number): number => {

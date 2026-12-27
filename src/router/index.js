@@ -13,6 +13,7 @@ import StoneGamblingView from '../views/StoneGamblingView.vue';
 import AlchemyCalculator from '../views/AlchemyCalculator.vue';
 import DollBagSearch from '../views/DollBagSearch.vue';
 import MagicCalculator from '../views/MagicCalculator.vue';
+import MarionetteCalculator from '../views/MarionetteCalculator.vue';
 import ReforgeSimulator from '../views/ReforgeSimulator.vue';
 import BrilaherecSimulator from '../views/BrilaherecSimulator.vue';
 import GearGapChecker from '../views/GearGapChecker.vue';
@@ -122,6 +123,11 @@ const routes = [
             path: '/magic-calculator',
             name: '魔法傷害計算器',
             component: MagicCalculator,
+        },
+        {
+            path: '/marionette-calculator',
+            name: '人偶傷害計算器',
+            component: MarionetteCalculator,
         },
         {
             path: '/music-calculator',

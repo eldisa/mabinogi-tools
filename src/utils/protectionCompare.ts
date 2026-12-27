@@ -1,5 +1,3 @@
-import { protectionData } from "../data/protectionData";
-
 // 怪物保護：破防前後實際減傷（不計承受傷害增加）
 
 // 常見怪物（物理／魔法保護相同）；pierceResist：銳利抵抗，抵銷玩家銳利等級
@@ -33,9 +31,19 @@ export const monsterStats = (s: ProtCompareSettings) =>
         ? { prot: Math.max(0, s.customProt || 0), pierceResist: Math.max(0, s.customResist || 0) }
         : (MONSTERS.find((m) => m.key === s.monster) ?? MONSTERS[0]);
 
-// 保護 → 減傷率；官方說明保護為無條件捨去（之後可能調整）
-export const protRate = (p: number) =>
-    protectionData[Math.min(protectionData.length - 1, Math.max(0, Math.floor(p)))];
+// 保護 → 減傷率（0–1）。改版後減傷率採計到小數第二位（不再只取整數 %），對怪物另固定 -1 個百分點。
+// 30.5 與 14 由舊版整數減傷表反推（無條件捨去後 0–358 全部吻合），非官方公布；
+// 小數第三位起無條件捨去、減傷率下限 0 為暫定，待實測確認。
+const RATE_COEF = 30.5;
+const RATE_BASE = 14;
+const RATE_OFFSET = 1; // 固定扣除的百分點
+export const PROT_MAX = 358; // 公式達 100% 的保護（再高也不增加）
+export const protRate = (p: number) => {
+    const raw = Math.min(100, RATE_COEF * Math.log(1 + Math.max(0, p) / RATE_BASE));
+    return Math.max(0, Math.floor(raw * 100 + 1e-6) - RATE_OFFSET * 100) / 10000;
+};
+/** 減傷率剛達到 percent%（已含 -1）時的保護 */
+export const protAtRate = (percent: number) => RATE_BASE * (Math.exp((percent + RATE_OFFSET) / RATE_COEF) - 1);
 
 // 先扣 %、再扣固定（尚未扣銳利、未取整）
 export const protBeforePierce = (s: ProtCompareSettings, pct: number, fixed: number) =>
@@ -62,11 +70,12 @@ export const protCompare = (s: ProtCompareSettings, pct: number, fixed: number) 
     const after = protAfter(s, pct, fixed, true);
     const rb = protRate(before);
     const ra = protRate(after);
+    const round2 = (n: number) => Math.round(n * 100) / 100;
     return {
-        before: Math.floor(before),
-        after: Math.floor(after),
-        rateBefore: Math.round(rb * 100),
-        rateAfter: Math.round(ra * 100),
+        before: round2(before),
+        after: round2(after),
+        rateBefore: round2(rb * 100),
+        rateAfter: round2(ra * 100),
         mult: rb < 1 ? ((1 - ra) / (1 - rb)).toFixed(2) : "—", // 傷害倍率
     };
 };

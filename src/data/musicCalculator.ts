@@ -235,6 +235,7 @@ export const secondTitleOptions: Option[] = [
     { value: 12, label: "特別的夢幻之花 (+12)" },
     { value: 11, label: "特別甜蜜的皇家茶杯組合 / 黃色變異體碎片 (+11)" },
     { value: 10, label: "休憩的圖樣 / 皇家企鵝 / 朋友  (+10)" },
+    { value: 10, label: "春之十字紋樣（未實裝，另有音樂持續 +25） (+10)" },
     { value: 9, label: "特殊紫色的吟遊詩人 / 極強的 / 跟卡泰爾一起  (+9)" },
     { value: 8, label: "摩勒愛德 / 里葆娜 / DIVA / 強而有力的 / 梅溫 / 特別太陽光彩 / 特別闇黑氣息(+8)" },
     { value: 7, label: "極弱的 / 娜歐特派員 (+7)" },

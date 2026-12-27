@@ -3,8 +3,7 @@
 import { computed, ref, watch } from "vue";
 import { useLocalStorage } from "../composables/useLocalStorage";
 import ProtectionCompareControls from "./ProtectionCompareControls.vue";
-import { DEFAULT_PROT_COMPARE, monsterStats, protBeforePierce, protCompare, protRate } from "../utils/protectionCompare";
-import { protectionData } from "../data/protectionData";
+import { DEFAULT_PROT_COMPARE, monsterStats, protBeforePierce, protAtRate, protCompare, protRate } from "../utils/protectionCompare";
 import {
     SOURCES,
     STAT_GROUPS,
@@ -213,21 +212,22 @@ const resultOf = (o: Config, side: Side) => {
 
 const signed = (n: number, unit = "") => (n === 0 ? "—" : `${n > 0 ? "+" : ""}${fmt(n)}${unit}`);
 
-// 從 A、B 中較高的保護往下，依減傷率分段，直到較低者再往下 extra 段
+// 從 A、B 中較高的保護往下，每 1% 減傷率一段，直到較低者再往下 extra 段
 const stepRows = (a: number, b: number, extra = 5) => {
-    const low = Math.min(a, b);
-    let hi = Math.max(a, b);
-    while (hi + 1 < protectionData.length && protRate(hi + 1) === protRate(hi)) hi++;
+    const band = (v: number) => Math.floor(protRate(v) * 100 + 1e-6);
+    const [bandA, bandB] = [band(a), band(b)];
+    const last = Math.max(0, Math.min(bandA, bandB) - extra);
     const rows = [];
-    let below = 0;
-    while (hi >= 0 && below < extra) {
-        const rate = protRate(hi);
-        let lo = hi;
-        while (lo > 0 && protRate(lo - 1) === rate) lo--;
-        const mark = (v: number) => (v >= lo && v <= hi ? "here" : v > hi ? v - hi : null); // 目前／還需／已低於
-        rows.push({ hi, lo, rate: Math.round(rate * 100), a: mark(a), b: mark(b) });
-        if (hi < low) below++;
-        hi = lo - 1;
+    for (let rate = Math.max(bandA, bandB); rate >= last; rate--) {
+        const hi = protAtRate(rate + 1);
+        const need = (v: number) => (Math.ceil((v - hi) * 100) / 100).toFixed(2);
+        const mark = (v: number, own: number) => (own === rate ? "here" : own > rate ? need(v) : null); // 目前／還需／已低於
+        rows.push({
+            range: rate >= 99 ? `${protAtRate(rate).toFixed(2)} 以上` : `${rate ? protAtRate(rate).toFixed(2) : 0}–${hi.toFixed(2)}`,
+            rate,
+            a: mark(a, bandA),
+            b: mark(b, bandB),
+        });
     }
     return rows;
 };
@@ -522,11 +522,11 @@ const sides = computed(() =>
                         <tbody>
                             <tr
                                 v-for="r in s.steps"
-                                :key="r.hi"
+                                :key="r.rate"
                                 :class="{ 'row-a': r.a === 'here', 'row-b': !single && r.b === 'here' }"
                             >
-                                <th>{{ r.lo === r.hi ? r.hi : `${r.lo}–${r.hi}` }}</th>
-                                <td>{{ r.rate }}%</td>
+                                <th>{{ r.range }}</th>
+                                <td>{{ r.rate }}%<template v-if="r.rate < 99">–{{ r.rate + 1 }}%</template></td>
                                 <td>
                                     <span v-if="r.a === 'here'" class="badge badge-a">{{ single ? "目前" : "A 目前" }}</span>
                                     <template v-else-if="r.a !== null">-{{ r.a }}</template>
@@ -543,7 +543,7 @@ const sides = computed(() =>
         </el-card>
 
         <p class="text-center text-xs text-gray-600 pb-6">
-            同一狀態由多個來源施加時取數值較高者；不同狀態相加。先扣 %、再扣固定、最後扣銳利；保護無條件捨去後查表。<br />
+            同一狀態由多個來源施加時取數值較高者；不同狀態相加。先扣 %、再扣固定、最後扣銳利；減傷率採計到小數第二位，再固定 -1%（換算公式由舊減傷表反推）。<br />
             「還需」為額外的固定保護減少量。<template v-if="!single">差異百分比以實際傷害（保護減傷 × 所受傷害）計算，與比較基準無關：「B ±x%」以 A 為底；括號內「A／B 高 x%」以較低者為底，A、B 對調時數字不變。</template><br />
             ＊近戰技能傷害、暴擊時通用額外傷害只適用部分攻擊，不計入總傷害倍率。
         </p>

@@ -290,7 +290,7 @@ const EFFICIENCY_DETAILS: Record<string, string> = {
     finalIncreaseDamage:
         "最終增加傷害（乘算）＝戰鬥服務 +1% × 強力威光（達可達）+5% × 破防面板的「所受傷害增加」× 憤怒衝擊近戰%（需勾選憤怒衝擊中）。對所有技能最後整體乘上，重擊/風車/猛擊與 7 個秘法技能全吃（省察的痕跡只加成秘法技能，不在這一項）。這裡是假設多一個 +1% 的乘算來源（整個倍率 ×1.01）的效益。",
     arcaneExtraDamage: "只套用於 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃這項加成。",
-    sharpLevel: "需在「破防」分頁勾選套用破防結果才會影響傷害，否則效益為 0；保護是查表無條件捨去，同一區間內多一級可能沒有變化。",
+    sharpLevel: "需在「破防」分頁勾選套用破防結果才會影響傷害，否則效益為 0。",
     muliasSacrificeRegen:
         "純顯示用，目前沒有基準值可疊加，不影響傷害輸出，效益固定是 0。實戰上犧牲的恢復主要看 boss 出招與駕駛員使用盾崩強襲的時機（觸發 HIT 才 +7），不是穩定的每秒被動數值，難以用固定公式估算。",
     muliasReflectionTrace: "只乘在 7 個秘法技能的最終增加傷害，重擊/風車/猛擊不吃；基礎 +10% 不隨遺物等級變，遺物每級再 +0.5%，這裡顯示遺物 +1 級的效益，固定以覆蓋率 100% 計算。",
@@ -318,7 +318,7 @@ const EFFICIENCY_DETAILS: Record<string, string> = {
     reflectionCoverage:
         "省察的痕跡覆蓋率：觸發中時，平均有多少比例的秘法技能施放吃得到加成（只影響 7 個秘法技能）。這裡固定以觸發中計算，顯示覆蓋率 +10 個百分點的效益。",
     raceSkill: "「裝備」分頁的種族特殊技能（人類 +5%／巨人 +15%，併入才能增加傷害）。顯示開啟 vs 關閉的整體價值，跟目前是否勾選無關；精靈的弓術種族技能對聖盾無效，效益為 0。",
-    transformation: "變身的固定加成是另外加在面板上的髒髒大傷（吃攻擊係數），這裡比較開啟 vs 關閉的價值；角色型態沒有變身（黑暗騎士）則為 0。",
+    transformation: "變身的固定加成是另外加在面板上的髒髒大傷（吃攻擊係數），這裡比較開啟 vs 關閉的價值；種族與變身選項沒有變身（黑暗騎士）則為 0。",
 };
 const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "攻擊力／暴擊", ids: ["maxDamage", "criticalDamage", "criticalRate"] },
@@ -620,7 +620,7 @@ const RESULT_DETAILS: Record<string, string> = {
         "通用額外傷害 = (1+武器額外傷害%) × (1+稱號+圖騰+農場模型+套裝效果%) × (1+暴擊時通用額外傷害%×暴擊率)，破防的暴擊時通用額外傷害（如銳利目光）非暴擊不套用，用暴擊率換算成期望值近似。",
     arcaneExtraDamagePercent:
         "秘法額外傷害 = 不完美的空想王冠光環 + 布里萊赫的硬幣 + 穆利亞斯的遺物 + 秘法覺醒（每級 0.1%）+ 活動 Buff，加總後併入額外傷害那一桶，即 (1+武器額外傷害)×(1+額外傷害+秘法額外傷害)（加在額外傷害那一桶裡，不是獨立乘區），只影響 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃。",
-    protectionReduction: "保護減算 = 1 − 破後物理減傷率（怪物保護先扣破防%、再扣固定值、最後扣銳利，無條件捨去後查減傷表；銳利等級在「裝備」分頁填寫；「破防」分頁勾選套用時才生效，否則 ×1），乘進才能／秘法技能的目標傷害。",
+    protectionReduction: "保護減算 = 1 − 破後物理減傷率（怪物保護先扣破防%、再扣固定值、最後扣銳利，換算減傷率到小數第二位後再 -1%；銳利等級在「裝備」分頁填寫；「破防」分頁勾選套用時才生效，否則 ×1），乘進才能／秘法技能的目標傷害。",
     talentIncreaseDamageMultiplier: "才能增加傷害 =(1+種族技能%) × (1+猛擊層數對應%)，乘算，只影響才能技能（重擊/風車/突擊/猛擊）。",
     finalIncreaseDamageMultiplier:
         "最終增加傷害 = 戰鬥服務 × 達可達 × 名匠的研磨劑 × 要害貫通 × 連續攻擊（期望值）× 死神烙印 × 憤怒衝擊 × 命運編織 × 洞察之眼 × 幸運草，所有技能都吃；穆利亞斯的省察的痕跡（基礎 10% + 遺物每級 0.5%）另外只乘在 7 個秘法技能。",
@@ -1104,9 +1104,9 @@ onMounted(() => {
                                 最大生命值／防禦請填未計入聖水的數值，聖水加成會在「裝備」分頁填寫後自動加總進來。
                             </div>
 
-                            <div class="field-section-label">角色型態</div>
+                            <div class="field-section-label">種族與變身</div>
                             <div class="field-row">
-                                <label class="field-label">角色型態</label>
+                                <label class="field-label">種族與變身</label>
                                 <el-select v-model="settings.characterBuildId" size="small" class="field-select">
                                     <el-option v-for="b in CHARACTER_BUILDS" :key="b.id" :value="b.id" :label="b.label" />
                                 </el-select>
@@ -1164,7 +1164,7 @@ onMounted(() => {
                                     v-model="settings.dirtyMaxDamage.transformationActive"
                                     :disabled="transformationReforgeLocked || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
                                 />
-                                <span class="switch-label">變身中：{{ currentTransformation.label }}（依角色型態決定，固定 +{{ currentTransformation.baseDamage }}）</span>
+                                <span class="switch-label">變身中：{{ currentTransformation.label }}（依種族與變身的選項決定，固定 +{{ currentTransformation.baseDamage }}）</span>
                             </div>
                             <div class="field-row" v-if="!transformationReforgeLocked">
                                 <el-checkbox
@@ -1280,7 +1280,7 @@ onMounted(() => {
                                     <el-option v-for="s in SHIELD_PRESETS" :key="s.id" :value="s.id" :label="shieldOptionLabel(s)" />
                                 </el-select>
                             </div>
-                            <div class="field-hint" v-if="shieldLocked">雙手劍無法與盾牌同時裝備（僅巨人型態例外），已鎖定為「無」。</div>
+                            <div class="field-hint" v-if="shieldLocked">雙手劍無法與盾牌同時裝備（僅巨人例外），已鎖定為「無」。</div>
 
                             <div class="field-section-label">聖水（8 部位，各選一種能力＋填數值）</div>
                             <div class="field-row">

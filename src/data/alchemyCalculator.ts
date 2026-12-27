@@ -426,7 +426,7 @@ export const alchemyPierceLevel = (s: AlchemySettings) => sharpWithVitalPierce(s
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
-/** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後查減傷表 */
+/** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後換算減傷率 */
 export function calculateArmor(s: AlchemySettings) {
     const ab = s.armorBreak;
     const netPierce = netPierceLevel(alchemyPierceLevel(s), ab.pierceResist);

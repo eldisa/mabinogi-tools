@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { announcements, todoItems } from "../data/changelog";
+import { announcements, requests, todoItems } from "../data/changelog";
 
 const typeLabel: Record<string, string> = {
     new:    "新功能",
@@ -50,6 +50,24 @@ const sortedTodos = [...todoItems].sort((a, b) => Number(b.status === "in_progre
                     </span>
                 </li>
             </ul>
+        </section>
+
+        <section v-if="requests.length" class="section">
+            <h2 class="section-title">徵求</h2>
+            <p class="hint">願意提供的話，請附上祕法與各技能的使用次數，透過
+                <RouterLink to="/about">Discord</RouterLink> 或
+                <a href="https://github.com/eldisa/mabinogi-tools/issues" target="_blank" rel="noopener">GitHub Issues</a>
+                告知。
+            </p>
+            <ol class="todo-list">
+                <li v-for="(item, i) in requests" :key="item.title" class="todo-item">
+                    <span class="status status-planned">{{ i + 1 }}</span>
+                    <span class="text">
+                        {{ item.title }}
+                        <span class="todo-note">{{ item.text }}</span>
+                    </span>
+                </li>
+            </ol>
         </section>
 
         <section class="section">
