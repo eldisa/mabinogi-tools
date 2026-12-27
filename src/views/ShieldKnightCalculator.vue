@@ -318,7 +318,7 @@ const EFFICIENCY_DETAILS: Record<string, string> = {
     reflectionCoverage:
         "省察的痕跡覆蓋率：觸發中時，平均有多少比例的秘法技能施放吃得到加成（只影響 7 個秘法技能）。這裡固定以觸發中計算，顯示覆蓋率 +10 個百分點的效益。",
     raceSkill: "「裝備」分頁的種族特殊技能（人類 +5%／巨人 +15%，併入才能增加傷害）。顯示開啟 vs 關閉的整體價值，跟目前是否勾選無關；精靈的弓術種族技能對聖盾無效，效益為 0。",
-    transformation: "變身的固定加成是另外加在面板上的髒髒大傷（吃攻擊係數），這裡比較開啟 vs 關閉的價值；角色型態沒有變身（黑暗騎士）則為 0。",
+    transformation: "變身的固定加成是另外加在面板上的髒髒大傷（吃攻擊係數），這裡比較開啟 vs 關閉的價值；種族與變身選項沒有變身（黑暗騎士）則為 0。",
 };
 const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "攻擊力／暴擊", ids: ["maxDamage", "criticalDamage", "criticalRate"] },
@@ -1104,9 +1104,9 @@ onMounted(() => {
                                 最大生命值／防禦請填未計入聖水的數值，聖水加成會在「裝備」分頁填寫後自動加總進來。
                             </div>
 
-                            <div class="field-section-label">角色型態</div>
+                            <div class="field-section-label">種族與變身</div>
                             <div class="field-row">
-                                <label class="field-label">角色型態</label>
+                                <label class="field-label">種族與變身</label>
                                 <el-select v-model="settings.characterBuildId" size="small" class="field-select">
                                     <el-option v-for="b in CHARACTER_BUILDS" :key="b.id" :value="b.id" :label="b.label" />
                                 </el-select>
@@ -1164,7 +1164,7 @@ onMounted(() => {
                                     v-model="settings.dirtyMaxDamage.transformationActive"
                                     :disabled="transformationReforgeLocked || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
                                 />
-                                <span class="switch-label">變身中：{{ currentTransformation.label }}（依角色型態決定，固定 +{{ currentTransformation.baseDamage }}）</span>
+                                <span class="switch-label">變身中：{{ currentTransformation.label }}（依種族與變身的選項決定，固定 +{{ currentTransformation.baseDamage }}）</span>
                             </div>
                             <div class="field-row" v-if="!transformationReforgeLocked">
                                 <el-checkbox
@@ -1280,7 +1280,7 @@ onMounted(() => {
                                     <el-option v-for="s in SHIELD_PRESETS" :key="s.id" :value="s.id" :label="shieldOptionLabel(s)" />
                                 </el-select>
                             </div>
-                            <div class="field-hint" v-if="shieldLocked">雙手劍無法與盾牌同時裝備（僅巨人型態例外），已鎖定為「無」。</div>
+                            <div class="field-hint" v-if="shieldLocked">雙手劍無法與盾牌同時裝備（僅巨人例外），已鎖定為「無」。</div>
 
                             <div class="field-section-label">聖水（8 部位，各選一種能力＋填數值）</div>
                             <div class="field-row">
