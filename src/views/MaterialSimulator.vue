@@ -231,7 +231,7 @@
                                                 <div class="flex items-center space-x-2">
                                                     <span>{{ row.name }}</span>
                                                     <el-tooltip
-                                                        v-if="row.otherName"
+                                                        v-if="row.otherName && row.otherName !== row.name"
                                                         effect="dark"
                                                         :content="row.otherName"
                                                         placement="right"

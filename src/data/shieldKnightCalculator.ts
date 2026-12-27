@@ -24,12 +24,15 @@ import {
     calculateCleanMaxDamage,
     calculateConstantAttackPower,
     calculateFinalMaxDamage,
+    comboStrikeStats as sharedComboStrikeStats,
+    type EquipSet,
     calculateFinalMaxDamageGameValue,
     calculateCriticalDamagePercent,
     calculateCriticalRatePercent,
     calculateCriticalDamageExpected,
     calculateGeneralExtraDamageMultiplier,
     calculateGeneralExtraPercent,
+    calculateSunMoonBonus,
     calculateTalentIncreaseDamageMultiplier,
     calculateTalentSkillTargetDamage,
     calculateTalentSkillDamage,
@@ -49,7 +52,9 @@ import {
     type CriticalRateState,
     type RaceId,
 } from "./mabinogiCombat";
-import { protRate } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
+import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 
 export {
     PET_BONUS_OPTIONS,
@@ -75,7 +80,7 @@ export interface CharacterStats {
     /** 面板數值是否已經含聖水加成；含的話就不會再自動把聖水加總進去（避免重複計算） */
     panelIncludesHolyWater: boolean;
     /**
-     * 面板數值是「原始面板」（未套用高潔誓約等buff）還是「上完buff」（高潔誓約已經套用在數值裡，預設）。
+     * 面板數值是「原始面板」（未套用高潔誓約等buff，預設）還是「上完buff」（高潔誓約已經套用在數值裡）。
      * 目前只影響最大生命值/防禦/保護/魔法防禦/魔法保護，攻擊力的面板最大傷害維持原本「原始面板」語意不受影響。
      */
     statBaseline: CharacterStatBaseline;
@@ -88,7 +93,7 @@ export const DEFAULT_CHARACTER_STATS: CharacterStats = {
     magicDefense: 0,
     magicProtection: 0,
     panelIncludesHolyWater: false,
-    statBaseline: "buffed",
+    statBaseline: "raw",
 };
 
 // ═══════════════════════════════════════════════════════
@@ -106,8 +111,8 @@ export type SetEffectTag =
 
 /** 套裝效果對應的顯示文字，供最終面板顯示「發動中的套裝效果」用 */
 export const SET_EFFECT_TAG_LABELS: Record<SetEffectTag, string> = {
-    windmill_enhance2: "風車套裝 +15%（武器/盾牌）",
-    windmill_enhance2_10: "風車套裝 +10%（兇猛系列）",
+    windmill_enhance2: "風車套裝 +15%（貓武／靈魂級）",
+    windmill_enhance2_10: "風車套裝 +10%（兇猛級）",
     windmill_enhance: "風車基礎倍率 +30%（莊嚴騎士）",
     charge_enhance: "突擊最終倍率 ×1.15",
     smash_enhance: "重擊套裝 +15%",
@@ -239,6 +244,7 @@ export interface ShieldPreset {
     label: string;
     /** 盾牌減傷率，例如 0.2 代表 -20% */
     reduction: number;
+    /** 盾牌固定生命值。角色的最大生命值輸入已含目前盾牌的這個值，只在換盾時用來增減（見 shiftShieldHp） */
     hpFlat?: number;
     /** 併入常數攻擊力（不吃攻擊係數），例如鍋子 +40 */
     maxDamageFlat?: number;
@@ -454,16 +460,17 @@ export interface OghamOptionDef {
     special: boolean;
 }
 
+/** 順序同遊戲：特殊歐甘的秘法詞條排在上面 */
 export const OGHAM_OPTIONS: OghamOptionDef[] = [
-    { id: "charge", label: "突擊 傷害倍率增加（+3%／級）", perLevel: 3, maxLevel: 20, special: false },
-    { id: "windmill", label: "風車（旋風擺蓮腿）傷害倍率增加（+2%／級）", perLevel: 2, maxLevel: 20, special: false },
-    { id: "smash", label: "重擊 傷害倍率增加（+2.5%／級）", perLevel: 2.5, maxLevel: 20, special: false },
-    { id: "axemastery", label: "精通斧頭 最大傷害增加（+1／級）", perLevel: 1, maxLevel: 10, special: false },
     { id: "sanctuary", label: "聖域展開 傷害倍率增加（+1%／級）", perLevel: 1, maxLevel: 10, special: true },
     { id: "ironwall", label: "盾崩強襲 傷害倍率增加（+5%／級）", perLevel: 5, maxLevel: 10, special: true },
     { id: "condemnation", label: "光輝的斷罪 2 階段起每階段傷害倍率增加（+0.8%／級）", perLevel: 0.8, maxLevel: 10, special: true },
     { id: "judgment", label: "審判重擊 傷害倍率增加（+20%／級）", perLevel: 20, maxLevel: 10, special: true },
     { id: "clash", label: "盾擊衝鋒 傷害倍率增加（+10%／級）", perLevel: 10, maxLevel: 10, special: true },
+    { id: "charge", label: "突擊 傷害倍率增加（+3%／級）", perLevel: 3, maxLevel: 20, special: false },
+    { id: "windmill", label: "風車（旋風擺蓮腿）傷害倍率增加（+2%／級）", perLevel: 2, maxLevel: 20, special: false },
+    { id: "smash", label: "重擊 傷害倍率增加（+2.5%／級）", perLevel: 2.5, maxLevel: 20, special: false },
+    { id: "axemastery", label: "精通斧頭 最大傷害增加（+1／級）", perLevel: 1, maxLevel: 10, special: false },
 ];
 
 export type OghamSlotType = "none" | "normal" | "special";
@@ -594,9 +601,17 @@ const NOBLE_OATH_RULES: Record<OathStatKey, { percent: number; cap: number; flat
 };
 
 /** 原始值 → 套用高潔誓約後的值 */
-function applyNobleOath(key: OathStatKey, raw: number): number {
+export function applyNobleOath(key: OathStatKey, raw: number): number {
     const r = NOBLE_OATH_RULES[key];
     return raw + Math.min(raw * r.percent, r.cap) + r.flat;
+}
+
+/** 換盾時調整最大生命值輸入（輸入值含盾牌固定 HP）：回傳新值；還沒填（0）就維持 0 */
+export function shiftShieldHp(character: CharacterStats, fromShieldId: string, toShieldId: string): number {
+    const delta = (getShieldPreset(toShieldId).hpFlat ?? 0) - (getShieldPreset(fromShieldId).hpFlat ?? 0);
+    if (!delta || !character.maxHp) return character.maxHp;
+    const next = Math.max(0, toRawCharacterStats(character).maxHp + delta);
+    return Math.round(character.statBaseline === "raw" ? next : applyNobleOath("maxHp", next));
 }
 
 /** 「上完buff」面板 → 還原成套用高潔誓約前的原始值（applyNobleOath 的反函數，含上限分段） */
@@ -727,12 +742,30 @@ export interface MuliasRelicSettings {
 //  （對應 mabinogiCombat.ts 的完整型別，缺的欄位在 calculateAll 裡補上）
 // ═══════════════════════════════════════════════════════
 
+/** 活動 buff：每次活動可選的項目和數值都不同，所以讓使用者自行新增；同一種能力的多筆相加 */
+export const EVENT_BUFF_STATS = [
+    { id: "maxDamage", label: "最大傷害", unit: "" },
+    { id: "criticalDamage", label: "暴擊傷害", unit: "%" },
+    { id: "criticalRate", label: "暴擊率上限", unit: "%" },
+    { id: "extraDamage", label: "額外傷害", unit: "%" },
+    { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%" },
+    { id: "finalDamage", label: "最終傷害（獨立乘算）", unit: "%" },
+    { id: "maxHp", label: "最大生命值", unit: "" },
+    { id: "defense", label: "防禦", unit: "" },
+    { id: "protection", label: "保護", unit: "" },
+    { id: "magicDefense", label: "魔法防禦", unit: "" },
+    { id: "magicProtection", label: "魔法保護", unit: "" },
+] as const;
+
+export type EventBuffStat = (typeof EVENT_BUFF_STATS)[number]["id"];
+export type EventBuff = SharedEventBuff<EventBuffStat>;
+export { sumEventBuffs };
+
 export interface DirtyMaxDamageSettings {
     /** 已不使用：一代宗師 +30 含在面板內且吃攻擊係數，不需另外設定；欄位保留是為了相容舊存檔 */
     masterGradeActive: boolean;
     petIds: string[];
     banquetBonus: number;
-    eventBonus: number;
     /** 變身中才計入變身固定加成與專屬細工加成（哪種變身由角色型態決定） */
     transformationActive: boolean;
     /** true＝面板最大傷害已經算入以上這些髒髒加成，下面欄位只作唯讀參考，不參與乾淨/最終最大傷害計算 */
@@ -740,7 +773,7 @@ export interface DirtyMaxDamageSettings {
 }
 
 /** 破防面板（A 組、物理側）的結果快照；enabled 才會套用到傷害計算 */
-export const SHARP_LEVEL_MAX = 11;
+export { SHARP_LEVEL_MAX };
 
 export interface ArmorBreakSettings {
     enabled: boolean;
@@ -784,6 +817,14 @@ export interface ExtraDamageSettings {
     totemPercent: number;
     farmModelPercent: number;
     setEffectActive: boolean;
+    /** 戶外套裝：連續攻擊 200%→230%、要害貫通 15%→18%。暮光／日月／戶外三者擇一（見 withEquipSet） */
+    outdoorSetActive: boolean;
+    /** 日月效果（隨機發動，依覆蓋率算平均） */
+    sunMoonActive: boolean;
+    /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
+    sunMoonTriggerSeconds: number;
+    /** 只給套裝比較圖用：打幾秒的平均，不存檔 */
+    sunMoonFightSeconds?: number;
     /** 聖詠演奏：戰場序曲% 的 10% 再加進額外傷害那一桶（要戰場序曲有發動才算） */
     hymnBattlefieldBonusActive: boolean;
     /** 精靈武器 弱點分析 +10%（才能額外傷害，只算才能技能與秘法技能借用的才能部分） */
@@ -811,6 +852,29 @@ export interface FinalIncreaseDamageSettings {
     masterAbrasiveActive: boolean;
     /** 要害貫通 最終傷害 +15%，且穿刺（銳利）等級 +1 */
     fatalPierceActive: boolean;
+    /** 特性：連續攻擊（被動），5% 機率追加最終傷害 200% 的追加傷害 */
+    comboStrikeActive: boolean;
+    /** 套裝效果：連續攻擊發動機率 5%→6% */
+    comboStrikeChanceSetActive: boolean;
+}
+
+export type { EquipSet };
+
+export function getEquipSet(extra: ExtraDamageSettings): EquipSet {
+    return extra.sunMoonActive ? "sunMoon" : extra.outdoorSetActive ? "outdoor" : extra.setEffectActive ? "twilight" : "none";
+}
+
+export function withEquipSet(extra: ExtraDamageSettings, set: EquipSet): ExtraDamageSettings {
+    return { ...extra, setEffectActive: set === "twilight", sunMoonActive: set === "sunMoon", outdoorSetActive: set === "outdoor" };
+}
+
+export function fatalPiercePercent(settings: Pick<ShieldKnightSettings, "extraDamage">): number {
+    return settings.extraDamage.outdoorSetActive ? 18 : 15;
+}
+
+/** 連續攻擊發動機率% 與追加傷害%（依套裝） */
+export function comboStrikeStats(settings: Pick<ShieldKnightSettings, "extraDamage" | "finalIncreaseDamage">) {
+    return sharedComboStrikeStats(settings.finalIncreaseDamage.comboStrikeChanceSetActive, settings.extraDamage.outdoorSetActive);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -893,11 +957,23 @@ export interface CalculationResult {
     activeTags: SetEffectTag[];
 }
 
+/** 風車最終傷害套裝：無／+10%（兇猛級）／+15%（貓武、靈魂級），兩級不同效果，只會擇一 */
+export type WindmillFinalSet = "none" | "10" | "15";
+
+/** 武器／盾牌自動帶出的套裝效果；風車最終傷害不在此列，改由使用者勾選（windmillFinalSet） */
 function collectActiveTags(weapon: WeaponPreset, shield: ShieldPreset): Set<SetEffectTag> {
-    const tags = new Set<SetEffectTag>();
-    weapon.tags?.forEach((t) => tags.add(t));
-    shield.tags?.forEach((t) => tags.add(t));
+    const tags = new Set<SetEffectTag>([...(weapon.tags ?? []), ...(shield.tags ?? [])]);
+    tags.delete("windmill_enhance2");
+    tags.delete("windmill_enhance2_10");
     return tags;
+}
+
+/** 只給沒有 windmillFinalSet 的舊存檔用：依當時的裝備推回去（單手斧和盾牌同級兩件，雙手劍單把即可） */
+function inferWindmillFinalSet(settings: ShieldKnightSettings): WindmillFinalSet {
+    const weapon = getWeaponPreset(settings.weaponType, settings.weaponId);
+    const shield = getShieldPreset(settings.shieldId);
+    const has = (tag: SetEffectTag) => !!weapon.tags?.includes(tag) && (settings.weaponType === "two_hand_sword" || !!shield.tags?.includes(tag));
+    return has("windmill_enhance2") ? "15" : has("windmill_enhance2_10") ? "10" : "none";
 }
 
 /** 職業被動：裝備單手武器和盾牌時，銳利增加 3 */
@@ -907,6 +983,16 @@ const DOUBLE_PIERCE_LEVEL_CAP = 18;
 
 /** 實際銳利等級 = 手動輸入的裝備銳利 + 單手武器搭配盾牌的職業被動（雙手劍且無法配盾時盾牌視為無） */
 export function getEffectiveSharpLevel(settings: ShieldKnightSettings): number {
+    return Math.min(SHARP_LEVEL_MAX, getUncappedSharpLevel(settings));
+}
+
+/** 實際吃到的銳利等級 = 合計銳利 − 怪物抵抗，最多 NET_PIERCE_MAX（見 protectionCompare）；沒套用破防結果時為 0 */
+export function getNetPierceLevel(settings: ShieldKnightSettings): number {
+    if (!settings.armorBreak.enabled) return 0;
+    return netPierceLevel(getEffectiveSharpLevel(settings), settings.armorBreak.pierceResist);
+}
+
+function getUncappedSharpLevel(settings: ShieldKnightSettings): number {
     const build = getCharacterBuild(settings.characterBuildId);
     const shieldEquipped =
         settings.shieldId !== "none" && !(settings.weaponType === "two_hand_sword" && !build.allowTwoHandSwordWithShield);
@@ -929,10 +1015,14 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     const effectiveShieldId = settings.weaponType === "two_hand_sword" && !build.allowTwoHandSwordWithShield ? "none" : settings.shieldId;
     const shield = getShieldPreset(effectiveShieldId);
     const tags = collectActiveTags(weapon, shield);
+    if (settings.windmillFinalSet === "15") tags.add("windmill_enhance2");
+    if (settings.windmillFinalSet === "10") tags.add("windmill_enhance2_10");
     if (settings.manualChargeEnhanceActive) tags.add("charge_enhance");
     if (settings.manualSmashEnhanceActive) tags.add("smash_enhance");
     if (settings.manualWindmillBase30Active) tags.add("windmill_enhance");
     const hasMagicCircle = (id: MagicCircleId) => settings.magicCircleIds.includes(id);
+
+    const eventBuff = (stat: EventBuffStat) => sumEventBuffs(settings.eventBuffs, stat);
 
     // ── 最終最大傷害 ──
     const dirty = calculateDirtyMaxDamage({
@@ -940,7 +1030,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         transformationReforgeLevel: settings.transformationReforgeLevel,
         petIds: settings.dirtyMaxDamage.petIds,
         banquetBonus: settings.dirtyMaxDamage.banquetBonus,
-        eventBonus: settings.dirtyMaxDamage.eventBonus,
+        eventBonus: eventBuff("maxDamage"),
         holyWaterMaxDamage: sumHolyWater(settings.holyWater, "maxDamage"),
     });
     // 髒髒加成（變身／寵物／辦桌／活動／聖水）是非常態的狀態，不在無狀態面板內：另外加在乾淨值上，一起吃攻擊係數；
@@ -959,12 +1049,18 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         arcanaSyncClass: "none",
         extraFlat: shield.maxDamageFlat ?? 0,
     });
-    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, settings.attackCoefficient);
+    // 要害貫通無法與狀態支援的最大傷害增加同時套用
+    const attackCoefficient = settings.finalIncreaseDamage.fatalPierceActive
+        ? { ...settings.attackCoefficient, statusSupportActive: false }
+        : settings.attackCoefficient;
+    // 日月的大傷是隨機發動、不會在面板快照內，所以不受「面板已計入髒髒」影響；當成髒髒一起吃攻擊係數
+    const sunMoon = calculateSunMoonBonus(settings.extraDamage);
+    const maxDamage = calculateFinalMaxDamage(cleanMaxDamage, effectiveDirtyTotal + sunMoon.maxDamage, constantAttackPower, attackCoefficient);
 
     // ── 破防結果（A 組、物理側）：保護減算、所受傷害增加、暴擊傷害 debuff ──
     const armorBreak = settings.armorBreak.enabled ? settings.armorBreak : null;
     // 保護：先扣%、再扣固定（面板已算好 protBeforePierce）、最後扣銳利（每級 −5，扣除怪物銳利抵抗），無條件捨去後查減傷表
-    const netPierce = armorBreak ? Math.max(0, getEffectiveSharpLevel(settings) - armorBreak.pierceResist) : 0;
+    const netPierce = getNetPierceLevel(settings);
     const protectionReduction = armorBreak ? 1 - protRate(Math.max(0, armorBreak.protBeforePierce - netPierce * 5)) : 1;
     // 秘法技能內借用的才能技能部分用「雙重穿刺」：穿刺等級 ×2（上限 18）
     const talentProtectionReduction = armorBreak
@@ -974,13 +1070,14 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
 
     // ── 暴擊傷害% ──
     const { rStage: reformRStage, sStage: reformSStage } = resolveSpecialReform(settings);
-    const criticalDamagePercent = calculateCriticalDamagePercent({
-        ...settings.criticalDamage,
-        weaponSpecialReforgeCritPercent: specialReformRCrit(reformRStage),
-        classBonusPercent: 0,
-        holyWaterPercent: sumHolyWater(settings.holyWater, "criticalDamage"),
-    });
-    const criticalRatePercent = calculateCriticalRatePercent(settings.criticalRate);
+    const criticalDamagePercent =
+        calculateCriticalDamagePercent({
+            ...settings.criticalDamage,
+            weaponSpecialReforgeCritPercent: specialReformRCrit(reformRStage),
+            classBonusPercent: 0,
+            holyWaterPercent: sumHolyWater(settings.holyWater, "criticalDamage"),
+        }) + eventBuff("criticalDamage");
+    const criticalRatePercent = calculateCriticalRatePercent(settings.criticalRate) + eventBuff("criticalRate");
     const criticalDamageExpected = calculateCriticalDamageExpected(criticalDamagePercent, criticalRatePercent);
 
     // ── 額外傷害（通用額外傷害倍率） ──
@@ -993,7 +1090,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         calculateGeneralExtraDamageMultiplier({
             ...settings.extraDamage,
             weaponExtraDamagePercent,
-            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings),
+            generalBonusPercent: specialReformSExtra(reformSStage) + hymnBattlefieldBonusPercent(settings) + sunMoon.extraDamagePercent + eventBuff("extraDamage"),
         }) * (1 + critOnlyGeneralExtraPercent / 100);
 
     // ── 才能增加傷害（種族技能 × 猛擊，乘算） ──
@@ -1006,7 +1103,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     });
 
     // ── 秘法額外傷害（僅套用於 7 個秘法技能的傷害公式，重擊/風車/突擊/猛擊等才能技能不吃） ──
-    const arcaneExtraDamagePercent = calculateArcaneExtraDamagePercent(settings.arcaneExtraDamage);
+    const arcaneExtraDamagePercent = calculateArcaneExtraDamagePercent(settings.arcaneExtraDamage) + eventBuff("arcaneExtraDamage");
 
     // ── 最終增加傷害（乘算） ──
     // 穆利亞斯的遺物：犧牲之懲戒觸發省察的痕跡時，秘法技能傷害（最終增加傷害）+0.5%/級，只乘在 7 個秘法技能
@@ -1015,10 +1112,13 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         coverageRatio(settings.muliasRelic.reflectionTraceCoveragePercent);
     // 死神烙印／憤怒衝擊／命運編織（倒吊人）／洞察之眼／幸運草標記都改由「破防」面板提供（所受傷害增加、近戰技能傷害），這裡只留戰鬥服務與強力威光
     const finalIncreaseDamageMultiplier =
+        (1 + eventBuff("finalDamage") / 100) *
         (1 + (settings.finalIncreaseDamage.combatServiceBuffActive ? 1 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.dakotaGlowActive ? 5 : 0) / 100) *
         (1 + (settings.finalIncreaseDamage.masterAbrasiveActive ? 3 : 0) / 100) *
-        (1 + (settings.finalIncreaseDamage.fatalPierceActive ? 15 : 0) / 100) *
+        (1 + (settings.finalIncreaseDamage.fatalPierceActive ? fatalPiercePercent(settings) : 0) / 100) *
+        // 連續攻擊以期望值計：機率 × 追加傷害
+        (1 + (settings.finalIncreaseDamage.comboStrikeActive ? (comboStrikeStats(settings).chance * comboStrikeStats(settings).damage) / 10000 : 0)) *
         (1 + (armorBreak?.damageTakenPercent ?? 0) / 100) *
         (1 + (armorBreak && settings.rageImpactBuffActive ? armorBreak.meleePercent * coverageRatio(settings.rageImpactCoveragePercent) : 0) / 100);
     const arcaneFinalIncreaseDamageMultiplier = finalIncreaseDamageMultiplier * (1 + reflectionTracePercent / 100);
@@ -1115,17 +1215,17 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
     };
 
     // ── 生命值 / 防禦 ──
-    // 面板已含聖水時不再自動加總聖水（避免重複計算）；鍋子等盾牌固定加成跟聖水無關，維持自動加總
-    // 「上完buff」面板先還原成高潔誓約前的原始值，再加聖水與盾牌固定值，最後依目前是否發動高潔誓約重新套用（含上限），
+    // 面板已含聖水時不再自動加總聖水（避免重複計算）；盾牌固定 HP 已含在最大生命值輸入裡，這裡不另外加
+    // 「上完buff」面板先還原成高潔誓約前的原始值，再加聖水，最後依目前是否發動高潔誓約重新套用（含上限），
     // 這樣聖水的 HP／防禦／魔防會吃到高潔誓約的加乘，也會受上限限制
     const rawCharacter = toRawCharacterStats(settings.character);
     const holyWater = (id: HolyWaterAbilityId) => (settings.character.panelIncludesHolyWater ? 0 : sumHolyWater(settings.holyWater, id));
     const withOath = (key: OathStatKey, base: number) => (settings.nobleOathEnabled ? applyNobleOath(key, base) : base);
-    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + (shield.hpFlat ?? 0));
-    const defense = withOath("defense", rawCharacter.defense + holyWater("defense"));
-    const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense"));
-    const protection = withOath("protection", rawCharacter.protection);
-    const magicProtection = withOath("magicProtection", rawCharacter.magicProtection);
+    const maxHp = withOath("maxHp", rawCharacter.maxHp + holyWater("maxHp") + sunMoon.maxHp + eventBuff("maxHp"));
+    const defense = withOath("defense", rawCharacter.defense + holyWater("defense") + eventBuff("defense"));
+    const magicDefense = withOath("magicDefense", rawCharacter.magicDefense + holyWater("magicDefense") + eventBuff("magicDefense"));
+    const protection = withOath("protection", rawCharacter.protection + eventBuff("protection"));
+    const magicProtection = withOath("magicProtection", rawCharacter.magicProtection + eventBuff("magicProtection"));
 
     const passiveDefensePower = maxDamage * MAX_DAMAGE_TO_DEFENSE_POWER_RATE;
     const defensePower = defense + protection + magicDefense + magicProtection + passiveDefensePower;
@@ -1146,7 +1246,7 @@ export function calculateAll(settings: ShieldKnightSettings): CalculationResult 
         abilities,
         cleanMaxDamage,
         dirtyMaxDamageTotal: dirty.total,
-        finalMaxDamageGameValue: calculateFinalMaxDamageGameValue(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, settings.attackCoefficient),
+        finalMaxDamageGameValue: calculateFinalMaxDamageGameValue(cleanMaxDamage, effectiveDirtyTotal, constantAttackPower, attackCoefficient),
         constantAttackPower,
         weaponExtraDamagePercent,
         criticalDamagePercent,
@@ -1953,6 +2053,10 @@ export interface DamageEfficiencyItem {
         | "masterAbrasive"
         | "fatalPierce"
         | "hymnBattlefield"
+        | "sunMoon"
+        | "twilightSet"
+        | "outdoorSet"
+        | "comboStrikeChance"
         | "spiritWeakness"
         | "spiritTransform"
         | "battlefield"
@@ -1970,6 +2074,8 @@ export interface DamageEfficiencyItem {
         | "sharpLevel"
         | "weaponExtraDamage"
         | "manualWindmillBase30"
+        | "windmillSet15"
+        | "windmillSet10"
         | "manualChargeEnhance"
         | "chargeMasterTitle"
         | "manualSmashEnhance";
@@ -2161,6 +2267,10 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "masterAbrasive"
             | "fatalPierce"
             | "hymnBattlefield"
+            | "sunMoon"
+        | "twilightSet"
+        | "outdoorSet"
+        | "comboStrikeChance"
             | "spiritWeakness"
             | "spiritTransform"
             | "battlefield"
@@ -2168,6 +2278,8 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "strengthGather"
             | "physicalPotion"
             | "manualWindmillBase30"
+        | "windmillSet15"
+        | "windmillSet10"
             | "manualChargeEnhance"
             | "chargeMasterTitle"
             | "manualSmashEnhance";
@@ -2208,7 +2320,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
         },
         {
             id: "fatalPierce",
-            label: "要害貫通（最終傷害 +15%、穿刺 +1）",
+            label: `要害貫通（最終傷害 +${fatalPiercePercent(settings)}%、穿刺 +1，狀態支援失效）`,
             isOn: settings.finalIncreaseDamage.fatalPierceActive,
             set: (on) => ({ ...settings, finalIncreaseDamage: { ...settings.finalIncreaseDamage, fatalPierceActive: on } }),
         },
@@ -2217,6 +2329,31 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             label: "聖詠演奏（戰場序曲 10% 轉額外傷害）",
             isOn: settings.extraDamage.hymnBattlefieldBonusActive,
             set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, hymnBattlefieldBonusActive: on } }),
+        },
+        {
+            id: "sunMoon",
+            label: "日月效果（太陽／月亮／日蝕，依覆蓋率平均）",
+            isOn: settings.extraDamage.sunMoonActive,
+            // 套裝三選一：開啟＝換成這套
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "sunMoon") : { ...settings.extraDamage, sunMoonActive: false } }),
+        },
+        {
+            id: "twilightSet",
+            label: "暮光套裝（額外傷害 +5%）",
+            isOn: settings.extraDamage.setEffectActive,
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "twilight") : { ...settings.extraDamage, setEffectActive: false } }),
+        },
+        {
+            id: "outdoorSet",
+            label: "戶外套裝（連續攻擊 230%、要害貫通 18%）",
+            isOn: settings.extraDamage.outdoorSetActive,
+            set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "outdoor") : { ...settings.extraDamage, outdoorSetActive: false } }),
+        },
+        {
+            id: "comboStrikeChance",
+            label: "套裝效果：連續攻擊發動機率 6%",
+            isOn: settings.finalIncreaseDamage.comboStrikeChanceSetActive,
+            set: (on) => ({ ...settings, finalIncreaseDamage: { ...settings.finalIncreaseDamage, comboStrikeChanceSetActive: on } }),
         },
         {
             id: "spiritWeakness",
@@ -2246,6 +2383,8 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
         { id: "statusSupport", label: "狀態支援（+12%）", isOn: settings.attackCoefficient.statusSupportActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, statusSupportActive: on } }) },
         { id: "strengthGather", label: "力量團聚（+15%）", isOn: settings.attackCoefficient.strengthGatherActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, strengthGatherActive: on } }) },
         { id: "physicalPotion", label: "物理攻擊力增加藥水（×1.2）", isOn: settings.attackCoefficient.physicalPotionActive, set: (on) => ({ ...settings, attackCoefficient: { ...settings.attackCoefficient, physicalPotionActive: on } }) },
+        { id: "windmillSet15", label: "風車最終傷害套裝 +15%", isOn: settings.windmillFinalSet === "15", set: (on) => ({ ...settings, windmillFinalSet: on ? "15" : "none" }) },
+        { id: "windmillSet10", label: "風車最終傷害套裝 +10%", isOn: settings.windmillFinalSet === "10", set: (on) => ({ ...settings, windmillFinalSet: on ? "10" : "none" }) },
         { id: "manualWindmillBase30", label: "風車基礎倍率 +30%", isOn: settings.manualWindmillBase30Active, set: (on) => ({ ...settings, manualWindmillBase30Active: on }) },
         { id: "manualChargeEnhance", label: "突擊最終倍率 ×1.15", isOn: settings.manualChargeEnhanceActive, set: (on) => ({ ...settings, manualChargeEnhanceActive: on }) },
         { id: "chargeMasterTitle", label: "突擊大師稱號（突擊傷害 +15%）", isOn: settings.chargeMasterTitleActive, set: (on) => ({ ...settings, chargeMasterTitleActive: on }) },
@@ -2301,8 +2440,10 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
     });
 
     // ── 銳利等級：+1 級（已滿級 11 則以 −1 級反推），需套用破防結果才有效果 ──
-    const sharpUp = settings.sharpLevel < SHARP_LEVEL_MAX;
-    const sharpTotal = calculateTotalOutput({ ...settings, sharpLevel: settings.sharpLevel + (sharpUp ? 1 : -1) }, settings.skillUsageCounts);
+    // 上限看的是合計值（含被動與要害貫通），超出上限的部分 −1 不會有差，反推時一併扣掉
+    const sharpUp = getUncappedSharpLevel(settings) < SHARP_LEVEL_MAX;
+    const sharpStep = sharpUp ? 1 : -(getUncappedSharpLevel(settings) - SHARP_LEVEL_MAX + 1);
+    const sharpTotal = calculateTotalOutput({ ...settings, sharpLevel: settings.sharpLevel + sharpStep }, settings.skillUsageCounts);
     const sharpDelta = (sharpTotal - baseTotal) * (sharpUp ? 1 : -1) + 0; // + 0 避免顯示 -0
     const sharpResult = {
         id: "sharpLevel" as const,
@@ -2419,7 +2560,7 @@ export function calculateSpecialReformTable(settings: ShieldKnightSettings): Spe
     const generalPercentWithCurrent = calculateGeneralExtraPercent({
         ...settings.extraDamage,
         weaponExtraDamagePercent: 0,
-        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings),
+        generalBonusPercent: specialReformSExtra(curS) + hymnBattlefieldBonusPercent(settings) + calculateSunMoonBonus(settings.extraDamage).extraDamagePercent + sumEventBuffs(settings.eventBuffs, "extraDamage"),
     });
     const generalPercentBase = generalPercentWithCurrent - specialReformSExtra(curS);
     const none = {
@@ -2498,8 +2639,9 @@ export interface ShieldKnightSettings {
     examinationTraceActive: boolean;
     /** 重擊套裝 +15%（smash_enhance，加進重擊最後一格），目前沒有已知裝備資料來源，先開放手動勾選 */
     manualSmashEnhanceActive: boolean;
-    /** 風車套裝 +30%（莊嚴騎士，windmill_enhance，最終乘算），手動勾選；欄位名沿用舊存檔的 Base30 */
+    /** 風車基礎倍率 +30%（莊嚴騎士盔甲＋手套，windmill_enhance，等同風車細工 10 級），手動勾選 */
     manualWindmillBase30Active: boolean;
+    windmillFinalSet: WindmillFinalSet;
     /** 連續技卡片（只能裝備一張，6 連擊依序增傷，秘法技能不吃） */
     comboCardSkillId: ComboCardSkillId;
     /** 符文版本（歐甘）：勾選才顯示歐甘分頁並套用歐甘效果，預設關閉 */
@@ -2522,6 +2664,7 @@ export interface ShieldKnightSettings {
     criticalDamage: CriticalDamageSettings;
     extraDamage: ExtraDamageSettings;
     arcaneExtraDamage: ArcaneExtraDamageSettings;
+    eventBuffs: EventBuff[];
     finalIncreaseDamage: FinalIncreaseDamageSettings;
     muliasRelic: MuliasRelicSettings;
     armorBreak: ArmorBreakSettings;
@@ -2589,8 +2732,9 @@ export function createDefaultSettings(): ShieldKnightSettings {
         examinationTraceActive: false,
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
+        windmillFinalSet: "none",
         comboCardSkillId: "none",
-        oghamEnabled: false,
+        oghamEnabled: true,
         ogham: createDefaultOghamSettings(),
 
         panelMaxDamage: 0,
@@ -2598,7 +2742,6 @@ export function createDefaultSettings(): ShieldKnightSettings {
             masterGradeActive: false,
             petIds: [],
             banquetBonus: 0,
-            eventBonus: 0,
             transformationActive: true,
             panelAlreadyIncludesDirty: false,
         },
@@ -2638,11 +2781,15 @@ export function createDefaultSettings(): ShieldKnightSettings {
             totemPercent: 0,
             farmModelPercent: 0,
             setEffectActive: false,
+            outdoorSetActive: false,
+            sunMoonActive: false,
+            sunMoonTriggerSeconds: 1,
             hymnBattlefieldBonusActive: false,
             spiritWeaknessActive: false,
             spiritTransformActive: false,
             spiritTransformEnhanceActive: false,
         },
+        eventBuffs: [],
         arcaneExtraDamage: {
             imperfectCrownAuraActive: false,
             brireheCoinPercent: 0,
@@ -2653,6 +2800,8 @@ export function createDefaultSettings(): ShieldKnightSettings {
             dakotaGlowActive: true,
             masterAbrasiveActive: false,
             fatalPierceActive: false,
+            comboStrikeActive: true,
+            comboStrikeChanceSetActive: false,
         },
         muliasRelic: {
             sacrificeRegenLevel: 0,
@@ -2696,7 +2845,9 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 注意：每個巢狀物件都要對著 defaults（未被污染的預設值）合併，不能對著 merged 合併——
     // merged 在 Object.assign 之後，巢狀物件已經被舊存檔整組換掉，舊存檔缺的欄位會變 undefined。
     const merged = { ...defaults, ...data };
-    merged.character = { ...defaults.character, ...(data.character ?? {}) };
+    merged.windmillFinalSet = data.windmillFinalSet ?? inferWindmillFinalSet(merged);
+    // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
+    merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };
     merged.holyWater = { ...defaults.holyWater, ...(data.holyWater ?? {}) };
     merged.reforge = Object.fromEntries(
         REFORGE_SLOTS.map((slot) => {
@@ -2710,12 +2861,22 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     merged.criticalRate = { ...defaults.criticalRate, ...(data.criticalRate ?? {}) };
     merged.criticalDamage = { ...defaults.criticalDamage, ...(data.criticalDamage ?? {}) };
     merged.extraDamage = { ...defaults.extraDamage, ...(data.extraDamage ?? {}) };
+    // 舊存檔可能同時勾了暮光和日月，套裝只能擇一
+    merged.extraDamage = withEquipSet(merged.extraDamage, getEquipSet(merged.extraDamage));
     merged.arcaneExtraDamage = { ...defaults.arcaneExtraDamage, ...(data.arcaneExtraDamage ?? {}) };
+    // 匯入的資料只收認得的項目與有限數值
+    merged.eventBuffs = sanitizeEventBuffs(data.eventBuffs, EVENT_BUFF_STATS);
+    // 舊版的單一「活動加成」欄位轉成一筆最大傷害活動 buff
+    const legacyEventBonus = (data.dirtyMaxDamage as { eventBonus?: number } | undefined)?.eventBonus;
+    if (legacyEventBonus) merged.eventBuffs.push({ stat: "maxDamage", value: legacyEventBonus, active: true });
+    delete (merged.dirtyMaxDamage as { eventBonus?: number }).eventBonus;
     merged.finalIncreaseDamage = {
         combatServiceBuffActive: data.finalIncreaseDamage?.combatServiceBuffActive ?? defaults.finalIncreaseDamage.combatServiceBuffActive,
         dakotaGlowActive: data.finalIncreaseDamage?.dakotaGlowActive ?? defaults.finalIncreaseDamage.dakotaGlowActive,
         masterAbrasiveActive: data.finalIncreaseDamage?.masterAbrasiveActive ?? defaults.finalIncreaseDamage.masterAbrasiveActive,
         fatalPierceActive: data.finalIncreaseDamage?.fatalPierceActive ?? defaults.finalIncreaseDamage.fatalPierceActive,
+        comboStrikeActive: data.finalIncreaseDamage?.comboStrikeActive ?? defaults.finalIncreaseDamage.comboStrikeActive,
+        comboStrikeChanceSetActive: data.finalIncreaseDamage?.comboStrikeChanceSetActive ?? defaults.finalIncreaseDamage.comboStrikeChanceSetActive,
     };
     merged.skillUsageCounts = { ...defaults.skillUsageCounts, ...(data.skillUsageCounts ?? {}) };
     merged.muliasRelic = { ...defaults.muliasRelic, ...(data.muliasRelic ?? {}) };
@@ -2758,3 +2919,61 @@ export const USAGE_SCENARIOS: { id: string; label: string; counts: Partial<Skill
         counts: { "holy-sanctuary": 10, "iron-wall-strike": 10, "radiant-judgement": 30, "meng-ji": 80, "smash-hit": 120, "windmill-hit": 120 },
     },
 ];
+
+// ═══════════════════════════════════════════════════════
+//  A／B 取捨曲線圖
+// ═══════════════════════════════════════════════════════
+/** 主流配裝在其他部位的大傷；整套暮光會用掉那些部位 */
+const MAINSTREAM_SET_MAX_DAMAGE = 50;
+
+/**
+ * 換套裝時連同其他部位一起換：主流配裝＝大傷 50＋暴傷 7%＋憤怒衝擊套裝，整套暮光＝暴傷 10%、沒有前兩者。
+ * 以暴傷套裝是否選 tier10 判斷目前是哪一種，所以重複呼叫不會重複扣。
+ */
+function withShieldSet(s: ShieldKnightSettings, set: EquipSet, sunMoonFightSeconds?: number): ShieldKnightSettings {
+    const next = { ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } };
+    const toTwilight = set === "twilight";
+    if (toTwilight === (s.criticalDamage.setTier === "tier10")) return next;
+    const sign = toTwilight ? -1 : 1;
+    const melee = s.armorBreak.meleePercent;
+    return {
+        ...next,
+        panelMaxDamage: Math.max(0, s.panelMaxDamage + sign * MAINSTREAM_SET_MAX_DAMAGE),
+        criticalDamage: { ...s.criticalDamage, setTier: toTwilight ? "tier10" : "tier7" },
+        // 破防面板沒套用（近戰 0）時沒有憤怒衝擊可言
+        armorBreak: { ...s.armorBreak, meleePercent: melee > 0 ? Math.max(0, melee + sign * RAGE_IMPACT_SET_PERCENT) : 0 },
+    };
+}
+
+export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
+    stats: [
+        { id: "maxDamage", label: "大傷", unit: "", defaultAmount: 25 },
+        { id: "criticalDamage", label: "暴擊傷害", unit: "%", defaultAmount: 5 },
+        { id: "extraDamage", label: "額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "arcaneExtraDamage", label: "秘法額外傷害", unit: "%", defaultAmount: 1 },
+        { id: "smash", label: "重擊細工", unit: " 級", defaultAmount: 1 },
+        { id: "windmill", label: "風車細工", unit: " 級", defaultAmount: 1 },
+        { id: "charge", label: "突擊細工", unit: " 級", defaultAmount: 1 },
+        ...SET_STATS,
+    ],
+    axes: [
+        { id: "maxDamage", label: "面板最大傷害", short: "大傷", unit: "", range: "scale", current: (s) => s.panelMaxDamage },
+        { id: "criticalDamage", label: "暴擊傷害", short: "暴擊傷害", unit: "%", range: "offset", current: (s) => calculateAll(s).criticalDamagePercent },
+    ],
+    withStat: (s, stat, amount) => {
+        if (stat === "maxDamage") return { ...s, panelMaxDamage: s.panelMaxDamage + amount };
+        if (stat === "smash" || stat === "windmill" || stat === "charge") {
+            // 細工總等級是各部位加總，借武器欄位加上去（不受單一部位上限限制）
+            const weapon = { ...s.reforge.weapon, [stat]: s.reforge.weapon[stat] + amount };
+            return { ...s, reforge: { ...s.reforge, weapon } };
+        }
+        // 其餘能力和活動 buff 進同一個加總
+        return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as EventBuffStat, value: amount, active: true }] };
+    },
+    withSet: withShieldSet,
+    setNote: "暮光以整套計算：面板大傷 −50、拿掉憤怒衝擊套裝（近戰 −2%）、暴傷套裝改 10%；日月／戶外照目前配裝。目前暴傷套裝選「整套暮光」時反過來換算（日月／戶外 +50、+2%、暴傷 7%）。",
+    total: (s) => calculateTotalOutput(s, s.skillUsageCounts),
+    ready: (s) => s.panelMaxDamage > 0,
+    emptyHint: "請先填面板最大傷害和技能使用次數。",
+    note: "縱軸是總輸出增幅，其他設定維持目前值。細工的價值取決於「技能使用次數」；大傷指面板最大傷害，訓練所徽章之類加在面板上的大傷適用。",
+};

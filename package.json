@@ -42,7 +42,7 @@
     "tailwindcss": "^3.4.1",
     "typescript": "^5.5.3",
     "vite": "^6.3.5",
-    "vue-tsc": "^2.1.4"
+    "vue-tsc": "^3.4.4"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "^4.34.9"

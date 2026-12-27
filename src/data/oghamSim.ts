@@ -4,7 +4,10 @@
 export interface SimOption {
     id: number;
     name: string;
+    /** 最高等級的數值 */
     value: number;
+    /** 等級 1 的數值；省略時為 value / maxLevel（各級等差） */
+    minValue?: number;
     maxLevel: number;
     percent: boolean;
     kind: "arcana" | "talent" | "stat" | "other";
@@ -432,6 +435,7 @@ export const simOptions: SimOption[] = [
         id: 8,
         name: "音波的洗禮 傷害值倍率增加",
         value: 7,
+        minValue: 2.5,
         maxLevel: 10,
         percent: true,
         skillName: "音波的洗禮",
@@ -729,6 +733,7 @@ export const simOptions: SimOption[] = [
         id: 35,
         name: "重拍強音 傷害值倍率增加",
         value: 250,
+        minValue: 70,
         maxLevel: 10,
         percent: true,
         skillName: "重拍強音",
@@ -751,6 +756,7 @@ export const simOptions: SimOption[] = [
         id: 37,
         name: "壯麗終曲 巨像人偶、小丑人偶、回聲人偶額外傷害值倍率增加",
         value: 300,
+        minValue: 120,
         maxLevel: 10,
         percent: true,
         skillName: "壯麗終曲",
@@ -1223,6 +1229,7 @@ export const simOptions: SimOption[] = [
         id: 81,
         name: "雷擊 最大傷害值倍率增加",
         value: 0.5,
+        minValue: 0.12,
         maxLevel: 20,
         percent: true,
         skillName: "雷擊",
@@ -1311,6 +1318,7 @@ export const simOptions: SimOption[] = [
         id: 89,
         name: "高壓火爆 最大傷害值倍率增加",
         value: 5,
+        minValue: 1.2,
         maxLevel: 20,
         percent: true,
         skillName: "高壓火爆",
@@ -1388,6 +1396,7 @@ export const simOptions: SimOption[] = [
         id: 96,
         name: "退遠 每1發傷害值倍率增加",
         value: 8,
+        minValue: 4.2,
         maxLevel: 20,
         percent: true,
         skillName: "退遠",

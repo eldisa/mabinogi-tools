@@ -47,7 +47,7 @@ export const navGroups: NavGroup[] = [
             { title: "物價", path: "/price-check", icon: icon(Coin), note: "測試中・資料來自韓服", hideOnHome: true, keywords: ["物價", "價格", "行情", "拍賣", "price"] },
             { title: "聚能查詢", path: "/erg", icon: icon(MagicStick), description: "查詢各武器聚能等級與黑暗聚能效果", keywords: ["聚能", "黑暗聚能", "erg", "에르그"] },
             { title: "秘法覺醒經驗", path: "/arcana-awakening-exp", icon: icon(TrendCharts), note: "資料來自韓服", description: "覺醒 1–50 級經驗表，依每週副本通關次數計算所需週數", keywords: ["秘法", "覺醒", "arcana", "經驗表", "아르카나"] },
-            { title: "符文", path: "/ogham", icon: icon(MagicStick), note: "暫譯・台服未實裝", description: "查詢各祕法的符文組合技與詞條效果", keywords: ["符文", "ogham", "오검", "詞條"] },
+            { title: "歐甘符文", path: "/ogham", icon: icon(MagicStick), description: "查詢各祕法的符文組合技與詞條效果", keywords: ["符文", "ogham", "오검", "詞條"] },
         ],
     },
     {
@@ -58,7 +58,7 @@ export const navGroups: NavGroup[] = [
             { title: "細工模擬器", path: "/reforge", icon: icon(MagicStick), description: "模擬細工洗詞條所需次數與費用，支援前綴後綴分別設定目標", keywords: ["細工", "洗詞條", "reforge", "세공"] },
             { title: "聖水模擬器", path: "/holy-water", icon: icon(MagicStick), description: "模擬聖水洗屬性所需次數，支援目標屬性設定與自動模擬", keywords: ["聖水", "洗屬性", "holy water"] },
             { title: "回音石模擬器", path: "/echostone-simulator", icon: icon(Star), description: "模擬回音石覺醒詞條，支援目標設定與連續覺醒，含打磨石機制", keywords: ["回音石", "echostone", "에코스톤", "打磨石"] },
-            { title: "符文模擬器", path: "/ogham-simulator", icon: icon(MagicStick), note: "暫譯・台服未實裝", description: "模擬符文詞條抽取，支援鎖定、抽到目標為止與花費統計", keywords: ["符文", "洗符文", "ogham"] },
+            { title: "歐甘符文模擬器", path: "/ogham-simulator", icon: icon(MagicStick), description: "模擬符文詞條抽取，支援鎖定、抽到目標為止與花費統計", keywords: ["符文", "洗符文", "ogham"] },
             { title: "轉蛋模擬器", path: "/gacha-simulator", icon: icon(Present), description: "貼上機率表模擬抽取，支援多抽、抽到目標為止與統計", keywords: ["轉蛋", "抽卡", "gacha", "扭蛋", "機率"] },
         ],
     },

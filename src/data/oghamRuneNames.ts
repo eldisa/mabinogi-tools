@@ -1,9 +1,9 @@
-// 符文各語言名稱，取自 prilus 美服／日服／陸服官方資料 OghamWordList（2026/12）；繁中見 oghamSim.ts 的 simWords
+// 符文各語言名稱，取自 prilus 官方資料 OghamWordList（2026/12）；英文依台服遊戲內拼法（美服為 Fearn、Ebhadh），日、簡中取自日服／陸服；繁中見 oghamSim.ts 的 simWords
 // key 為符文編號
 export const oghamRuneNames: Record<number, { en: string; ja: string; cn: string }> = {
     1: { en: "Beithe", ja: "ベス", cn: "桦纹" },
     2: { en: "Luis", ja: "ルイス", cn: "楸纹" },
-    3: { en: "Fearn", ja: "ファーン", cn: "桤纹" },
+    3: { en: "Fern", ja: "ファーン", cn: "桤纹" },
     4: { en: "Sail", ja: "サル", cn: "柳纹" },
     5: { en: "Nin", ja: "ニオン", cn: "蜡纹" },
     6: { en: "Uath", ja: "ウーア", cn: "楂纹" },
@@ -21,7 +21,7 @@ export const oghamRuneNames: Record<number, { en: string; ja: string; cn: string
     18: { en: "Ur", ja: "ウール", cn: "楠纹" },
     19: { en: "Edad", ja: "エダド", cn: "杨纹" },
     20: { en: "Idad", ja: "イダド", cn: "黄纹" },
-    21: { en: "Ebhadh", ja: "エバド", cn: "紫杉纹" },
+    21: { en: "Ebad", ja: "エバド", cn: "紫杉纹" },
     22: { en: "Oir", ja: "オル", cn: "纺纹" },
     23: { en: "Uilleand", ja: "イランド", cn: "冬纹" },
     24: { en: "Iphin", ja: "イフィン", cn: "苹纹" },
