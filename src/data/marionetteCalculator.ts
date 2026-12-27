@@ -697,7 +697,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     toggle(other, "不完美的空想王冠光環", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true));
     toggle(other, "戰鬥服務 buff（VIP）", s.vip, (c) => (c.vip = true));
     toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true));
-    toggle(other, "工匠額外傷害", s.craftsman, (c) => (c.craftsman = true));
+    toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.craftsman, (c) => (c.craftsman = true));
     toggle(other, `要害貫通（+${vitalPiercePercent(s)}%）`, s.final.vitalPierce, (c) => (c.final.vitalPierce = true), "銳利 +1，但狀態支援會失效，所以可能是負的。");
     toggle(other, "連續攻擊發動機率 6%", s.final.comboStrikeChance || !s.final.comboStrike, (c) => (c.final.comboStrikeChance = true));
     return rows;

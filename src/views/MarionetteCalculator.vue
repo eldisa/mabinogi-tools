@@ -467,7 +467,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         <h2 class="section">最終增加傷害（乘算）</h2>
                         <el-checkbox v-model="settings.vip">戰鬥服務 buff（VIP，+1%）</el-checkbox>
                         <el-checkbox v-model="settings.final.dakota">達可達的強力威光（+5%）</el-checkbox>
-                        <el-checkbox v-model="settings.craftsman">工匠額外傷害（+3%）</el-checkbox>
+                        <el-checkbox v-model="settings.craftsman">名匠的研磨劑（+3%）</el-checkbox>
                         <el-checkbox v-model="settings.final.vitalPierce">要害貫通（+{{ vitalPiercePercent(settings) }}%，銳利等級 +1；無法與狀態支援並用）</el-checkbox>
                         <el-checkbox v-model="settings.final.comboStrike">特性：連續攻擊（被動，{{ comboStrike.chance }}% 機率追加 {{ comboStrike.damage }}% 傷害，期望值 +{{ round2(comboStrike.percent) }}%）</el-checkbox>
                         <el-checkbox v-if="settings.final.comboStrike" v-model="settings.final.comboStrikeChance">連續攻擊發動機率套裝效果（5% → 6%）</el-checkbox>
