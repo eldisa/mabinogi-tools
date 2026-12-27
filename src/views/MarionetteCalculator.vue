@@ -4,6 +4,8 @@ import { ElMessage } from "element-plus";
 import {
     ACT_FIELDS,
     COMBO_CARD_OPTIONS,
+    CRESCENDO_PERCENT,
+    ENSEMBLE_PERCENT,
     HAMSTER_DAMAGE,
     HANDLES,
     MAGIC_CIRCLE_MAX_LEVEL,
@@ -309,12 +311,29 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <span class="hint">{{ f.note }}每級 +{{ f.step }}%</span>
                         </label>
 
-                        <h2 class="section">歐甘詞條合計 %（未實測）</h2>
-                        <p class="hint">推定和遺物一樣直接加進倍率，尚未用遊戲數據驗證。組合技（漸強、合奏、陷阱）沒有計入。</p>
+                        <h2 class="section">歐甘詞條合計 %</h2>
+                        <p class="hint">和遺物一樣直接加進倍率。弦音編織是推定，其餘已實測。</p>
                         <label v-for="f in OGHAM_FIELDS" :key="f.key" class="row">
                             <span class="label">{{ f.label }}</span>
                             <el-input-number v-model="settings.ogham[f.key]" :min="0" :max="99999" :value-on-clear="0" size="small" :aria-label="`${f.label} 歐甘詞條合計 %`" />
                         </label>
+                        <h2 class="section">歐甘組合技</h2>
+                        <label class="row">
+                            <span class="label">間奏斬擊：漸強</span>
+                            <el-select v-model="settings.crescendoLevel" size="small" style="width: 150px" aria-label="間奏斬擊：漸強 等級">
+                                <el-option :value="0" label="無" />
+                                <el-option v-for="(percent, level) in CRESCENDO_PERCENT" :key="level" :value="Number(level)" :label="`${level} 級（每層 +${percent}%）`" />
+                            </el-select>
+                        </label>
+                        <p class="hint">以疊滿 3 層計：(採計比例 + 每層 %) × 3。8 級疊滿已實測，其他等級依遊戲說明。</p>
+                        <label class="row">
+                            <span class="label">重拍強音：合奏</span>
+                            <el-select v-model="settings.ensembleLevel" size="small" style="width: 150px" aria-label="重拍強音：合奏 等級">
+                                <el-option :value="0" label="無" />
+                                <el-option v-for="(percent, level) in ENSEMBLE_PERCENT" :key="level" :value="Number(level)" :label="`${level} 級（${percent}% × 3 下）`" />
+                            </el-select>
+                        </label>
+                        <p class="hint">合奏 9 級已實測，5～8 級依遊戲說明。冷卻由 4 秒變 8 秒，比較輸出時請把重拍的使用次數減半。陷阱（弦音）沒有計入。</p>
                     </el-tab-pane>
 
                     <el-tab-pane label="目標與破防" name="target">
@@ -398,7 +417,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                     </el-tab-pane>
 
                     <el-tab-pane label="傷害效益" name="efficiency">
-                        <p class="hint">每次只改一項，總輸出會增加多少，由高到低排列。已達上限或已開啟的項目不列；歐甘詞條未實測，也不列。</p>
+                        <p class="hint">每次只改一項，總輸出會增加多少，由高到低排列。已達上限或已開啟的項目不列；歐甘詞條與組合技也不列。</p>
                         <p v-if="!efficiencyRows.length" class="hint">請先在「使用次數」分頁填至少一個技能的次數。</p>
                         <div v-else class="table-wrap">
                             <table>

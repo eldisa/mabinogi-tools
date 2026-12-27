@@ -53,7 +53,7 @@ export const RELIC_FIELDS = [
 export type RelicKey = (typeof RELIC_FIELDS)[number]["key"];
 export const RELIC_MAX_LEVEL = 10;
 
-/** 歐甘詞條合計 %：照遺物直接加進倍率，未實測 */
+/** 歐甘詞條合計 %：照遺物直接加進倍率；弦音編織尚未實測，其餘已實測 */
 export const OGHAM_FIELDS = [
     { key: "act1", label: "第一幕" },
     { key: "act2", label: "第二幕（三段都加）" },
@@ -69,6 +69,13 @@ export type OghamKey = (typeof OGHAM_FIELDS)[number]["key"];
 
 export const SKILL_IDS = ["act1", "act2", "act4", "act6", "act7", "tracking", "downbeat", "interlude", "finale", "wire"] as const;
 export type SkillId = (typeof SKILL_IDS)[number];
+
+/** 歐甘組合技「重拍強音：合奏」：等級 → 每一下占重拍強音傷害的 %，共 3 下（9 級已實測，5～8 級依遊戲說明） */
+export const ENSEMBLE_PERCENT: Record<number, number> = { 5: 60, 6: 70, 7: 80, 8: 90, 9: 100 };
+
+/** 歐甘組合技「間奏斬擊：漸強」：等級 → 每層加進採計比例的 %；傷害 = (採計比例 + 此值) × 層數，以疊滿 3 層計（8 級已實測，其餘依遊戲說明） */
+export const CRESCENDO_PERCENT: Record<number, number> = { 5: 5, 6: 8, 7: 12, 8: 16, 9: 20 };
+const CRESCENDO_STACKS = 3;
 
 export const COMBO_CARD_OPTIONS = [0, 10, 22, 37, 57, 87];
 
@@ -89,6 +96,8 @@ export interface MarionetteSettings {
     act6Rank18: boolean;
     relic: Record<RelicKey, number>;
     ogham: Record<OghamKey, number>;
+    crescendoLevel: number; // 組合技「漸強」等級，0 = 沒有
+    ensembleLevel: number; // 組合技「合奏」等級，0 = 沒有
     extra: { weaponMain: number; weaponOff: number; general: number; arcane: number; talentOther: number };
     weakness: boolean;
     berserk: boolean;
@@ -123,6 +132,8 @@ export function createDefaultSettings(): MarionetteSettings {
         act6Rank18: true,
         relic: { interlude: 0, downbeat: 0, finale: 0 },
         ogham: { act1: 0, act2: 0, act4: 0, act7: 0, interlude: 0, tracking: 0, downbeat: 0, finale: 0, wire: 0 },
+        crescendoLevel: 0,
+        ensembleLevel: 0,
         extra: { weaponMain: 56, weaponOff: 56, general: 0, arcane: 0, talentOther: 0 },
         weakness: false,
         berserk: false,
@@ -157,6 +168,8 @@ export function mergeSettings(data: unknown): MarionetteSettings {
     if (!HANDLES.some((h) => h.id === s.handle)) s.handle = "other";
     if (!["B", "A", "S", "dark"].includes(s.erg.grade)) s.erg.grade = "S";
     if (!Object.prototype.hasOwnProperty.call(CRITICAL_DAMAGE_SET_BONUS, s.crit.setTier)) s.crit.setTier = "none";
+    if (!Object.prototype.hasOwnProperty.call(CRESCENDO_PERCENT, s.crescendoLevel)) s.crescendoLevel = 0;
+    if (!Object.prototype.hasOwnProperty.call(ENSEMBLE_PERCENT, s.ensembleLevel)) s.ensembleLevel = 0;
     s.erg.level = level(s.erg.level, ERG_MAX_LEVEL);
     s.critRatePercent = Math.min(100, s.critRatePercent);
     s.pierceLevel = level(s.pierceLevel, SHARP_LEVEL_MAX);
@@ -347,6 +360,18 @@ export function calculateMarionette(s: MarionetteSettings) {
         id, label, imageId, arcane: true, sum: false, hits: [arcaneHit("單次", input)], factors: arcaneFactors(from, input),
     });
 
+    const downbeat = arcaneSkill("downbeat", "重拍強音", 59161, "第二幕三段", { borrowed: act2, increase: act2Increase, percent: 500 + s.relic.downbeat * 70 + s.ogham.downbeat, by: "puppet" });
+    const ensemble = ENSEMBLE_PERCENT[s.ensembleLevel];
+    if (ensemble) {
+        const [{ noCrit, crit: critDamage }] = downbeat.hits;
+        downbeat.sum = true;
+        downbeat.hits = [1, 2, 3].map((n) => ({ label: `合奏第 ${n} 下`, noCrit: (noCrit * ensemble) / 100, crit: (critDamage * ensemble) / 100 }));
+        downbeat.factors.push({ label: "組合技：合奏", text: `${pct(ensemble)} × 3 下` });
+    }
+
+    const interludeRatio = 50 + s.relic.interlude * 2 + s.ogham.interlude;
+    const crescendo = CRESCENDO_PERCENT[s.crescendoLevel];
+
     const finaleBase: ArcaneInput = { borrowed: act7, increase: act7Increase, percent: s.ogham.finale, by: "puppet" };
     const finaleEcho: ArcaneInput = { ...finaleBase, percent: s.ogham.finale + (s.sync10 ? 500 : 0) + s.relic.finale * 150 };
 
@@ -365,8 +390,8 @@ export function calculateMarionette(s: MarionetteSettings) {
             factors: talentFactors([act7[0], 100], act7Increase),
         },
         arcaneSkill("tracking", "律動步伐", 59162, "第一幕", { borrowed: act1, percent: 300 + s.ogham.tracking, by: "puppet" }),
-        arcaneSkill("downbeat", "重拍強音", 59161, "第二幕三段", { borrowed: act2, increase: act2Increase, percent: 500 + s.relic.downbeat * 70 + s.ogham.downbeat, by: "puppet" }),
-        arcaneSkill("interlude", "間奏斬擊", 59165, "第四幕", { borrowed: act4, ratio: 50 + s.relic.interlude * 2 + s.ogham.interlude, percent: 0, by: "character" }),
+        downbeat,
+        arcaneSkill("interlude", "間奏斬擊", 59165, "第四幕", { borrowed: act4, ratio: crescendo ? (interludeRatio + crescendo) * CRESCENDO_STACKS : interludeRatio, percent: 0, by: "character" }),
         {
             id: "finale", label: "壯麗終曲", imageId: 59163, arcane: true, sum: true,
             hits: [arcaneHit("巨像人偶", finaleBase), arcaneHit("小丑人偶", finaleBase), arcaneHit("回聲人偶", finaleEcho)],
