@@ -380,7 +380,7 @@ export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pie
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
-/** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後查減傷表；秘法技能的技能部分穿刺加倍 */
+/** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後換算減傷率；秘法技能的技能部分穿刺加倍 */
 export function calculateArmor(s: MagicSettings) {
     const ab = s.armorBreak;
     const netPierce = netPierceLevel(magicPierceLevel(s), ab.pierceResist);
