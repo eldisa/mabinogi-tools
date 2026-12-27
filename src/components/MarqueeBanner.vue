@@ -1,38 +1,16 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-// 每次載入依序換下一組，組內訊息依序輪播
-const MESSAGE_SETS = [
-    [
-        "🎂 好希望超哥哥可以教教我，如何低成本跳出魂武 📚",
-        "魂武速成攻略：如何低成本跳出團隊？誠徵頂頂大佬超哥哥親自指導 🙏",
-    ],
-    ["臣妾陪你打副本做魂武，你卻先行退團。", "超哥哥，還記得當初的約定嗎？", "魂武已成，情緣已斷。"],
-    [
-        "魂武渣男教室：先裝忙、再冷淡、最後退團，一套流程教你低成本取得魂武。",
-        "如何優雅地結束一段團隊關係？從逐漸疏遠到最後退團的實戰教學。",
-        "從無話不談到無話可說：魂武製作後期的感情維繫指南。",
-    ],
+const MESSAGES = [
+    { text: "符文詞條不知道洗什麼？快點進歐甘符文看看", to: "/ogham" },
+    { text: "不知道詞條有多好洗？快點進歐甘符文模擬器證明你的歐洲皇室血統", to: "/ogham-simulator" },
 ];
-const SET_INDEX_KEY = "marqueeSetIndex";
 const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
 const SECONDS_PER_CHAR = 0.25; // 依字數計算動畫時長，文案變長時捲動速度不變
 
-const nextSetIndex = () => {
-    try {
-        const last = Number(localStorage.getItem(SET_INDEX_KEY));
-        const index = Number.isInteger(last) && last >= 0 ? (last + 1) % MESSAGE_SETS.length : 0;
-        localStorage.setItem(SET_INDEX_KEY, String(index));
-        return index;
-    } catch {
-        return 0; // 無法存取 localStorage（例如隱私設定）時固定顯示第一組
-    }
-};
-
 const visible = ref(true);
-const messages = MESSAGE_SETS[nextSetIndex()];
-const items = Array.from({ length: REPEAT_COUNT }, () => messages).flat();
-const scrollDuration = `${items.join("").length * SECONDS_PER_CHAR}s`;
+const items = Array.from({ length: REPEAT_COUNT }, () => MESSAGES).flat();
+const scrollDuration = `${items.map((m) => m.text).join("").length * SECONDS_PER_CHAR}s`;
 
 const dismiss = () => {
     visible.value = false;
@@ -41,16 +19,30 @@ const dismiss = () => {
 
 <template>
     <div v-if="visible" class="marquee-banner" role="status" aria-live="polite">
-        <div class="banner-badge">🎉 慶祝</div>
+        <div class="banner-badge">✨ 推薦</div>
 
         <div class="marquee-viewport">
             <div class="marquee-track" :style="{ animationDuration: scrollDuration }">
                 <div class="marquee-group">
-                    <span v-for="(message, i) in items" :key="i" class="marquee-item">{{ message }}</span>
+                    <RouterLink
+                        v-for="(message, i) in items"
+                        :key="i"
+                        :to="message.to"
+                        class="marquee-item"
+                        :tabindex="i < MESSAGES.length ? 0 : -1"
+                        >{{ message.text }}</RouterLink
+                    >
                 </div>
 
                 <div class="marquee-group" aria-hidden="true">
-                    <span v-for="(message, i) in items" :key="i" class="marquee-item">{{ message }}</span>
+                    <RouterLink
+                        v-for="(message, i) in items"
+                        :key="i"
+                        :to="message.to"
+                        class="marquee-item"
+                        tabindex="-1"
+                        >{{ message.text }}</RouterLink
+                    >
                 </div>
             </div>
         </div>
@@ -100,7 +92,8 @@ const dismiss = () => {
     animation: marquee-scroll linear infinite;
 }
 
-.marquee-banner:hover .marquee-track {
+.marquee-banner:hover .marquee-track,
+.marquee-banner:focus-within .marquee-track {
     animation-play-state: paused;
 }
 
@@ -116,6 +109,13 @@ const dismiss = () => {
     font-weight: 500;
     letter-spacing: 0.02em;
     white-space: nowrap;
+    color: inherit;
+    text-decoration: none;
+}
+
+.marquee-item:hover,
+.marquee-item:focus-visible {
+    text-decoration: underline;
 }
 
 .marquee-close {
