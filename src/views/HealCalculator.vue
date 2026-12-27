@@ -281,6 +281,7 @@ const improveItems = computed<ImproveRow[]>(() => {
         { key: "hasJeongwhaGodong", label: "淨化的鼓動發動中（+20%）" },
         { key: "isSpiritImplementationActive", label: "精靈實體化" },
         { key: "hasHealingEnhanceSet", label: "套裝效果 治癒強化 發動" },
+        { key: "hasDuskboundHealingSet", label: "暮光套裝 治癒強化（未實裝）" },
     ];
     TOGGLE_FIELDS.forEach((f) => {
         if (settings[f.key]) return;
@@ -657,9 +658,13 @@ function topAll() {
                                 <el-switch v-model="settings.hasHealingEnhanceSet" />
                                 <span class="switch-label">套裝效果 治癒強化 發動（+20%）</span>
                             </div>
+                            <div class="field-row">
+                                <el-switch v-model="settings.hasDuskboundHealingSet" />
+                                <span class="switch-label">暮光套裝 治癒強化（+50%，未實裝，與上方擇一取高）</span>
+                            </div>
 
                             <div class="field-section-label">賦予</div>
-                            <p class="analysis-hint">除了身體接頭的「慈悲的」，以下賦予目前皆為未實裝資料，僅供試算參考。</p>
+                            <p class="analysis-hint">除了身體接頭的「慈悲的」，以下賦予目前皆為未實裝資料，僅供試算參考（寧靜的、邊界、探究的、皮亞娜基赫雷、交纏的、蹤跡、注視的、克魯克艾德為韓服 2026/09 新增，名稱暫譯）。</p>
                             <div class="acc-grid acc-head">
                                 <span></span>
                                 <span class="armor-col-label">接頭</span>

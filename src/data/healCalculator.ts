@@ -17,15 +17,20 @@ export interface TitleOption {
     healingEffectPercent: number;
 }
 
-// 台灣伺服器目前僅實裝「組隊治癒大師」一項
+// 台灣伺服器目前僅實裝「組隊治癒大師」一項；標「未實裝」者為韓服資料（prilus kr）
 export const PRIMARY_TITLES: TitleOption[] = [
     { id: "none", name: "選擇無", healingEffectPercent: 0 },
+    // title 16090，塔爾迦赫困難（韓服名「일그러진 세계의 초점을 맞춘」）
+    { id: "distorted_world_focus", name: "對準扭曲世界焦點的（未實裝）", healingEffectPercent: 25 },
     { id: "party_healing_master", name: "組隊治癒大師", healingEffectPercent: 20 },
 ];
 
 export const SECONDARY_TITLES: TitleOption[] = [
     { id: "none", name: "選擇無", healingEffectPercent: 0 },
+    // title 5047（韓服「봄의 십자가 문양」）
+    { id: "spring_cross_pattern", name: "春之十字紋樣（未實裝）", healingEffectPercent: 22 },
     { id: "ohard", name: "歐哈德", healingEffectPercent: 20 },
+    { id: "manus", name: "馬努斯", healingEffectPercent: 20 }, // title 9238
     { id: "special_white_healer", name: "特殊白色的治癒師", healingEffectPercent: 18 },
     { id: "special_cotton_candy", name: "特別棉花糖", healingEffectPercent: 18 },
     { id: "bloni", name: "布蘿妮", healingEffectPercent: 17 },
@@ -197,21 +202,28 @@ function makeEnchantOptions(name: string, min: number, max: number): LevelOption
     return opts;
 }
 
-export const ACCESSORY_PREFIX_ENCHANT_OPTIONS = makeEnchantOptions("贖罪的", 2, 6);
-export const ACCESSORY_SUFFIX_ENCHANT_OPTIONS = makeEnchantOptions("旅程", 2, 6);
-export const HEAD_PREFIX_ENCHANT_OPTIONS = makeEnchantOptions("救濟的", 1, 7);
-export const HEAD_SUFFIX_ENCHANT_OPTIONS = makeEnchantOptions("恩寵", 1, 7);
+// 韓服 2026/09/17 新增的治療賦予（OptionSet 21719~21722、31813~31816），台服未實裝，名稱為暫譯
+const withKrEnchant = (base: LevelOption[], name: string, min: number, max: number): LevelOption[] => [
+    ...base,
+    ...makeEnchantOptions(name, min, max).slice(1),
+];
+
+export const ACCESSORY_PREFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("贖罪的", 2, 6), "寧靜的", 1, 2);
+export const ACCESSORY_SUFFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("旅程", 2, 6), "邊界", 1, 2);
+export const HEAD_PREFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("救濟的", 1, 7), "探究的", 1, 3);
+export const HEAD_SUFFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("恩寵", 1, 7), "皮亞娜基赫雷", 1, 3);
 // 身體 prefix 有「慈悲的」（固定 +10%）與「包覆的」（+1~+7%）兩種可能賦予
 export const BODY_PREFIX_ENCHANT_OPTIONS: LevelOption[] = [
     { value: 0, label: "無" },
     { value: 10, label: "慈悲的 (+10%)" },
     ...makeEnchantOptions("包覆的", 1, 7).slice(1),
+    ...makeEnchantOptions("交纏的", 1, 3).slice(1),
 ];
-export const BODY_SUFFIX_ENCHANT_OPTIONS = makeEnchantOptions("安息", 1, 7);
-export const HAND_PREFIX_ENCHANT_OPTIONS = makeEnchantOptions("誓約的", 1, 7);
-export const HAND_SUFFIX_ENCHANT_OPTIONS = makeEnchantOptions("渴望", 1, 7);
-export const FOOT_PREFIX_ENCHANT_OPTIONS = makeEnchantOptions("誓約的", 1, 7);
-export const FOOT_SUFFIX_ENCHANT_OPTIONS = makeEnchantOptions("渴望", 1, 7);
+export const BODY_SUFFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("安息", 1, 7), "蹤跡", 1, 3);
+export const HAND_PREFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("誓約的", 1, 7), "注視的", 1, 3);
+export const HAND_SUFFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("渴望", 1, 7), "克魯克艾德", 1, 3);
+export const FOOT_PREFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("誓約的", 1, 7), "注視的", 1, 3);
+export const FOOT_SUFFIX_ENCHANT_OPTIONS = withKrEnchant(makeEnchantOptions("渴望", 1, 7), "克魯克艾德", 1, 3);
 
 // ===== 玩家全部設定 =====
 export interface HealCalcSettings {
@@ -234,6 +246,8 @@ export interface HealCalcSettings {
     armorReforgeLevel: number; // 衣服 治癒細工等級 0~25
     /** 防具四件套裝效果「治癒強化」是否已發動（+20%） */
     hasHealingEnhanceSet: boolean;
+    /** 暮光套裝（韓服 Duskbound，台服未實裝）改造效果「治癒強化」（+50%，與上面的套裝效果擇一） */
+    hasDuskboundHealingSet: boolean;
 
     accessory1PartyHealingLevel: number; // 0~4
     accessory1HealingLevel: number; // 0~4
@@ -297,6 +311,7 @@ export const DEFAULT_HEAL_CALC_SETTINGS: HealCalcSettings = {
     darkErgLevel: 0,
     armorReforgeLevel: 0,
     hasHealingEnhanceSet: false,
+    hasDuskboundHealingSet: false,
     accessory1PartyHealingLevel: 0,
     accessory1HealingLevel: 0,
     accessory2PartyHealingLevel: 0,
@@ -495,7 +510,8 @@ export function calculateHealing(s: HealCalcSettings): HealRollResult {
 
     const weaponBonus = getWeaponBonus(s.weaponId, s.weaponGrade, s.weaponUpgradeOptionId, s.nightbringerHealingEfficiency);
     const flat = getReforgeFlatBonus(s);
-    const setBonusMultiplier = 1 + (s.hasHealingEnhanceSet ? 20 : 0) / 100;
+    const setBonusPercent = s.hasDuskboundHealingSet ? 50 : s.hasHealingEnhanceSet ? 20 : 0;
+    const setBonusMultiplier = 1 + setBonusPercent / 100;
     const percentMultiplier = (1 + getHealingPercent(s) / 100) * getSpiritWeaponMultiplier(s);
     const ergRecoveryFlat = s.ergRecovery ?? 0;
 
