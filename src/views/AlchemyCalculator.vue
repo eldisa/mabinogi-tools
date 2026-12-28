@@ -63,6 +63,7 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 import EventBuffList from "../components/EventBuffList.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
@@ -212,7 +213,12 @@ const newPresetName = ref("");
 const showPresetPanel = ref(false);
 const loadedPresetTimestamp = ref<number | null>(null);
 const loadedPreset = computed(() => presets.value.find((p) => p.timestamp === loadedPresetTimestamp.value) ?? null);
-const persistPresets = () => writeJson(PRESET_KEY, presets.value);
+const saveLocalPresets = () => writeJson(PRESET_KEY, presets.value);
+const accountSync = useAccountSync("alchemy_calc_presets", presets, mergeByTimestamp, saveLocalPresets);
+function persistPresets() {
+    saveLocalPresets();
+    accountSync.push();
+}
 
 function applyLoadedSettings(data: unknown) {
     Object.assign(settings, mergeSettings(data));

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
@@ -18,8 +18,10 @@ import {
     RELIC_MAX_LEVEL,
     ROAR_BASE_PERCENT,
     ROAR_REFORGE_STEP,
+    SKILL_IDS,
     STATUS_SUPPORT_PERCENT,
     STRENGTH_GATHER_PERCENT,
+    USAGE_SAMPLES,
     WIRE_DEBUFF_PERCENT,
     calculateCritRate,
     calculateDirty,
@@ -27,6 +29,7 @@ import {
     calculateFinalIncrease,
     calculateMarionette,
     calculateOutput,
+    createDefaultSettings,
     effectivePierce,
     handleOf,
     marionetteComboStrike,
@@ -56,6 +59,7 @@ import EventBuffList from "../components/EventBuffList.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import { useAccountSync } from "../composables/useAccountSync";
 
 const AUTOSAVE_KEY = "marionette_calc_autosave_v1";
 const PRESET_KEY = "marionette_calc_presets_v1";
@@ -102,8 +106,19 @@ watch(settings, () => writeJson(AUTOSAVE_KEY, settings), { deep: true });
 const storedPresets = readJson(PRESET_KEY);
 const presets = ref<Preset[]>(Array.isArray(storedPresets) ? storedPresets.filter((p) => typeof p?.name === "string" && p.data) : []);
 const presetName = ref("");
-function persistPresets() {
+function saveLocalPresets() {
     if (!writeJson(PRESET_KEY, presets.value)) ElMessage.error("瀏覽器無法儲存，請檢查儲存空間或隱私設定");
+}
+// 人偶存檔以名稱識別（同名會覆蓋），合併時同名以本機為準
+const accountSync = useAccountSync(
+    "marionette_calc_presets",
+    presets,
+    (local, remote) => [...remote.filter((r) => !local.some((l) => l.name === r.name)), ...local],
+    saveLocalPresets,
+);
+function persistPresets() {
+    saveLocalPresets();
+    accountSync.push();
 }
 function savePreset() {
     const name = presetName.value.trim() || `配置 ${presets.value.length + 1}`;
@@ -133,7 +148,7 @@ const transformation = computed(() => {
 const oghamCombo = computed(() => OGHAM_COMBOS.find((c) => c.id === settings.oghamCombo.id));
 const OGHAM_COMBO_HINTS = {
     crescendo: "以疊滿 3 層計：(採計比例 + 每層 %) × 3。8 級疊滿已實測，其他等級依遊戲說明。",
-    ensemble: "9 級已實測，5～8 級依遊戲說明。冷卻由 4 秒變 8 秒，比較輸出時請把重拍的使用次數減半。",
+    ensemble: "9 級已實測，5～8 級依遊戲說明。冷卻由 4 秒變 8 秒，比較輸出時請一併調整重拍的使用次數，可在「技能使用次數」套用樣本。",
     trap: "持續 3 秒、每秒 1 下，以 3 下全中計。台服尚未開放，依韓服說明計算，未實測。冷卻同樣是 10 秒，使用次數不用改。",
 };
 const race = computed(() => raceSkillInfo(settings));
@@ -153,6 +168,20 @@ const result = computed(() => calculateMarionette(settings));
 const damageOf = (hit: { noCrit: number; crit: number }) => (showCrit.value ? hit.crit : hit.noCrit);
 const headline = (skill: SkillResult) => (skill.sum ? skill.hits.reduce((sum, h) => sum + damageOf(h), 0) : damageOf(skill.hits[0]));
 const output = computed(() => calculateOutput(settings));
+const matchesUsage = (counts: MarionetteSettings["usage"]) => SKILL_IDS.every((id) => settings.usage[id] === counts[id]);
+/** 套用次數樣本：整組取代；自己填過的次數先確認 */
+async function applyUsageSample(sample: (typeof USAGE_SAMPLES)[number]) {
+    const untouched = [createDefaultSettings().usage, ...USAGE_SAMPLES.map((x) => x.counts)].some(matchesUsage);
+    if (!untouched) {
+        try {
+            await ElMessageBox.confirm(`要用「${sample.label}」樣本取代目前的技能使用次數嗎？`, "套用樣本", { type: "warning", confirmButtonText: "取代", cancelButtonText: "取消" });
+        } catch {
+            return;
+        }
+    }
+    Object.assign(settings.usage, sample.counts);
+}
+const usageComboMismatch = computed(() => USAGE_SAMPLES.find((x) => matchesUsage(x.counts) && x.comboId !== settings.oghamCombo.id));
 
 // ── 裝備比較：目前設定 + 最多 3 個存檔，使用次數與目標（破防）一律用目前的 ──
 const compareNames = ref<string[]>([]);
@@ -548,6 +577,11 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 
                     <el-tab-pane label="技能使用次數" name="usage">
                         <p class="hint">總輸出、裝備比較與傷害效益都依這裡計算：每招的期望傷害（最大傷害 × 暴擊率，含連續攻擊與日月的平均值）× 使用次數。暴擊率在「暴擊與額外傷害」分頁。</p>
+                        <div class="row">
+                            <span>套用實戰樣本</span>
+                            <el-button v-for="x in USAGE_SAMPLES" :key="x.id" size="small" :type="matchesUsage(x.counts) ? 'primary' : 'default'" :aria-pressed="matchesUsage(x.counts)" @click="applyUsageSample(x)">{{ x.label }}</el-button>
+                        </div>
+                        <p v-if="usageComboMismatch" class="hint">這組次數是裝「{{ usageComboMismatch.label }}」打的，但目前選的符文組合不同，請到「技能加成」分頁確認。</p>
                         <div class="table-wrap">
                             <table>
                                 <thead>

@@ -88,6 +88,22 @@ export type OghamKey = (typeof OGHAM_FIELDS)[number]["key"];
 export const SKILL_IDS = ["act1", "act2", "act4", "act6", "act7", "tracking", "downbeat", "interlude", "finale", "wire"] as const;
 export type SkillId = (typeof SKILL_IDS)[number];
 
+/** 技能使用次數樣本：使用者實戰紀錄，依歐甘符文組合分兩組 */
+export const USAGE_SAMPLES: { id: string; label: string; comboId: OghamComboId; counts: Record<SkillId, number> }[] = [
+    {
+        id: "ensemble",
+        label: "重拍強音：合奏",
+        comboId: "ensemble",
+        counts: { act1: 6, act2: 13, act4: 13, act6: 0, act7: 15, tracking: 6, downbeat: 9, interlude: 28, finale: 2, wire: 5 },
+    },
+    {
+        id: "crescendo",
+        label: "間奏斬擊：漸強",
+        comboId: "crescendo",
+        counts: { act1: 6, act2: 12, act4: 12, act6: 0, act7: 14, tracking: 6, downbeat: 14, interlude: 27, finale: 2, wire: 6 },
+    },
+];
+
 /**
  * 歐甘符文組合（只能擇一）：等級 → %
  * 漸強：每層加進採計比例，傷害 = (採計比例 + 此值) × 層數，以疊滿 3 層計（8 級已實測）

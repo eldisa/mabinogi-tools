@@ -8,6 +8,7 @@ import titleJsonData from "../data/title.json";
 import { obsoleteTitleIds, isTimedTitle, isRankingTitle } from "../utils/titleFilters";
 import dollBagsData from "../data/doll_bags.json";
 import { farmModel as farmModelData } from "../data/farmModel";
+import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 
 // ── Basic Settings ─────────────────────────────────────────
 const arcana = ref("");
@@ -1328,8 +1329,12 @@ const presets        = ref<GearPreset[]>(JSON.parse(localStorage.getItem(STORAGE
 const newPresetName  = ref("");
 const showPresetPanel = ref(false);
 
+const saveLocalPresets = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(presets.value));
+const accountSync = useAccountSync("gear_gap_presets", presets, mergeByTimestamp, saveLocalPresets);
+
 function persistPresets() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(presets.value));
+    saveLocalPresets();
+    accountSync.push();
 }
 
 // 若有存檔，頁面載入時自動讀取第一筆
