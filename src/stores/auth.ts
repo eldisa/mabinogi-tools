@@ -4,8 +4,8 @@ import { fetchMe, getOAuthLoginUrl, type AuthUser, type OAuthProvider } from "..
 
 const TOKEN_KEY = "auth_token";
 export const AUTH_REDIRECT_KEY = "auth_redirect_path";
-/** 登入 UI 開關：後端與會員系統就緒前先隱藏，改回 true 即恢復 */
-export const LOGIN_UI_ENABLED = false;
+/** 登入 UI 開關：後端出問題時改成 false 可以先隱藏登入 */
+export const LOGIN_UI_ENABLED = true;
 
 export const useAuthStore = defineStore("auth", () => {
     const token = ref<string | null>(localStorage.getItem(TOKEN_KEY));
