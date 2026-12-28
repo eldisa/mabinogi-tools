@@ -13,6 +13,15 @@ export function mergeByTimestamp<P extends Timestamped>(local: P[], remote: P[])
     return [...remote, ...local.filter((p) => !seen.has(p.timestamp))];
 }
 
+const STATE_PREFIX = "account_sync:";
+
+/** 忘記同步紀錄：之後登入會改用合併，本機存檔不會被帳號資料覆蓋（刪除帳號時用） */
+export function clearSyncStates() {
+    Object.keys(localStorage)
+        .filter((key) => key.startsWith(STATE_PREFIX))
+        .forEach((key) => localStorage.removeItem(key));
+}
+
 /** 這台瀏覽器上次同步到哪個帳號，以及之後有沒有還沒上傳的本機修改 */
 interface SyncState {
     user: string;
@@ -33,7 +42,7 @@ export function useAccountSync<T>(
     saveLocal: () => void,
 ) {
     const auth = useAuthStore();
-    const stateKey = `account_sync:${key}`;
+    const stateKey = `${STATE_PREFIX}${key}`;
     let uploadId = 0;
 
     function readState(): SyncState | null {
