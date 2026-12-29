@@ -589,7 +589,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                                 </thead>
                                 <tbody>
                                     <tr v-for="k in output.skills" :key="k.id">
-                                        <th scope="row">{{ k.label.split("：")[0] }}</th>
+                                        <th scope="row"><span class="name"><img :src="getSkillIcon(k.imageId)" width="24" height="24" alt="" />{{ k.label.split("：")[0] }}</span></th>
                                         <td><el-input-number v-model="settings.usage[k.id]" :min="0" :max="9999" :precision="0" :value-on-clear="0" size="small" controls-position="right" :aria-label="`${k.label} 使用次數`" /></td>
                                         <td class="num">{{ fmt(k.damage) }}</td>
                                         <td class="num">{{ output.total ? ((k.subtotal / output.total) * 100).toFixed(1) : "0.0" }}%</td>

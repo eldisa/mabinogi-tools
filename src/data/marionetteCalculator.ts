@@ -632,7 +632,7 @@ export function calculateOutput(s: MarionetteSettings, usage = s.usage) {
     const comboStrike = s.final.comboStrike ? 1 + marionetteComboStrike(s).percent / 100 : 1;
     const skills = result.skills.map((skill) => {
         const damage = expectedDamage(skill, critRate) * comboStrike;
-        return { id: skill.id, label: skill.label, damage, subtotal: damage * usage[skill.id] };
+        return { id: skill.id, label: skill.label, imageId: skill.imageId, damage, subtotal: damage * usage[skill.id] };
     });
     return { result, skills, total: skills.reduce((sum, x) => sum + x.subtotal, 0) };
 }
