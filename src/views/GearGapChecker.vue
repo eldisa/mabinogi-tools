@@ -1325,7 +1325,17 @@ interface GearPreset {
     data: Record<string, unknown>;
 }
 
-const presets        = ref<GearPreset[]>(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]"));
+// 存檔損壞時當作沒有存檔，避免整頁打不開
+function readPresets(): GearPreset[] {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+}
+
+const presets        = ref<GearPreset[]>(readPresets());
 const newPresetName  = ref("");
 const showPresetPanel = ref(false);
 
