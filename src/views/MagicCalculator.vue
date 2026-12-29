@@ -277,7 +277,7 @@ const RESULT_DETAILS: Record<string, string> = {
     arcaneExtra: "J 秘法額外 = 不完美的空想王冠光環 3% + 片段每個 1%（最多 3 個）+ 四王硬幣 0.15%~3%，只有秘法技能吃，與 I 加算。",
     darkLink:
         "L 黑魔連結 = 魔杖 10%／法杖 15%，黑暗聚能最多 +7%。龍焰／暴風雪的技能部分套用兩次（只有第一次含黑暗聚能）；閃電鏈、秘法基礎部分、潛伏點燃不含黑暗聚能。",
-    independent: "N 其他獨立加成：要害貫通 15%／18%、威光 5%、感應藥水 3%、戰鬥服務 1%、VIP 服務 1%…彼此獨立相乘。",
+    independent: "N 其他獨立加成：要害貫通 15%／18%、威光 5%、感應藥水 3%、戰鬥服務 1%（VIP 已包含）…彼此獨立相乘。",
     totalOutput: "總輸出 = Σ（每個技能單次傷害期望值 × 使用次數），在「技能使用次數」分頁設定。",
 };
 </script>
@@ -756,12 +756,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <span class="switch-label">感應藥水（+3%）</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.independent.combatService" />
-                                <span class="switch-label">戰鬥服務（+1%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.vipService" />
-                                <span class="switch-label">VIP 服務（+1%）</span>
+                                <el-checkbox v-model="settings.independent.combatService" aria-label="戰鬥服務（VIP 已包含）" />
+                                <span class="switch-label">戰鬥服務（VIP 已包含，+1%）</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">其他 %</label>

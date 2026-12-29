@@ -1486,7 +1486,7 @@ onMounted(() => {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.finalIncreaseDamage.combatServiceBuffActive" />
-                                <span class="switch-label">戰鬥服務 buff（+1%）</span>
+                                <span class="switch-label">戰鬥服務（VIP 已包含，+1%）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.finalIncreaseDamage.dakotaGlowActive" />

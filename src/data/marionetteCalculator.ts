@@ -726,7 +726,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     toggle(other, "精靈武器 實體化 10%", s.materializePercent > 0, (c) => (c.materializePercent = 10));
     toggle(other, "弦音編織減益", s.wireDebuff, (c) => (c.wireDebuff = true));
     toggle(other, "不完美的空想王冠光環", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true));
-    toggle(other, "戰鬥服務 buff（VIP）", s.vip, (c) => (c.vip = true));
+    toggle(other, "戰鬥服務（VIP 已包含，+1%）", s.vip, (c) => (c.vip = true));
     toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true), "只有弦音編織和間奏斬擊吃得到。");
     toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.craftsman, (c) => (c.craftsman = true));
     toggle(other, `要害貫通（+${vitalPiercePercent(s)}%）`, s.final.vitalPierce, (c) => (c.final.vitalPierce = true), "銳利 +1，但狀態支援會失效，所以可能是負的。");

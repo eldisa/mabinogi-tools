@@ -258,7 +258,7 @@ export interface MagicSettings {
     arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
     awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
     comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
-    independent: { combatService: boolean; vipService: boolean; vitalPiercePercent: number; glow: boolean; sensePotion: boolean; otherPercent: number };
+    independent: { combatService: boolean; vitalPiercePercent: number; glow: boolean; sensePotion: boolean; otherPercent: number };
     // 破防（魔法側，由破防面板提供）
     pierceLevel: number;
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
@@ -308,7 +308,7 @@ export function createDefaultSettings(): MagicSettings {
         arcaneExtra: { crown: false, fragments: 0, coinPercent: 0 },
         awakeningLevel: 0,
         comboStrike: { active: true, chanceSet: false },
-        independent: { combatService: false, vipService: false, vitalPiercePercent: 0, glow: false, sensePotion: false, otherPercent: 0 },
+        independent: { combatService: true, vitalPiercePercent: 0, glow: false, sensePotion: false, otherPercent: 0 },
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
         usage: Object.fromEntries(SKILL_META.map((s) => [s.id, 0])) as Record<SkillId, number>,
@@ -339,6 +339,8 @@ export function mergeSettings(data: unknown): MagicSettings {
     const old = data as { sunMoonActive?: unknown; equipSet?: unknown } | null;
     if (old?.sunMoonActive === true && old.equipSet === undefined) merged.equipSet = "sunMoon";
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
+    // 舊存檔的「VIP 服務」是另一個勾選框，已併入戰鬥服務
+    if ((data as { independent?: { vipService?: unknown } | null } | null)?.independent?.vipService === true) merged.independent.combatService = true;
     return merged;
 }
 
@@ -448,7 +450,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const ind = s.independent;
     // 連續攻擊以期望值計：機率 × 追加傷害
     const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent : 0;
-    const N = [ind.combatService ? 1 : 0, ind.vipService ? 1 : 0, vitalPiercePercent(s), ind.glow ? 5 : 0, ind.sensePotion ? 3 : 0, ind.otherPercent, comboStrike, eventBuff("finalDamage")].reduce(
+    const N = [ind.combatService ? 1 : 0, vitalPiercePercent(s), ind.glow ? 5 : 0, ind.sensePotion ? 3 : 0, ind.otherPercent, comboStrike, eventBuff("finalDamage")].reduce(
         (p, v) => p * (1 + v / 100),
         1,
     );
@@ -861,8 +863,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("vital", "其他開關", "要害貫通（+15%、穿刺 +1，狀態支援失效）", !!s.independent.vitalPiercePercent, (c) => (c.independent.vitalPiercePercent = 15)),
         toggle("glow", "其他開關", "威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
         toggle("sense", "其他開關", "感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
-        toggle("combatService", "其他開關", "戰鬥服務（+1%）", s.independent.combatService, (c) => (c.independent.combatService = true)),
-        toggle("vipService", "其他開關", "VIP 服務（+1%）", s.independent.vipService, (c) => (c.independent.vipService = true)),
+        toggle("combatService", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.independent.combatService, (c) => (c.independent.combatService = true)),
         toggle("spiritCol1", "其他開關", "精靈武器第二列-1（才能額外 +10%）", s.talentExtra.spiritCol1, (c) => (c.talentExtra.spiritCol1 = true)),
         toggle("spiritCol2", "其他開關", "精靈武器第二列-2（才能額外 +10%）", s.talentExtra.spiritCol2, (c) => (c.talentExtra.spiritCol2 = true)),
         toggle("materialize", "其他開關", "精靈武器實體化（才能額外 +25%）", s.talentExtra.spiritMaterialize, (c) => (c.talentExtra.spiritMaterialize = true)),

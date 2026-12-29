@@ -859,7 +859,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("rain", "其他開關", "造雨", s.rain, (c) => (c.rain = true)),
         toggle("vital", "其他開關", `要害貫通（+${alchemyVitalPiercePercent(s)}%、銳利 +1，狀態支援失效）`, s.independent.vitalPierce, (c) => (c.independent.vitalPierce = true)),
         toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
-        toggle("service", "其他開關", "優質戰鬥服務（+1%）", s.independent.battleService, (c) => (c.independent.battleService = true)),
+        toggle("service", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.independent.battleService, (c) => (c.independent.battleService = true)),
         toggle("sense", "其他開關", "名匠的感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
         toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", t.radica, (c) => (c.talentSources.radica = true)),
         toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", s.spiritWeakness, (c) => (c.spiritWeakness = true)),

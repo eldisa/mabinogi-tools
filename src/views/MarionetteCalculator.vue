@@ -505,7 +505,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         </label>
 
                         <h2 class="section">最終增加傷害（乘算）</h2>
-                        <el-checkbox v-model="settings.vip">戰鬥服務 buff（VIP，+1%）</el-checkbox>
+                        <el-checkbox v-model="settings.vip">戰鬥服務（VIP 已包含，+1%）</el-checkbox>
                         <el-checkbox v-model="settings.final.dakota">達可達的強力威光（+{{ DAKOTA_PERCENT }}%，只有弦音編織和間奏斬擊吃得到）</el-checkbox>
                         <el-checkbox v-model="settings.craftsman">名匠的研磨劑（+3%）</el-checkbox>
                         <el-checkbox v-model="settings.final.vitalPierce">要害貫通（+{{ vitalPiercePercent(settings) }}%，銳利等級 +1；無法與狀態支援並用）</el-checkbox>
