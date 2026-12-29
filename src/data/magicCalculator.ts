@@ -1,7 +1,7 @@
-import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
+import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
-import { arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
+import { ARCANA_AWAKENING_MAX_LEVEL, arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -54,6 +54,7 @@ export type OffHandId = (typeof OFF_HAND_OPTIONS)[number]["id"];
 export const ELEMENT_LABELS: Record<Element, string> = { fire: "火", lightning: "雷", ice: "冰" };
 /** 賦予（1~3 級各 +1% 精通屬性魔法） */
 export const GRANT_LABELS: Record<Element, string> = { fire: "伊弗烈特", lightning: "雷鳴", ice: "格里潘" };
+export const GRANT_MAX_LEVEL = 3;
 
 export const SPECIAL_REFORM_OPTIONS = [
     { id: "none", label: "無", extra: 0, crit: 0, soulOnly: false },
@@ -742,6 +743,144 @@ export function calculateMagic(s: MagicSettings, critMode: CritMode = "expected"
 /** 總輸出 = Σ 單次傷害（期望值）× 使用次數；鎖定的技能不計 */
 export function calculateTotalOutput(s: MagicSettings): number {
     return calculateMagic(s, "expected").skills.reduce((sum, sk) => sum + (sk.locked ? 0 : sk.damage * (s.usage[sk.id] ?? 0)), 0);
+}
+
+/** 依存檔換算，但技能使用次數與破防目標用目前的，裝備比較才有相同基準 */
+export function calculatePresetOutput(data: unknown, current: Pick<MagicSettings, "usage" | "armorBreak">) {
+    const s = { ...mergeSettings(data), usage: current.usage, armorBreak: current.armorBreak };
+    return { skills: calculateMagic(s, "expected").skills, total: calculateTotalOutput(s) };
+}
+
+export interface EfficiencyRow {
+    id: string;
+    group: string;
+    label: string;
+    unit: string;
+    /** 總輸出增幅（比例） */
+    delta: number;
+    /** 相當多少面板魔攻 */
+    equivalentAttack: number;
+}
+
+/** 開關類項目的單位文字 */
+export const EFFICIENCY_TOGGLE_UNIT = "開關";
+
+/**
+ * 傷害效益：在目前設定上把各項加 1 單位，量總輸出增幅，換算成面板魔攻。
+ * 開關只列目前沒開的，量整組切換後的淨值（要害貫通會失去狀態支援、換稱號會失去原稱號），所以可能是負的。
+ */
+export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
+    const base = calculateTotalOutput(s);
+    if (base <= 0) return [];
+    type Tweak = (c: MagicSettings) => void;
+    /** sampleUnits：tweak 一次加了幾單位，除回 1 單位（最終魔攻逐步捨去小數，只加 1 單位會忽大忽小） */
+    type Item = { id: string; group: string; label: string; unit: string; can: boolean; tweak: Tweak; sampleUnits?: number };
+    const gain = ({ tweak, sampleUnits = 1 }: Pick<Item, "tweak" | "sampleUnits">) => {
+        const c = mergeSettings(JSON.parse(JSON.stringify(s)));
+        tweak(c);
+        return (calculateTotalOutput(c) / base - 1) / sampleUnits;
+    };
+    const toggle = (id: string, group: string, label: string, on: boolean, tweak: Tweak): Item => ({ id, group, label, unit: EFFICIENCY_TOGGLE_UNIT, can: !on, tweak });
+    const buff = (id: MagicEventBuffStat, group: string, label: string, can = true): Item => ({
+        id,
+        group,
+        label,
+        unit: "+1%",
+        can,
+        tweak: (c) => c.eventBuffs.push({ stat: id, value: 1, active: true }),
+    });
+    const isSoulWeapon = s.weaponId.startsWith("soul_");
+    const circleCount = MAGIC_CIRCLE_OPTIONS.filter((m) => s.magicCircles[m.key] > 0).length;
+    const magicAttack: Item = { id: "magicAttack", group: "魔攻", label: "面板魔攻", unit: "+1", can: true, tweak: (c) => (c.panelMagicAttack += 100), sampleUnits: 100 };
+    const items: Item[] = [
+        magicAttack,
+        { id: "vivace", group: "魔攻", label: "活潑板魔法攻擊", unit: "+1%", can: true, tweak: (c) => (c.vivacePercent += 10), sampleUnits: 10 },
+        toggle("arcaneGlove", "魔攻", "秘術手套（魔攻 +100，面板沒穿時）", s.arcaneGlove, (c) => (c.arcaneGlove = true)),
+        toggle("potion", "魔攻", "魔法攻擊力增加藥水（×1.2）", s.magAtkPotion, (c) => (c.magAtkPotion = true)),
+        toggle("status", "魔攻", "狀態支援（+12%）", s.statusSupport, (c) => (c.statusSupport = true)),
+        toggle("gather", "魔攻", "力量團聚（+15%）", s.strengthGather, (c) => (c.strengthGather = true)),
+        buff("criticalRate", "暴擊", "暴擊率上限", calculateCritRatePercent(s) < 100),
+        buff("criticalDamage", "暴擊", "暴擊傷害"),
+        toggle("critSpirit", "暴擊", "精靈武器（暴擊傷害 +15%）", s.critDamage.spiritWeapon, (c) => (c.critDamage.spiritWeapon = true)),
+        buff("extraDamage", "額外傷害", "通用額外傷害"),
+        buff("talentExtraDamage", "額外傷害", "才能額外傷害"),
+        buff("arcaneExtraDamage", "額外傷害", "秘法額外傷害"),
+        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.awakeningLevel < ARCANA_AWAKENING_MAX_LEVEL, tweak: (c) => (c.awakeningLevel += 1) },
+        buff("finalDamage", "額外傷害", "獨立加成"),
+        { id: "darkErg", group: "武器", label: "黑暗聚能", unit: "+1 級", can: s.darkErgLevel < DARK_ERG_MAX_LEVEL, tweak: (c) => (c.darkErgLevel += 1) },
+        { id: "pierce", group: "武器", label: "穿刺等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
+        toggle("erg50", "武器", "聚能 S50", s.erg50, (c) => (c.erg50 = true)),
+        ...SPECIAL_REFORM_OPTIONS.filter((o) => o.id !== "none" && (!o.soulOnly || isSoulWeapon)).map((o) =>
+            toggle(`reform-${o.id}`, "武器", `特殊改造 ${o.label}（取代目前）`, s.specialReform === o.id, (c) => (c.specialReform = o.id)),
+        ),
+        ...REFORGE_FIELDS.map((f): Item => ({ id: `reforge-${f.key}`, group: "細工", label: f.label, unit: "+1 級", can: s.reforge[f.key] < f.max, tweak: (c) => (c.reforge[f.key] += 1) })),
+        ...(["fire", "lightning", "ice"] as Element[]).map((el): Item => ({
+            id: `grant-${el}`,
+            group: "賦予",
+            label: `${GRANT_LABELS[el]}（精通${ELEMENT_LABELS[el]}魔法）`,
+            unit: "+1 級",
+            can: s.grants[el] < GRANT_MAX_LEVEL,
+            tweak: (c) => (c.grants[el] += 1),
+        })),
+        ...MAGIC_CIRCLE_OPTIONS.map((m): Item => ({
+            id: `circle-${m.key}`,
+            group: "魔法陣",
+            label: m.label,
+            unit: "+1 級",
+            can: s.magicCircles[m.key] > 0 ? s.magicCircles[m.key] < MAGIC_CIRCLE_MAX_LEVEL : circleCount < MAGIC_CIRCLE_LIMIT,
+            tweak: (c) => (c.magicCircles[m.key] += 1),
+        })),
+        ...(["dragonfire", "chainLightning"] as const).map((id): Item => ({
+            id: `relic-${id}`,
+            group: "秘法遺物",
+            label: SKILL_META.find((m) => m.id === id)!.label,
+            unit: "+1 級",
+            can: s.relic[id] < RELIC_MAX_LEVEL,
+            tweak: (c) => (c.relic[id] += 1),
+        })),
+        ...OGHAM_FIELDS.map((f): Item => ({
+            id: `ogham-${f.key}`,
+            group: "符文詞條（一條滿級）",
+            label: f.label,
+            unit: `+${f.full}%`,
+            can: s.oghamPercent[f.key] + f.full <= f.full * OGHAM_MAX_LINES,
+            tweak: (c) => (c.oghamPercent[f.key] += f.full),
+        })),
+        ...OGHAM_COMBO_OPTIONS.filter((o) => o.id !== "none").map((o) =>
+            toggle(`combo-${o.id}`, "符文組合", `${o.label.split("（")[0]}（${s.oghamCombo.points} 點）`, s.oghamCombo.id === o.id, (c) => (c.oghamCombo.id = o.id)),
+        ),
+        ...PRIMARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title1-${o.id}`, "第一稱號（取代目前）", o.label, s.primaryTitle === o.id, (c) => (c.primaryTitle = o.id))),
+        ...SECONDARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title2-${o.id}`, "第二稱號（取代目前）", o.label, s.secondaryTitle === o.id, (c) => (c.secondaryTitle = o.id))),
+        ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, s.equipSet === o.id, (c) => (c.equipSet = o.id))),
+        toggle("set-fire", "套裝效果", "火焰強化（+15%）", s.sets.fireEnhance, (c) => (c.sets.fireEnhance = true)),
+        toggle("set-element", "套裝效果", "精通屬性魔法傷害（火／雷／冰各 +15%）", s.sets.elementMastery, (c) => (c.sets.elementMastery = true)),
+        toggle("set-rosemary", "套裝效果", "迷迭香手套（精通冰魔法 +15%）", s.sets.rosemaryGlove, (c) => (c.sets.rosemaryGlove = true)),
+        toggle("set-combo", "套裝效果", "連續攻擊發動機率 6%", s.comboStrike.chanceSet, (c) => (c.comboStrike.chanceSet = true)),
+        toggle("weaponMastery", "其他開關", "精通魔法武器（精通箭系魔法 +150%）", s.magicWeaponMastery, (c) => (c.magicWeaponMastery = true)),
+        toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
+        toggle("vital", "其他開關", "要害貫通（+15%、穿刺 +1，狀態支援失效）", !!s.independent.vitalPiercePercent, (c) => (c.independent.vitalPiercePercent = 15)),
+        toggle("glow", "其他開關", "威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
+        toggle("sense", "其他開關", "感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
+        toggle("combatService", "其他開關", "戰鬥服務（+1%）", s.independent.combatService, (c) => (c.independent.combatService = true)),
+        toggle("vipService", "其他開關", "VIP 服務（+1%）", s.independent.vipService, (c) => (c.independent.vipService = true)),
+        toggle("spiritCol1", "其他開關", "精靈武器第二列-1（才能額外 +10%）", s.talentExtra.spiritCol1, (c) => (c.talentExtra.spiritCol1 = true)),
+        toggle("spiritCol2", "其他開關", "精靈武器第二列-2（才能額外 +10%）", s.talentExtra.spiritCol2, (c) => (c.talentExtra.spiritCol2 = true)),
+        toggle("materialize", "其他開關", "精靈武器實體化（才能額外 +25%）", s.talentExtra.spiritMaterialize, (c) => (c.talentExtra.spiritMaterialize = true)),
+        toggle("blueMoon", "其他開關", "人類藍月亮（才能額外 +5%）", s.talentExtra.blueMoon, (c) => (c.talentExtra.blueMoon = true)),
+        toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtra.crown, (c) => (c.arcaneExtra.crown = true)),
+        toggle("chant", "其他開關", "聖詠唱的活潑（活潑板的 10% 轉通用額外）", s.chantVivace, (c) => (c.chantVivace = true)),
+        toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),
+        toggle("rain", "其他開關", "雷雨（+20%）", s.rain, (c) => (c.rain = true)),
+        toggle("iceRange", "其他開關", "冰刃爆發範圍 20 級", s.iceSpearRange20, (c) => (c.iceSpearRange20 = true)),
+    ];
+    const attackGain = gain(magicAttack);
+    return items
+        .filter((it) => it.can)
+        .map((it) => {
+            const delta = gain(it);
+            return { id: it.id, group: it.group, label: it.label, unit: it.unit, delta, equivalentAttack: attackGain > 0 ? delta / attackGain : 0 };
+        })
+        .filter((r) => Math.abs(r.delta) > 1e-9);
 }
 
 // ── A／B 取捨曲線圖 ──
