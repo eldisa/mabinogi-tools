@@ -44,7 +44,8 @@ export const navGroups: NavGroup[] = [
             { title: "農場模型查詢", path: "/farmModel", icon: icon(House), description: "查詢農場模型資料與相關資訊", keywords: ["農場", "模型", "farm"] },
             { title: "魔法陣查詢", path: "/magic-circle", icon: icon(MagicStick), description: "查詢各職業魔法陣（強化）的效果與類型", keywords: ["魔法陣", "強化", "magic circle"] },
             { title: "貿易計算機", path: "/trade-calculator", icon: icon(Van), description: "輸入各城鎮商品單價，估算各交通工具的載貨量與貿易利潤", keywords: ["貿易", "跑商", "商團", "trade", "교역"] },
-            { title: "物價", path: "/price-check", icon: icon(Coin), note: "測試中・資料來自韓服", hideOnHome: true, keywords: ["物價", "價格", "行情", "拍賣", "price"] },
+            // 物價頁暫時隱藏：來源網站擋爬蟲，資料停在 2026-08-31（router 也一起）
+            // { title: "物價", path: "/price-check", icon: icon(Coin), note: "測試中・資料來自韓服", hideOnHome: true, keywords: ["物價", "價格", "行情", "拍賣", "price"] },
             { title: "聚能查詢", path: "/erg", icon: icon(MagicStick), description: "查詢各武器聚能等級與黑暗聚能效果", keywords: ["聚能", "黑暗聚能", "erg", "에르그"] },
             { title: "秘法覺醒經驗", path: "/arcana-awakening-exp", icon: icon(TrendCharts), description: "覺醒 1–50 級經驗表，依每週副本通關次數計算所需週數", keywords: ["秘法", "覺醒", "arcana", "經驗表", "아르카나"] },
             { title: "歐甘符文", path: "/ogham", icon: icon(MagicStick), description: "查詢各祕法的符文組合技與詞條效果", keywords: ["符文", "ogham", "오검", "詞條"] },
