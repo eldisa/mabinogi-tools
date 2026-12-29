@@ -769,6 +769,7 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         return buffedBy(s, stat as MagicEventBuffStat, amount);
     },
     withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
+    withoutVitalPierce: (s) => (s.independent.vitalPiercePercent ? { ...s, independent: { ...s.independent, vitalPiercePercent: 0 } } : null),
     total: calculateTotalOutput,
     ready: (s) => s.panelMagicAttack > 0,
     emptyHint: "請先在「技能使用次數」分頁填次數。",

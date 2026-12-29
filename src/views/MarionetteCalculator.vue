@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
-    COMBO_CARD_OPTIONS,
+    DAKOTA_PERCENT,
     EFFICIENCY_TOGGLE_UNIT,
     EVENT_BUFF_STATS,
     HANDLES,
@@ -21,8 +21,10 @@ import {
     SKILL_IDS,
     STATUS_SUPPORT_PERCENT,
     STRENGTH_GATHER_PERCENT,
+    TRACKING_HITS,
     USAGE_SAMPLES,
     WIRE_DEBUFF_PERCENT,
+    averageInterludePuppets,
     calculateCritRate,
     calculateDirty,
     calculateEfficiency,
@@ -168,6 +170,11 @@ const result = computed(() => calculateMarionette(settings));
 const damageOf = (hit: { noCrit: number; crit: number }) => (showCrit.value ? hit.crit : hit.noCrit);
 const headline = (skill: SkillResult) => (skill.sum ? skill.hits.reduce((sum, h) => sum + damageOf(h), 0) : damageOf(skill.hits[0]));
 const output = computed(() => calculateOutput(settings));
+const PUPPET_COUNTS = [
+    { key: "one", label: "1 具" },
+    { key: "two", label: "2 具" },
+    { key: "three", label: "3 具" },
+] as const;
 const matchesUsage = (counts: MarionetteSettings["usage"]) => SKILL_IDS.every((id) => settings.usage[id] === counts[id]);
 /** 套用次數樣本：整組取代；自己填過的次數先確認 */
 async function applyUsageSample(sample: (typeof USAGE_SAMPLES)[number]) {
@@ -187,7 +194,7 @@ const usageComboMismatch = computed(() => USAGE_SAMPLES.find((x) => matchesUsage
 const compareNames = ref<string[]>([]);
 const compareColumns = computed(() => [
     { name: "目前設定", ...output.value },
-    ...presets.value.filter((p) => compareNames.value.includes(p.name)).map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak }, settings.usage) })),
+    ...presets.value.filter((p) => compareNames.value.includes(p.name)).map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak, interludePuppets: settings.interludePuppets }, settings.usage) })),
 ]);
 const bestTotal = computed(() => Math.max(...compareColumns.value.map((c) => c.total)));
 const fmtGain = (ratio: number) => `${ratio >= 0 ? "+" : ""}${(ratio * 100).toFixed(2)}%`;
@@ -284,7 +291,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 
                         <h2 class="section">攻擊係數</h2>
                         <el-checkbox v-model="settings.buffs.potion">物理攻擊力增加藥水（×1.2，也會放大下列加成）</el-checkbox>
-                        <el-checkbox v-model="settings.buffs.statusSupport" :disabled="settings.final.vitalPierce">狀態支援（+{{ STATUS_SUPPORT_PERCENT }}%）{{ settings.final.vitalPierce ? "：要害貫通開啟中，不生效" : "" }}</el-checkbox>
+                        <el-checkbox v-model="settings.buffs.statusSupport">狀態支援（+{{ STATUS_SUPPORT_PERCENT }}%）{{ settings.final.vitalPierce ? "：要害貫通生效期間無效" : "" }}</el-checkbox>
                         <el-checkbox v-model="settings.buffs.strengthGather">力量團聚（+{{ STRENGTH_GATHER_PERCENT }}%）</el-checkbox>
                         <label class="row">
                             <span class="label">戰場的序曲 %</span>
@@ -311,15 +318,15 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         <p v-if="handle.act2" class="hint">手把本身：第二幕最終傷害 +{{ handle.act2 }}%。</p>
                         <el-checkbox v-if="settings.handle !== 'other'" v-model="settings.handleSet">套裝效果（{{ setText }}）</el-checkbox>
 
-                        <h2 class="section">聚能</h2>
+                        <h2 class="section">聚能／黑暗聚能</h2>
                         <div class="row">
                             <el-select v-model="settings.erg.grade" size="small" style="width: 130px" aria-label="聚能階段">
                                 <el-option v-for="g in ergGrades" :key="g.value" :value="g.value" :label="g.label" />
                             </el-select>
                             <el-input-number v-model="settings.erg.level" :min="0" :max="ERG_MAX_LEVEL" :precision="0" :value-on-clear="0" size="small" aria-label="聚能等級" />
-                            <span class="hint">等級，0 = 沒有聚能</span>
+                            <span class="hint">{{ settings.erg.grade === "dark" ? "黑暗聚能等級" : "聚能等級，0 = 沒有聚能" }}</span>
                         </div>
-                        <p v-if="settings.erg.grade === 'dark'" class="hint">黑暗聚能：人偶攻擊力同 S 級 50，第七幕倍率每級 +7%。</p>
+                        <p class="hint">有黑暗聚能請把階段改選「黑暗聚能」，等級填黑暗聚能的等級：人偶攻擊力同 S 級 50，第七幕倍率每級 +7%（壯麗終曲也會跟著提高）。</p>
 
                         <h2 class="section">人偶大傷</h2>
                         <label class="row">
@@ -495,20 +502,13 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 
                         <h2 class="section">最終增加傷害（乘算）</h2>
                         <el-checkbox v-model="settings.vip">戰鬥服務 buff（VIP，+1%）</el-checkbox>
-                        <el-checkbox v-model="settings.final.dakota">達可達的強力威光（+5%）</el-checkbox>
+                        <el-checkbox v-model="settings.final.dakota">達可達的強力威光（+{{ DAKOTA_PERCENT }}%，只有弦音編織和間奏斬擊吃得到）</el-checkbox>
                         <el-checkbox v-model="settings.craftsman">名匠的研磨劑（+3%）</el-checkbox>
                         <el-checkbox v-model="settings.final.vitalPierce">要害貫通（+{{ vitalPiercePercent(settings) }}%，銳利等級 +1；無法與狀態支援並用）</el-checkbox>
                         <el-checkbox v-model="settings.final.comboStrike">特性：連續攻擊（被動，{{ comboStrike.chance }}% 機率追加 {{ comboStrike.damage }}% 傷害，期望值 +{{ round2(comboStrike.percent) }}%）</el-checkbox>
                         <el-checkbox v-if="settings.final.comboStrike" v-model="settings.final.comboStrikeChance">連續攻擊發動機率套裝效果（5% → 6%）</el-checkbox>
-                        <p class="hint">最終增加傷害倍率 ×{{ calculateFinalIncrease(settings).toFixed(4) }}。連續攻擊只計入總輸出，不含在技能最大傷害裡。威光、要害貫通、連續攻擊依通用公式計算，對人偶尚未實測。</p>
+                        <p class="hint">最終增加傷害倍率 ×{{ calculateFinalIncrease(settings).toFixed(4) }}（不含威光）。連續攻擊只計入總輸出，不含在技能最大傷害裡。要害貫通、連續攻擊依通用公式計算，對人偶尚未實測。</p>
                         <el-checkbox v-model="settings.wireDebuff">目標有弦音編織減益（人偶打的招 +{{ WIRE_DEBUFF_PERCENT }}%）</el-checkbox>
-                        <label class="row">
-                            <span class="label">連段卡</span>
-                            <el-select v-model="settings.comboCardPercent" size="small" style="width: 120px" aria-label="連段卡">
-                                <el-option v-for="v in COMBO_CARD_OPTIONS" :key="v" :value="v" :label="v ? `+${v}%` : '無'" />
-                            </el-select>
-                            <span class="hint">只乘各幕，不影響秘法技能</span>
-                        </label>
                     </el-tab-pane>
 
                     <el-tab-pane label="技能加成" name="skill">
@@ -597,7 +597,15 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                                 </tbody>
                             </table>
                         </div>
-                        <p class="hint">第二幕、壯麗終曲算全部打中同一目標的合計；第七幕只算首次被擊。</p>
+                        <p class="hint">第二幕、壯麗終曲算全部打中同一目標的合計；第七幕只算首次被擊。次數填施放次數：律動步伐施放一次算 {{ TRACKING_HITS }} 下，間奏斬擊依下方的人偶數計算。</p>
+                        <h2 class="section">間奏斬擊時的人偶數（比例 %）</h2>
+                        <div class="row">
+                            <label v-for="p in PUPPET_COUNTS" :key="p.key" class="row">
+                                <span>{{ p.label }}</span>
+                                <el-input-number v-model="settings.interludePuppets[p.key]" :min="0" :max="100" :value-on-clear="0" size="small" controls-position="right" :aria-label="`間奏斬擊時有 ${p.label}人偶的比例 %`" />
+                            </label>
+                        </div>
+                        <p class="hint">場上每具人偶各打 1 下，目前平均每次施放 {{ round2(averageInterludePuppets(settings)) }} 下。合計不是 100% 時會按比例換算。以每具都打中同一目標計。</p>
                     </el-tab-pane>
 
                     <el-tab-pane label="裝備比較" name="compare">
@@ -734,6 +742,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <div v-for="h in skill.hits" :key="h.label" class="line"><span>{{ h.label }}</span><span class="num">{{ fmt(damageOf(h)) }}</span></div>
                             <div class="hint">{{ skill.sum ? "上方為全部打中同一目標的合計" : "上方為首次被擊；霸體目標只吃首次被擊" }}</div>
                         </template>
+                        <div v-if="skill.repeat && skill.repeat !== 1" class="hint">上方為單下傷害；施放一次{{ skill.id === "interlude" ? "平均" : "" }} {{ round2(skill.repeat) }} 下，合計 {{ fmt(headline(skill) * skill.repeat) }}</div>
                         <button type="button" class="toggle" :aria-expanded="!!expanded[skill.id]" @click="expanded[skill.id] = !expanded[skill.id]">{{ expanded[skill.id] ? "▼" : "▶" }} 乘區拆解</button>
                         <template v-if="expanded[skill.id]">
                             <div v-for="f in skill.factors" :key="f.label" class="line"><span>{{ f.label }}</span><span class="num">{{ f.text }}</span></div>

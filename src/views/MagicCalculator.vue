@@ -331,8 +331,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.vivacePercent" :min="0" :max="100" :step="0.1" :precision="1" size="small" class="field-select" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.statusSupport" :disabled="!!settings.independent.vitalPiercePercent" />
-                                <span class="switch-label">[狀態支援]（+12%）{{ settings.independent.vitalPiercePercent ? "：要害貫通開啟中，不生效" : "" }}</span>
+                                <el-checkbox v-model="settings.statusSupport" />
+                                <span class="switch-label">[狀態支援]（+12%）{{ settings.independent.vitalPiercePercent ? "：要害貫通生效期間無效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.strengthGather" />

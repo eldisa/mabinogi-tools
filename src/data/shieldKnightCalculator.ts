@@ -2971,6 +2971,7 @@ export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as EventBuffStat, value: amount, active: true }] };
     },
     withSet: withShieldSet,
+    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
     setNote: "暮光以整套計算：面板大傷 −50、拿掉憤怒衝擊套裝（近戰 −2%）、暴傷套裝改 10%；日月／戶外照目前配裝。目前暴傷套裝選「整套暮光」時反過來換算（日月／戶外 +50、+2%、暴傷 7%）。",
     total: (s) => calculateTotalOutput(s, s.skillUsageCounts),
     ready: (s) => s.panelMaxDamage > 0,

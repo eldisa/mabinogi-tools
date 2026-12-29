@@ -940,6 +940,7 @@ export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as AlchemyEventBuffStat, value: amount, active: true }] };
     },
     withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
+    withoutVitalPierce: (s) => (s.independent.vitalPierce ? { ...s, independent: { ...s.independent, vitalPierce: false } } : null),
     total: calculateTotalOutput,
     ready: (s) => ELEMENTS.some((e) => s.alchDamage[e] > 0),
     emptyHint: "請先在「技能使用次數」分頁填次數。",

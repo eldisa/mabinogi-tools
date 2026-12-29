@@ -415,8 +415,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.attackBuff.battlefieldPercent" :min="0" :max="100" :step="0.01" :precision="2" size="small" class="field-select-sm" aria-label="活潑板 鍊金術傷害增加 %" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.statusSupport" :disabled="settings.independent.vitalPierce" aria-label="狀態支援" />
-                                <span class="switch-label">狀態支援（+12%）{{ settings.independent.vitalPierce ? "：要害貫通開啟中，不生效" : "" }}</span>
+                                <el-checkbox v-model="settings.attackBuff.statusSupport" aria-label="狀態支援" />
+                                <span class="switch-label">狀態支援（+12%）{{ settings.independent.vitalPierce ? "：要害貫通生效期間無效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.strengthGather" aria-label="力量團聚" />

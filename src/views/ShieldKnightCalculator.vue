@@ -1206,8 +1206,8 @@ onMounted(() => {
                                 <span class="switch-label">職業魔劍三項注魔（×1.1，僅魔劍職業適用，聖盾騎士非魔劍職業，暫時停用）</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.statusSupportActive" :disabled="settings.finalIncreaseDamage.fatalPierceActive" />
-                                <span class="switch-label">[狀態支援]（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通開啟中，不生效" : "" }}</span>
+                                <el-checkbox v-model="settings.attackCoefficient.statusSupportActive" />
+                                <span class="switch-label">[狀態支援]（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackCoefficient.strengthGatherActive" />

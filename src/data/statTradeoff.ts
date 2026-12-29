@@ -32,6 +32,8 @@ export interface TradeoffModel<S> {
     readonly withStat: (settings: S, stat: string, amount: number) => S;
     /** 換成指定套裝（暮光／日月／戶外擇一）；fightSeconds：日月只算這段時間的平均，沒給就用長期平均 */
     readonly withSet?: (settings: S, set: EquipSet, fightSeconds?: number) => S;
+    /** 要害貫通時間到之後的設定（狀態支援有勾就會恢復生效）；沒開要害貫通回傳 null */
+    readonly withoutVitalPierce: (settings: S) => S | null;
     /** 套裝比較的配裝前提（圖下說明），沒給就用通用說明 */
     readonly setNote?: string;
     readonly total: (settings: S) => number;
@@ -108,6 +110,13 @@ export type SetCompareAxis = "main" | "time";
 /** 副本時間軸的上限（分鐘） */
 export const FIGHT_MINUTES_MAX = 20;
 
+/** 要害貫通：開場發動，持續 3 分鐘，冷卻 10 分鐘 */
+const VITAL_PIERCE_DURATION = 180;
+const VITAL_PIERCE_COOLDOWN = 600;
+/** 副本時間內要害貫通生效的時間比例 */
+export const vitalPierceUptime = (seconds: number) =>
+    (Math.floor(seconds / VITAL_PIERCE_COOLDOWN) * VITAL_PIERCE_DURATION + Math.min(seconds % VITAL_PIERCE_COOLDOWN, VITAL_PIERCE_DURATION)) / seconds;
+
 export interface SetCompareResult {
     sets: { id: EquipSet; label: string }[];
     currentX: number;
@@ -127,9 +136,14 @@ export function compareSets<S>(model: TradeoffModel<S>, settings: S, axis: SetCo
     const mainNow = main.current(settings);
     const gainsAt = (x: number) => {
         const at = axis === "main" ? model.withStat(settings, main.id, x - mainNow) : settings;
-        const base = model.total(withSet(at, "none"));
         const seconds = (axis === "main" ? minutes : x) * 60;
-        return sets.map((s) => (model.total(withSet(at, s.id, seconds)) / base - 1) * 100);
+        const uptime = vitalPierceUptime(seconds);
+        const total = (state: S) => {
+            const expired = uptime < 1 ? model.withoutVitalPierce(state) : null;
+            return expired ? model.total(state) * uptime + model.total(expired) * (1 - uptime) : model.total(state);
+        };
+        const base = total(withSet(at, "none"));
+        return sets.map((s) => (total(withSet(at, s.id, seconds)) / base - 1) * 100);
     };
     const currentX = axis === "main" ? mainNow : minutes;
     const min = axis === "main" ? Math.max(main.floor ?? 0, Math.min(300, Math.round(mainNow * 0.4))) : 0.5;

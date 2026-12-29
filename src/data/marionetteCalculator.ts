@@ -120,7 +120,8 @@ export type OghamComboLevel = 5 | 6 | 7 | 8 | 9;
 export const OGHAM_COMBO_LEVELS: readonly OghamComboLevel[] = [5, 6, 7, 8, 9];
 const CRESCENDO_STACKS = 3;
 
-export const COMBO_CARD_OPTIONS = [0, 10, 22, 37, 57, 87];
+/** 律動步伐施放一次打 7 下 */
+export const TRACKING_HITS = 7;
 
 export const EVENT_BUFF_STATS = [
     { id: "maxDamage", label: "最大傷害", unit: "" },
@@ -189,10 +190,11 @@ export interface MarionetteSettings {
     pierceLevel: number; // 身上的銳利等級，人偶打的招也吃
     /** 破防面板的結果；enabled 為 false 時當作沒有防保的目標 */
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
-    comboCardPercent: number;
     critRatePercent: number; // 暴擊率基準值，只用在期望值（總輸出、裝備比較、傷害效益）
     critRateItem: boolean; // 卡莉亞赫的結界模型
     usage: Record<SkillId, number>;
+    /** 間奏斬擊施放時場上有 1／2／3 具人偶的比例 %（每具各打 1 下，合計不是 100 時按比例換算） */
+    interludePuppets: { one: number; two: number; three: number };
 }
 
 export function createDefaultSettings(): MarionetteSettings {
@@ -233,10 +235,10 @@ export function createDefaultSettings(): MarionetteSettings {
         final: { dakota: false, vitalPierce: false, comboStrike: true, comboStrikeChance: false },
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
-        comboCardPercent: 0,
         critRatePercent: 100,
         critRateItem: false,
         usage: Object.fromEntries(SKILL_IDS.map((id) => [id, 1])) as Record<SkillId, number>,
+        interludePuppets: { one: 100, two: 0, three: 0 },
     };
 }
 
@@ -297,7 +299,7 @@ const floorPercent = (value: number, percent: number) => Math.floor((value * per
 
 /** 聚能的人偶攻擊力（黑暗聚能保留 S 級 50 的數值）與黑暗聚能的第七幕倍率 */
 export function calculateErg(erg: MarionetteSettings["erg"]): { attack: number; act7Percent: number } {
-    if (erg.level <= 0) return { attack: 0, act7Percent: 0 };
+    if (erg.level <= 0 && erg.grade !== "dark") return { attack: 0, act7Percent: 0 };
     const handle = ergWeapons.find((w) => w.name === "人偶手把")!;
     const dark = erg.grade === "dark";
     const row = handle.levels[erg.grade === "dark" ? "S" : erg.grade].split(";")[(dark ? ERG_MAX_LEVEL : erg.level) - 1];
@@ -401,10 +403,12 @@ export const vitalPiercePercent = (s: MarionetteSettings) => (s.equipSet === "ou
 export const marionetteComboStrike = (s: MarionetteSettings) => comboStrikeStats(s.final.comboStrikeChance, s.equipSet === "outdoor");
 export const effectivePierce = (s: MarionetteSettings) => sharpWithVitalPierce(s.pierceLevel, s.final.vitalPierce);
 
-/** 最終增加傷害（各項相乘）；連續攻擊是機率追加，只計入總輸出 */
+/** 達可達的強力威光：只有角色施放的弦音編織與間奏斬擊吃得到 */
+export const DAKOTA_PERCENT = 5;
+
+/** 最終增加傷害（各項相乘），不含只對部分技能有效的威光；連續攻擊是機率追加，只計入總輸出 */
 export const calculateFinalIncrease = (s: MarionetteSettings) =>
     (s.vip ? 1.01 : 1) *
-    (s.final.dakota ? 1.05 : 1) *
     (s.craftsman ? 1.03 : 1) *
     (s.final.vitalPierce ? 1 + vitalPiercePercent(s) / 100 : 1) *
     (1 + eventBuff(s, "finalDamage") / 100);
@@ -452,7 +456,15 @@ export interface SkillResult {
     /** 多段技能的 hits 是否為同一次施放，要加總 */
     sum: boolean;
     hits: HitResult[];
+    /** 施放一次會重複打幾下（平均值），沒給就是 1；hits 只列單下 */
+    repeat?: number;
     factors: Factor[];
+}
+
+/** 間奏斬擊平均每次施放打幾下：場上每具人偶各 1 下 */
+export function averageInterludePuppets({ interludePuppets: p }: MarionetteSettings): number {
+    const total = p.one + p.two + p.three;
+    return total > 0 ? (p.one + p.two * 2 + p.three * 3) / total : 1;
 }
 
 /** average：計入日月的平均加成（總輸出用），預設為單次最大傷害 */
@@ -468,9 +480,9 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
     const arcaneExtra = calculateArcaneExtra(s);
     const puppetGeneral = general + (attack.awakened ? AWAKENED_LIFE_EXTRA_PERCENT : 0);
     const final = (1 + (s.extra.weaponMain + s.extra.weaponOff) / 100) * calculateFinalIncrease(s);
+    const dakota = s.final.dakota ? 1 + DAKOTA_PERCENT / 100 : 1;
     const race = 1 + (s.raceSkill ? raceSkillInfo(s).percent : 0) / 100;
     const debuff = s.wireDebuff ? 1 + WIRE_DEBUFF_PERCENT / 100 : 1;
-    const combo = 1 + s.comboCardPercent / 100;
     const act2Increase = 1 + (handle.act2 + (s.handleSet ? handle.setAct2 : 0)) / 100;
     const act7Increase = 1 + (s.handleSet ? handle.setAct7 : 0) / 100;
 
@@ -496,7 +508,7 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
 
     const talentHit = (label: string, percent: number, increase = 1): HitResult => ({
         label,
-        ...both((c) => target(attack.puppet, percent, c ? crit.puppet : null) * armor.single * (1 + (puppetGeneral + talentExtra + (c ? armor.critExtra : 0)) / 100) * increase * race * final * combo * debuff * armor.taken),
+        ...both((c) => target(attack.puppet, percent, c ? crit.puppet : null) * armor.single * (1 + (puppetGeneral + talentExtra + (c ? armor.critExtra : 0)) / 100) * increase * race * final * debuff * armor.taken),
     });
     const talentFactors = (percents: number[], increase = 1): Factor[] => [
         { label: "人偶攻擊力", text: String(attack.puppet) },
@@ -505,7 +517,6 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
         { label: "1 + 通用額外 + 才能額外", text: mul(1 + (puppetGeneral + talentExtra) / 100) },
         { label: "才能增加（手把、種族技能）", text: mul(increase * race) },
         { label: "武器額外 × 最終增加", text: mul(final) },
-        { label: "連段卡", text: mul(combo) },
         { label: "弦音編織減益", text: mul(debuff) },
         ...(s.armorBreak.enabled ? [{ label: "目標保護", text: mul(armor.single) }] : []),
         ...targetFactors,
@@ -531,7 +542,7 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
                 const borrowedTarget = borrowed.reduce((sum, p) => sum + target(atk, p, cp), 0);
                 const extra = 1 + (extraPercent + (c ? armor.critExtra : 0)) / 100;
                 const total = ((borrowedTarget * ratio * talent * increase) / 100) * armor.double + target(atk, percent, cp) * armor.single;
-                return total * extra * final * (by === "puppet" ? debuff : 1) * armor.taken;
+                return total * extra * final * (by === "puppet" ? debuff : dakota) * armor.taken;
             }),
         };
     };
@@ -544,7 +555,7 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
         { label: by === "wire" ? "角色暴擊倍率" : "人偶暴擊倍率", text: pct(by === "wire" ? crit.character : crit.puppet) },
         { label: "1 + 通用額外 + 秘法額外", text: mul(1 + ((by === "puppet" ? puppetGeneral : general) + arcaneExtra) / 100) },
         { label: "武器額外 × 最終增加", text: mul(final) },
-        ...(by === "puppet" ? [{ label: "弦音編織減益", text: mul(debuff) }] : []),
+        ...(by === "puppet" ? [{ label: "弦音編織減益", text: mul(debuff) }] : [{ label: "達可達的強力威光", text: mul(dakota) }]),
         ...(s.armorBreak.enabled
             ? [
                   { label: "目標保護：採計部分（雙倍穿刺）", text: mul(armor.double) },
@@ -592,9 +603,12 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
             hits: [talentHit("首次被擊", act7[0], act7Increase), talentHit("後續被擊", 100, act7Increase)],
             factors: talentFactors([act7[0], 100], act7Increase),
         },
-        arcaneSkill("tracking", "律動步伐", 59162, "第一幕", { borrowed: act1, percent: 300 + s.ogham.tracking, by: "puppet" }),
+        { ...arcaneSkill("tracking", "律動步伐", 59162, "第一幕", { borrowed: act1, percent: 300 + s.ogham.tracking, by: "puppet" }), repeat: TRACKING_HITS },
         tripleHit(downbeat, "ensemble", "合奏"),
-        arcaneSkill("interlude", "間奏斬擊", 59165, "第四幕", { borrowed: act4, ratio: crescendo ? (interludeRatio + crescendo) * CRESCENDO_STACKS : interludeRatio, percent: 0, by: "character" }),
+        {
+            ...arcaneSkill("interlude", "間奏斬擊", 59165, "第四幕", { borrowed: act4, ratio: crescendo ? (interludeRatio + crescendo) * CRESCENDO_STACKS : interludeRatio, percent: 0, by: "character" }),
+            repeat: averageInterludePuppets(s),
+        },
         {
             id: "finale", label: "壯麗終曲", imageId: 59163, arcane: true, sum: true,
             hits: [arcaneHit("巨像人偶", finaleBase), arcaneHit("小丑人偶", finaleBase), arcaneHit("回聲人偶", finaleEcho)],
@@ -605,10 +619,10 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
     return { attack, crit, armor, talentExtra, general, puppetGeneral, arcaneExtra, final, skills };
 }
 
-/** 單次施放的期望傷害（以最大傷害計）：多段加總，第七幕只算首次被擊 */
+/** 單次施放的期望傷害（以最大傷害計）：多段加總並乘上施放一次的命中次數，第七幕只算首次被擊 */
 export function expectedDamage(skill: SkillResult, critRatePercent: number): number {
     const hits = skill.sum ? skill.hits : skill.hits.slice(0, 1);
-    return hits.reduce((sum, h) => sum + h.noCrit + ((h.crit - h.noCrit) * critRatePercent) / 100, 0);
+    return hits.reduce((sum, h) => sum + h.noCrit + ((h.crit - h.noCrit) * critRatePercent) / 100, 0) * (skill.repeat ?? 1);
 }
 
 /** 總輸出用的期望值：日月的平均加成與連續攻擊都在這裡計入 */
@@ -683,7 +697,8 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
         if (a.echo < f.echoMax) add(skill, `${name} 回音石`, "1 級", (c) => c.acts[f.key].echo++);
         if (a.circle < MAGIC_CIRCLE_MAX_LEVEL) add(skill, `${name} 魔法陣`, "1 級", (c) => c.acts[f.key].circle++);
     }
-    if (s.erg.level < ERG_MAX_LEVEL) add(skill, "聚能", "1 級", (c) => c.erg.level++);
+    if (s.erg.level < ERG_MAX_LEVEL) add(skill, s.erg.grade === "dark" ? "黑暗聚能" : "聚能", "1 級", (c) => c.erg.level++);
+    else if (s.erg.grade === "S") add(skill, "黑暗聚能", "1 級", (c) => (c.erg = { grade: "dark", level: 1 }), "保留 S 級 50 的人偶攻擊力，第七幕倍率每級 +7%。");
     if (effectivePierce(s) < SHARP_LEVEL_MAX) add(skill, "銳利等級", "1 級", (c) => c.pierceLevel++, "需在「目標與破防」分頁勾選套用才有影響。");
 
     for (const f of RELIC_FIELDS) if (s.relic[f.key] < RELIC_MAX_LEVEL) add("穆利亞斯的遺物", f.label, "1 級", (c) => c.relic[f.key]++);
@@ -712,7 +727,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     toggle(other, "弦音編織減益", s.wireDebuff, (c) => (c.wireDebuff = true));
     toggle(other, "不完美的空想王冠光環", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true));
     toggle(other, "戰鬥服務 buff（VIP）", s.vip, (c) => (c.vip = true));
-    toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true));
+    toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true), "只有弦音編織和間奏斬擊吃得到。");
     toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.craftsman, (c) => (c.craftsman = true));
     toggle(other, `要害貫通（+${vitalPiercePercent(s)}%）`, s.final.vitalPierce, (c) => (c.final.vitalPierce = true), "銳利 +1，但狀態支援會失效，所以可能是負的。");
     toggle(other, "連續攻擊發動機率 6%", s.final.comboStrikeChance || !s.final.comboStrike, (c) => (c.final.comboStrikeChance = true));
@@ -740,6 +755,7 @@ export const MARIONETTE_TRADEOFF: TradeoffModel<MarionetteSettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as MarionetteEventBuffStat, value: amount, active: true }] };
     },
     withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
+    withoutVitalPierce: (s) => (s.final.vitalPierce ? { ...s, final: { ...s.final, vitalPierce: false } } : null),
     total: (s) => calculateOutput(s).total,
     ready: (s) => s.panelMaxDamage > 0,
     emptyHint: "請先填面板最大傷害和技能使用次數。",
