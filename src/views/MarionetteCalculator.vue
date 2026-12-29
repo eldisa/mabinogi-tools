@@ -58,6 +58,7 @@ import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
 import EventBuffList from "../components/EventBuffList.vue";
+import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
@@ -235,6 +236,9 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         <el-input v-model="presetName" placeholder="配置名稱（同名會覆蓋）" size="small" maxlength="40" class="grow" aria-label="配置名稱" @keyup.enter="savePreset" />
                         <el-button type="primary" size="small" @click="savePreset">儲存目前設定</el-button>
                         <el-button size="small" plain @click="load(null)">重置設定</el-button>
+                    </div>
+                    <div class="row preset">
+                        <ShareSettings calc-id="marionette" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「目標與破防」分頁的選擇。" @import="load" />
                     </div>
                     <div v-for="(p, i) in presets" :key="p.name" class="row preset">
                         <span class="grow">{{ p.name }}</span>

@@ -65,6 +65,7 @@ import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 import EventBuffList from "../components/EventBuffList.vue";
+import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
@@ -224,6 +225,10 @@ function applyLoadedSettings(data: unknown) {
     Object.assign(settings, mergeSettings(data));
     if (latestArmorBreak) onArmorBreakResult(latestArmorBreak);
 }
+function importShared(data: unknown) {
+    applyLoadedSettings(data);
+    loadedPresetTimestamp.value = null;
+}
 function saveAsNewPreset() {
     const timestamp = Date.now();
     presets.value.push({ name: newPresetName.value.trim() || `配置 ${presets.value.length + 1}`, timestamp, data: JSON.parse(JSON.stringify(settings)) });
@@ -381,6 +386,7 @@ const RESULT_DETAILS: Record<string, string> = {
                 <div class="quick-actions">
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
+                    <ShareSettings calc-id="alchemy" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「破防」分頁的選擇。" @import="importShared" />
                 </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="setting-tabs">
@@ -1215,6 +1221,7 @@ const RESULT_DETAILS: Record<string, string> = {
 }
 .quick-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
 }
 

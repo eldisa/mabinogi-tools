@@ -2845,6 +2845,7 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 注意：每個巢狀物件都要對著 defaults（未被污染的預設值）合併，不能對著 merged 合併——
     // merged 在 Object.assign 之後，巢狀物件已經被舊存檔整組換掉，舊存檔缺的欄位會變 undefined。
     const merged = { ...defaults, ...data };
+    if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = defaults.weaponType;
     merged.windmillFinalSet = data.windmillFinalSet ?? inferWindmillFinalSet(merged);
     // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
     merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };

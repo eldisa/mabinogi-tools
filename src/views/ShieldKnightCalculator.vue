@@ -3,8 +3,7 @@ import { reactive, ref, computed, watch, onMounted, nextTick } from "vue";
 import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 import { useNamedPresetList } from "../composables/useNamedPresets";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { ElMessage, ElMessageBox } from "element-plus";
-import { useRoute, useRouter } from "vue-router";
+import { ElMessageBox } from "element-plus";
 import {
     WEAPON_TYPE_OPTIONS,
     WEAPON_PRESETS,
@@ -91,9 +90,9 @@ import SlotComparison from "../components/SlotComparison.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import ShareSettings from "../components/ShareSettings.vue";
+import { copyText } from "../utils/clipboard";
 
-const route = useRoute();
-const router = useRouter();
 const settings = reactive<ShieldKnightSettings>(createDefaultSettings());
 
 // 畫面偏好（分頁／暴擊顯示模式／技能卡片顯示）：只存這台瀏覽器，跟計算設定的存檔分開，重新整理後還原
@@ -849,74 +848,6 @@ function fmtDate(ts: number): string {
 // ═══════════════════════════════════════════════════════
 //  Debug：下載完整資料／複製區塊（回報 bug 用）
 // ═══════════════════════════════════════════════════════
-//  分享：只編碼「和預設不同」的欄位成 base64url 代碼，可複製代碼或帶 ?s= 的連結
-// ═══════════════════════════════════════════════════════
-function encodeShareCode(): string {
-    const defaults = createDefaultSettings() as unknown as Record<string, unknown>;
-    const current = settings as unknown as Record<string, unknown>;
-    const diff: Record<string, unknown> = {};
-    for (const key of Object.keys(defaults)) {
-        // windmillFinalSet 一律寫入：代碼裡沒有它代表舊代碼，匯入時會依裝備推回去
-        if (key === "windmillFinalSet" || JSON.stringify(current[key]) !== JSON.stringify(defaults[key])) diff[key] = current[key];
-    }
-    const bytes = new TextEncoder().encode(JSON.stringify(diff));
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** 解碼並驗證：只收預設設定裡存在、且型別相同的欄位，其餘一律丟掉；格式不對回傳 null */
-function decodeShareCode(code: string): Partial<ShieldKnightSettings> | null {
-    try {
-        const b64 = code.trim().replace(/-/g, "+").replace(/_/g, "/");
-        const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
-        const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-        const defaults = createDefaultSettings() as unknown as Record<string, unknown>;
-        const picked: Record<string, unknown> = {};
-        for (const key of Object.keys(defaults)) {
-            if (Object.prototype.hasOwnProperty.call(parsed, key) && typeof parsed[key] === typeof defaults[key]) picked[key] = parsed[key];
-        }
-        return picked as Partial<ShieldKnightSettings>;
-    } catch {
-        return null;
-    }
-}
-
-async function copyText(text: string, okMessage: string) {
-    try {
-        await navigator.clipboard.writeText(text);
-        ElMessage.success(okMessage);
-    } catch {
-        ElMessage.error("無法寫入剪貼簿，請檢查瀏覽器權限");
-    }
-}
-const copyShareCode = () => copyText(encodeShareCode(), "已複製設定代碼");
-const copyShareLink = () => copyText(`${location.origin}${location.pathname}#/shield-knight?s=${encodeShareCode()}`, "已複製分享連結");
-
-async function importShareCode(code?: string) {
-    try {
-        if (code === undefined) {
-            const { value } = await ElMessageBox.prompt("貼上他人分享的設定代碼（或整個分享連結）", "匯入設定", { inputType: "textarea" });
-            code = value;
-        }
-    } catch {
-        return;
-    }
-    const fromLink = /[?&]s=([A-Za-z0-9_-]+)/.exec(code ?? "");
-    const data = decodeShareCode(fromLink ? fromLink[1] : (code ?? ""));
-    if (!data) {
-        ElMessage.error("代碼格式不正確，無法匯入");
-        return;
-    }
-    try {
-        await ElMessageBox.confirm("匯入會覆蓋目前的所有設定（可先用「儲存目前設定」備份），要繼續嗎？", "匯入設定", { type: "warning" });
-    } catch {
-        return;
-    }
-    applyLoadedSettings(data);
-    ElMessage.success("已匯入設定");
-}
-
-// ═══════════════════════════════════════════════════════
 const copiedBlock = ref<"settings" | "calcResult" | null>(null);
 let copiedBlockTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -981,12 +912,6 @@ onMounted(() => {
         loadPreset(0);
     }
     if (latestArmorBreakResult) onArmorBreakResult(latestArmorBreakResult);
-    // 分享連結：處理完就把 ?s= 從網址拿掉，避免重新整理又被詢問／覆蓋
-    const shared = route.query.s;
-    if (typeof shared === "string") {
-        router.replace({ query: {} });
-        importShareCode(shared);
-    }
 });
 </script>
 
@@ -1045,9 +970,7 @@ onMounted(() => {
                 <div class="quick-actions">
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
-                    <el-button size="small" plain @click="copyShareLink">複製分享連結</el-button>
-                    <el-button size="small" plain @click="copyShareCode">複製設定代碼</el-button>
-                    <el-button size="small" plain @click="importShareCode()">匯入代碼</el-button>
+                    <ShareSettings calc-id="shield-knight" :settings="settings" :create-defaults="createDefaultSettings" accept-unlabeled @import="applyLoadedSettings" />
                     <el-button size="small" plain @click="copySummary">複製結果摘要</el-button>
                 </div>
 

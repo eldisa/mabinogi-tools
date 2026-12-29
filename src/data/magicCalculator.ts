@@ -329,7 +329,7 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
-    if (!WEAPON_PRESETS[merged.weaponType]) merged.weaponType = "wand";
+    if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = "wand";
     const weapons = WEAPON_PRESETS[merged.weaponType];
     if (!weapons.some((w) => w.id === merged.weaponId)) merged.weaponId = weapons[0].id;
     if (!OFF_HAND_OPTIONS.some((o) => o.id === merged.offHand)) merged.offHand = OFF_HAND_OPTIONS[0].id;
