@@ -1,0 +1,53 @@
+/* 傷害計算機共用表格（使用次數、裝備比較、傷害效益），由各元件以 scoped 引用 */
+.ct-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+.ct {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}
+.ct th,
+.ct td {
+    padding: 0.3rem 0.35rem;
+    border-bottom: 1px solid var(--color-border-primary, #374151);
+    text-align: left;
+    white-space: nowrap;
+    color: var(--color-text-secondary, #d1d5db);
+}
+.ct thead th {
+    font-weight: 600;
+    color: var(--color-text-muted, #9ca3af);
+}
+.ct tbody th {
+    font-weight: 600;
+    min-width: 8em;
+    white-space: normal;
+}
+.ct .ct-group {
+    padding-top: 0.7rem;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+    color: var(--color-accent-hover, #fcd34d);
+}
+.ct .ct-best {
+    background: rgba(251, 191, 36, 0.12);
+    font-weight: 700;
+    color: var(--color-accent-hover, #fcd34d);
+}
+.ct-icon {
+    display: inline-block;
+    margin-right: 0.3rem;
+    border-radius: 4px;
+    vertical-align: middle;
+}
+.ct-diff {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--color-text-muted, #9ca3af);
+}
+.ct-hint {
+    font-size: 0.72rem;
+    color: var(--color-text-muted, #9ca3af);
+}

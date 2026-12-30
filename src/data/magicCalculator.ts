@@ -1,3 +1,4 @@
+import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
@@ -719,19 +720,6 @@ export function calculatePresetOutput(data: unknown, current: Pick<MagicSettings
     return { skills: calculateMagic(s, "expected").skills, total: calculateTotalOutput(s) };
 }
 
-export interface EfficiencyRow {
-    id: string;
-    group: string;
-    label: string;
-    unit: string;
-    /** 總輸出增幅（比例） */
-    delta: number;
-    /** 相當多少面板魔攻 */
-    equivalentAttack: number;
-}
-
-/** 開關類項目的單位文字 */
-export const EFFICIENCY_TOGGLE_UNIT = "開關";
 
 /**
  * 傷害效益：在目前設定上把各項加 1 單位，量總輸出增幅，換算成面板魔攻。
@@ -845,9 +833,9 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         .filter((it) => it.can)
         .map((it) => {
             const delta = gain(it);
-            return { id: it.id, group: it.group, label: it.label, unit: it.unit, delta, equivalentAttack: attackGain > 0 ? delta / attackGain : 0 };
+            return { id: it.id, group: it.group, label: it.label, unit: it.unit, gain: delta, equivalent: attackGain > 0 ? delta / attackGain : 0 };
         })
-        .filter((r) => Math.abs(r.delta) > 1e-9);
+        .filter((r) => Math.abs(r.gain) > 1e-9);
 }
 
 // ── A／B 取捨曲線圖 ──

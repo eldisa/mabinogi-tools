@@ -31,7 +31,6 @@ import {
     calculateTotalOutput,
     calculatePresetOutput,
     calculateEfficiency,
-    EFFICIENCY_TOGGLE_UNIT,
     GRANT_MAX_LEVEL,
     type CritMode,
     type Element,
@@ -46,6 +45,10 @@ import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import ShareSettings from "../components/ShareSettings.vue";
+import EfficiencyTable from "../components/EfficiencyTable.vue";
+import SetupCompareTable from "../components/SetupCompareTable.vue";
+import SkillUsageTable from "../components/SkillUsageTable.vue";
+import { fmtInt } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
@@ -118,13 +121,6 @@ const calcResult = computed(() => calculateMagic(settings));
 const cardSkills = computed(() => calculateMagic(settings, critDisplayMode.value).skills);
 const totalOutput = computed(() => calculateTotalOutput(settings));
 const hasAnyUsage = computed(() => SKILL_META.some((s) => settings.usage[s.id] > 0));
-const usageRows = computed(() =>
-    calcResult.value.skills.map((sk) => {
-        const count = settings.usage[sk.id] ?? 0;
-        const subtotal = sk.locked ? 0 : sk.damage * count;
-        return { ...sk, subtotal, share: totalOutput.value > 0 ? (subtotal / totalOutput.value) * 100 : 0 };
-    }),
-);
 const expandedSkillIds = ref<string[]>([]);
 function toggleExpanded(id: string) {
     const i = expandedSkillIds.value.indexOf(id);
@@ -132,7 +128,6 @@ function toggleExpanded(id: string) {
     else expandedSkillIds.value.push(id);
 }
 
-const fmtInt = (n: number): string => Math.round(n).toLocaleString("zh-Hant");
 const fmtRatio = (n: number): string => String(Math.round(n * 100) / 100);
 const fmtPct = (ratio: number): string => `${fmtRatio(ratio * 100)}%`;
 const fmtMultiplier = (n: number): string => `×${n.toFixed(4)}`;
@@ -173,30 +168,15 @@ watch(
 
 // ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定） ──
 const comparisonPicks = usePresetPicks(presets);
-const comparisonResults = computed(() =>
-    comparisonPicks.value.map((p) => ({ name: p ? p.name : "目前設定", ...calculatePresetOutput(p ? p.data : settings, settings) })),
+const comparisonColumns = computed(() =>
+    comparisonPicks.value.map((p) => {
+        const { skills, total } = calculatePresetOutput(p ? p.data : settings, settings);
+        return { name: p ? p.name : "目前設定", damages: skills.map((x) => (x.locked ? null : x.damage)), total: hasAnyUsage.value ? total : null };
+    }),
 );
-const bestOf = (values: number[]) => Math.max(...values);
 
 // ── 傷害效益 ──
 const efficiencyRows = computed(() => (activeTab.value === "efficiency" && hasAnyUsage.value ? calculateEfficiency(settings) : []));
-const efficiencySortByGain = ref(false);
-const efficiencyTopN = ref(0);
-const efficiencyGroups = computed(() => {
-    if (efficiencySortByGain.value) {
-        const sorted = [...efficiencyRows.value].sort((a, b) => b.delta - a.delta);
-        return [{ label: "依總輸出增幅排序", rows: efficiencyTopN.value ? sorted.slice(0, efficiencyTopN.value) : sorted }];
-    }
-    const groups: { label: string; rows: typeof efficiencyRows.value }[] = [];
-    for (const r of efficiencyRows.value) {
-        const g = groups.find((x) => x.label === r.group);
-        if (g) g.rows.push(r);
-        else groups.push({ label: r.group, rows: [r] });
-    }
-    return groups;
-});
-
-const fmtGain = (delta: number) => `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(3)}%`;
 const sunMoonBonus = computed(() => calculateMagicSunMoon(settings));
 
 const RESULT_DETAILS: Record<string, string> = {
@@ -610,44 +590,7 @@ const RESULT_DETAILS: Record<string, string> = {
                     <el-tab-pane label="技能使用次數" name="usage">
                         <div class="tab-body">
                             <div class="field-section-label">各技能使用次數（單次傷害為期望值）</div>
-                            <div class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>技能</th>
-                                            <th>單次傷害</th>
-                                            <th>使用次數</th>
-                                            <th>小計</th>
-                                            <th>占比</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="row in usageRows" :key="row.id">
-                                            <td class="equip-slot-label">
-                                                <img width="20" height="20" :src="getSkillIcon(row.imageId)" alt="" class="skill-icon-inline" />
-                                                {{ row.label }}
-                                            </td>
-                                            <td>{{ row.locked ? "—" : fmtInt(row.damage) }}</td>
-                                            <td>
-                                                <el-input-number
-                                                    v-model="settings.usage[row.id]"
-                                                    :min="0"
-                                                    :max="99999"
-                                                    :precision="0"
-                                                    :controls="false"
-                                                    :disabled="!!row.locked"
-                                                    size="small"
-                                                    class="equip-input"
-                                                    :aria-label="`${row.label} 使用次數`"
-                                                />
-                                            </td>
-                                            <td>{{ fmtInt(row.subtotal) }}</td>
-                                            <td>{{ fmtRatio(row.share) }}%</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="field-hint">總輸出 ＝ Σ（單次傷害 × 使用次數）。</div>
+                            <SkillUsageTable :skills="calcResult.skills" :counts="settings.usage" :max="99999" :precision="0" />
                         </div>
                     </el-tab-pane>
 
@@ -662,37 +605,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                     <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
                                 </el-select>
                             </div>
-                            <div class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>技能（期望值）</th>
-                                            <th v-for="(r, idx) in comparisonResults" :key="idx">{{ r.name }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="(meta, i) in SKILL_META" :key="meta.id">
-                                            <td class="equip-slot-label">
-                                                <img width="20" height="20" :src="getSkillIcon(meta.imageId)" alt="" class="skill-icon-inline" />
-                                                {{ meta.label }}
-                                            </td>
-                                            <td
-                                                v-for="(r, idx) in comparisonResults"
-                                                :key="idx"
-                                                :class="{ 'comparison-best': !r.skills[i].locked && r.skills[i].damage === bestOf(comparisonResults.map((x) => (x.skills[i].locked ? 0 : x.skills[i].damage))) }"
-                                            >
-                                                {{ r.skills[i].locked ? "—" : fmtInt(r.skills[i].damage) }}
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td class="equip-slot-label">總輸出（依技能使用次數）</td>
-                                            <td v-for="(r, idx) in comparisonResults" :key="idx" :class="{ 'comparison-best': hasAnyUsage && r.total === bestOf(comparisonResults.map((x) => x.total)) }">
-                                                <strong>{{ hasAnyUsage ? fmtInt(r.total) : "—" }}</strong>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                            <SetupCompareTable :skills="SKILL_META" :columns="comparisonColumns" />
                         </div>
                     </el-tab-pane>
 
@@ -701,40 +614,7 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="field-section-label">各項加 1 單位，相當多少「面板魔攻」，以及總輸出增幅（依目前設定與技能使用次數）</div>
                             <div v-if="!hasAnyUsage" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <div v-if="hasAnyUsage" class="field-row">
-                                <el-checkbox v-model="efficiencySortByGain">依總輸出增幅由高到低排序</el-checkbox>
-                                <el-select v-if="efficiencySortByGain" v-model="efficiencyTopN" size="small" class="field-select-sm" aria-label="顯示幾名">
-                                    <el-option :value="0" label="全部" />
-                                    <el-option :value="5" label="前 5 名" />
-                                    <el-option :value="10" label="前 10 名" />
-                                </el-select>
-                            </div>
-                            <div v-if="hasAnyUsage" class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>項目</th>
-                                            <th>單位</th>
-                                            <th>等同面板魔攻</th>
-                                            <th>總輸出增幅</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <template v-for="g in efficiencyGroups" :key="g.label">
-                                            <tr class="efficiency-group-row">
-                                                <td colspan="4">{{ g.label }}</td>
-                                            </tr>
-                                            <tr v-for="r in g.rows" :key="r.id">
-                                                <td class="equip-slot-label">{{ r.label }}</td>
-                                                <td>{{ r.unit }}</td>
-                                                <td>{{ fmtRatio(r.equivalentAttack) }}</td>
-                                                <td>{{ fmtGain(r.delta) }}</td>
-                                            </tr>
-                                        </template>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="field-hint">等同面板魔攻 = 該項的總輸出增幅 ÷ 面板魔攻 +1 的增幅（取 +100 的平均）。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為整組切換後的淨值（可能為負），和每 1 級／1% 不能直接比。已開啟、已達上限或沒有影響的項目不列出。</div>
+                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同面板魔攻" />
 
                             <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
                             <SetCompareChart :settings="settings" :model="MAGIC_TRADEOFF" />
@@ -1057,24 +937,6 @@ const RESULT_DETAILS: Record<string, string> = {
 .equip-slot-label {
     color: var(--color-text-secondary, #d1d5db);
     font-weight: 600;
-}
-.skill-icon-inline {
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 0.3rem;
-    border-radius: 4px;
-}
-.efficiency-group-row td {
-    padding-top: 0.7rem;
-    color: var(--color-accent-hover, #fcd34d);
-    font-weight: 600;
-    font-size: 0.78rem;
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-}
-.comparison-best {
-    background: rgba(251, 191, 36, 0.12);
-    color: var(--color-accent-hover, #fcd34d);
-    font-weight: 700;
 }
 .equip-input {
     width: 90px;

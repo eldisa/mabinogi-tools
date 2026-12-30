@@ -82,6 +82,11 @@ import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
+import type { EfficiencyRow } from "../data/efficiency";
+import EfficiencyTable from "../components/EfficiencyTable.vue";
+import SetupCompareTable from "../components/SetupCompareTable.vue";
+import SkillUsageTable from "../components/SkillUsageTable.vue";
+import { fmtInt } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
@@ -333,19 +338,15 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
 const visibleEfficiencyItems = computed(() =>
     efficiencyItems.value.filter((i) => !i.active && !(i.equivalentMaxDamage !== null && Math.abs(i.equivalentMaxDamage) < 0.005)),
 );
-const efficiencySortByGain = ref(false);
-const efficiencyTopN = ref(0);
-const efficiencyGroups = computed(() => {
-    if (efficiencySortByGain.value) {
-        const sorted = visibleEfficiencyItems.value.filter((i) => i.deltaPercent != null).sort((a, b) => (b.deltaPercent ?? 0) - (a.deltaPercent ?? 0));
-        const topN = efficiencyTopN.value || sorted.length;
-        return [{ label: efficiencyTopN.value ? `依總輸出增幅排序（前 ${topN} 名）` : "依總輸出增幅排序", items: sorted.slice(0, topN) }];
-    }
-    return EFFICIENCY_CATEGORIES.map((c) => ({
-        label: c.label,
-        items: c.ids.map((id) => visibleEfficiencyItems.value.find((i) => i.id === id)).filter((i): i is (typeof efficiencyItems.value)[number] => !!i),
-    }));
-});
+const efficiencyRows = computed<EfficiencyRow[]>(() =>
+    EFFICIENCY_CATEGORIES.flatMap((c) =>
+        c.ids.flatMap((id) => {
+            const item = visibleEfficiencyItems.value.find((i) => i.id === id);
+            if (!item) return [];
+            return { id, group: c.label, label: item.label, unit: item.unit, gain: item.deltaPercent == null ? null : item.deltaPercent / 100, equivalent: item.equivalentMaxDamage, note: EFFICIENCY_DETAILS[id] };
+        }),
+    ),
+);
 
 // ── 新手引導／自動結論 ──
 const EXAMPLE_PANEL_MAX_DAMAGE = 2000;
@@ -500,7 +501,8 @@ const usageRows = computed(() => {
     const total = rows.reduce((sum, r) => sum + r.subtotal, 0);
     return rows.map((r) => ({ ...r, share: total > 0 ? (r.subtotal / total) * 100 : 0 }));
 });
-const usageShareOf = (id: string): number => usageRows.value.find((r) => r.id === id)?.share ?? 0;
+const skillDamageOf = (skills: ReturnType<typeof calculateSkillsForSettings>, id: string) => skills.find((s) => s.skillId === id)?.finalDamage ?? 0;
+const usageSkills = computed(() => ALL_SKILL_META.map((m) => ({ ...m, damage: skillDamageOf(allSkills.value, m.id) })));
 
 // ── 標準戰鬥力：固定用「打王」範本次數計算，才能跨配置／跨使用者比較（不受自己填的次數影響） ──
 const standardUsageCounts = computed<SkillUsageCounts>(() => ({ ...createDefaultSkillUsageCounts(), ...USAGE_SCENARIOS[0].counts }));
@@ -571,7 +573,6 @@ function resetAll() {
     Object.assign(settings, createDefaultSettings());
 }
 
-const fmtInt = (n: number): string => Math.round(n).toLocaleString("zh-Hant");
 /** 生命值與防保照遊戲面板無條件捨去（加一個極小量避開浮點誤差） */
 const fmtStat = (n: number): string => Math.floor(n + 1e-9).toLocaleString("zh-Hant");
 const fmtPercent = (ratio: number): string => `${(ratio * 100).toFixed(0)}%`;
@@ -753,15 +754,9 @@ const equipPicks = usePresetPicks(presets);
 const usagePicks = usePresetPicks(usagePresets.presets);
 const breakPicks = usePresetPicks(armorBreakPresets.presets);
 
-interface ComparisonResult {
-    name: string;
-    skills: ReturnType<typeof calculateSkillsForSettings>;
-    totalOutput: number;
-}
-
-const comparisonResults = computed<(ComparisonResult | null)[]>(() =>
+const comparisonColumns = computed(() =>
     equipPicks.value.map((preset, idx) => {
-        if (!preset) return null;
+        if (!preset) return { name: "—", damages: ALL_SKILL_META.map(() => null), total: null };
         // 技能次數／破防未選擇時，沿用目前分頁上的活值；三者都可獨立換，同一欄可以是任意組合
         const usageCounts = usagePicks.value[idx]?.data ?? settings.skillUsageCounts;
         // 明確在下拉選了某個破防組合，語意上就是「套用這組」，不管當初存檔當下主開關是否勾選，這裡都強制視為已套用，
@@ -769,41 +764,14 @@ const comparisonResults = computed<(ComparisonResult | null)[]>(() =>
         const breakPick = breakPicks.value[idx];
         const armorBreak = breakPick ? { ...breakPick.data, enabled: true } : settings.armorBreak;
         const comparedSettings = { ...buildMergedSettings(preset.data), armorBreak };
+        const skills = calculateSkillsForSettings(comparedSettings, usageCounts);
         return {
             name: preset.name,
-            skills: calculateSkillsForSettings(comparedSettings, usageCounts),
-            totalOutput: calculateTotalOutput(comparedSettings, usageCounts),
+            damages: ALL_SKILL_META.map((m) => skillDamageOf(skills, m.id)),
+            total: calculateTotalOutput(comparedSettings, usageCounts) || null,
         };
     }),
 );
-
-function comparisonDamageFor(result: ComparisonResult | null, skillId: (typeof ALL_SKILL_META)[number]["id"]): number | null {
-    return result?.skills.find((s) => s.skillId === skillId)?.finalDamage ?? null;
-}
-
-/** 該欄位是否為目前有比較的配置中傷害最高者（只有 2 組以上、且數值有差異時才標亮） */
-function isComparisonBest(values: (number | null)[], idx: number): boolean {
-    const validValues = values.filter((v): v is number => v !== null);
-    if (validValues.length < 2) return false;
-    const max = Math.max(...validValues);
-    const min = Math.min(...validValues);
-    if (max === min) return false;
-    return values[idx] === max;
-}
-
-function isSkillDamageBest(meta: (typeof ALL_SKILL_META)[number], idx: number): boolean {
-    return isComparisonBest(
-        comparisonResults.value.map((r) => comparisonDamageFor(r, meta.id)),
-        idx,
-    );
-}
-
-function isTotalOutputBest(idx: number): boolean {
-    return isComparisonBest(
-        comparisonResults.value.map((r) => (r ? r.totalOutput : null)),
-        idx,
-    );
-}
 
 function deletePreset(idx: number) {
     if (presets.value[idx]?.timestamp === loadedPresetTimestamp.value) loadedPresetTimestamp.value = null;
@@ -1599,34 +1567,7 @@ onMounted(() => {
                                     <el-option v-for="sc in USAGE_SCENARIOS" :key="sc.id" :label="sc.label" :value="sc.id" />
                                 </el-select>
                             </div>
-                            <div class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>技能</th>
-                                            <th>單次傷害</th>
-                                            <th>使用次數</th>
-                                            <th>小計</th>
-                                            <th>占比</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="meta in ALL_SKILL_META" :key="meta.id">
-                                            <td class="equip-slot-label">
-                                                <img width="20" height="20" :src="getSkillIcon(meta.imageId)" :alt="meta.label" class="skill-icon-inline" />
-                                                {{ meta.label }}
-                                            </td>
-                                            <td>{{ fmtInt(allSkills.find((s) => s.skillId === meta.id)?.finalDamage ?? 0) }}</td>
-                                            <td>
-                                                <el-input-number v-model="settings.skillUsageCounts[meta.id]" :min="0" :controls="false" size="small" class="equip-input" />
-                                            </td>
-                                            <td>{{ fmtInt((allSkills.find((s) => s.skillId === meta.id)?.finalDamage ?? 0) * settings.skillUsageCounts[meta.id]) }}</td>
-                                            <td>{{ fmtDecimal(usageShareOf(meta.id)) }}%</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="field-hint">總輸出＝Σ（單次傷害 × 使用次數），供「裝備比較」與「傷害效益」分頁計算使用。</div>
+                            <SkillUsageTable :skills="usageSkills" :counts="settings.skillUsageCounts" />
 
                             <div class="field-section-label">技能次數組合（另存目前次數，供「裝備比較」任選搭配）</div>
                             <div class="field-row">
@@ -1671,33 +1612,7 @@ onMounted(() => {
                                     </el-select>
                                 </div>
 
-                                <div class="equip-table-wrap">
-                                    <table class="equip-table">
-                                        <thead>
-                                            <tr>
-                                                <th>技能</th>
-                                                <th v-for="(r, idx) in comparisonResults" :key="idx">{{ r?.name ?? "-" }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="meta in ALL_SKILL_META" :key="meta.id">
-                                                <td class="equip-slot-label">
-                                                    <img width="20" height="20" :src="getSkillIcon(meta.imageId)" :alt="meta.label" class="skill-icon-inline" />
-                                                    {{ meta.label }}
-                                                </td>
-                                                <td v-for="(r, idx) in comparisonResults" :key="idx" :class="{ 'comparison-best': r && isSkillDamageBest(meta, idx) }">
-                                                    {{ r ? fmtInt(comparisonDamageFor(r, meta.id) ?? 0) : "-" }}
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td class="equip-slot-label">總輸出（依技能使用次數）</td>
-                                                <td v-for="(r, idx) in comparisonResults" :key="idx" :class="{ 'comparison-best': r && isTotalOutputBest(idx) }">
-                                                    <strong>{{ r ? fmtInt(r.totalOutput) : "-" }}</strong>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <SetupCompareTable :skills="ALL_SKILL_META" :columns="comparisonColumns" />
                             </template>
                         </div>
                     </el-tab-pane>
@@ -1714,50 +1629,8 @@ onMounted(() => {
                         <div class="tab-body">
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各屬性 1 單位等同多少「面板最大傷害」（賦予、裝備上的大傷加在面板，之後才乘攻擊係數；依目前設定 + 技能使用次數，微擾量測邊際效益）</div>
-                            <div v-if="hasAnyUsageCount" class="field-row">
-                                <el-checkbox v-model="efficiencySortByGain" />
-                                <span class="switch-label">依「總輸出增幅」由高到低排序</span>
-                                <el-select v-if="efficiencySortByGain" v-model="efficiencyTopN" size="small" style="width: 110px">
-                                    <el-option :value="0" label="全部" />
-                                    <el-option :value="5" label="前 5 名" />
-                                    <el-option :value="10" label="前 10 名" />
-                                </el-select>
-                            </div>
-                            <div v-if="hasAnyUsageCount && efficiencySortByGain" class="field-hint">
-                                單位為「開關」的項目是整個效果開啟 vs 關閉的總價值，和「每 1%／1 級」的增幅不能直接比較，排序時僅供參考。
-                            </div>
                             <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數，才能計算屬性效益。</div>
-                            <div class="equip-table-wrap" v-else>
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>屬性</th>
-                                            <th>單位</th>
-                                            <th>等同大傷</th>
-                                            <th>總輸出增幅</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <template v-for="group in efficiencyGroups" :key="group.label">
-                                            <tr v-if="group.items.length" class="efficiency-group-row">
-                                                <td colspan="4">{{ group.label }}</td>
-                                            </tr>
-                                            <tr v-for="item in group.items" :key="item.id">
-                                                <td class="equip-slot-label">
-                                                    {{ item.label }}
-                                                    <el-popover v-if="EFFICIENCY_DETAILS[item.id]" trigger="click" :width="280" popper-class="detail-popover">
-                                                        <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                                        {{ EFFICIENCY_DETAILS[item.id] }}
-                                                    </el-popover>
-                                                </td>
-                                                <td>{{ item.unit }}</td>
-                                                <td>{{ item.equivalentMaxDamage === null ? "-" : fmtDecimal(item.equivalentMaxDamage) }}</td>
-                                                <td>{{ item.deltaPercent == null ? "-" : `${item.deltaPercent >= 0 ? "+" : ""}${fmtDecimal(item.deltaPercent)}%` }}</td>
-                                            </tr>
-                                        </template>
-                                    </tbody>
-                                </table>
-                            </div>
+                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同大傷" />
 
                             <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
                             <SetCompareChart :settings="settings" :model="SHIELD_TRADEOFF" />
@@ -2684,13 +2557,6 @@ onMounted(() => {
 .equip-slot-label {
     color: var(--color-text-secondary, #d1d5db);
     font-weight: 600;
-}
-.efficiency-group-row td {
-    padding-top: 0.7rem;
-    color: var(--color-accent-hover, #fcd34d);
-    font-weight: 600;
-    font-size: 0.78rem;
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
 }
 /* 嵌入的破防面板：套用本頁的卡片／標題／表格樣式（面板本身維持獨立頁面的樣式） */
 .pb-embed :deep(.pb-panel) {

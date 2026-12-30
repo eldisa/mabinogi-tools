@@ -1,3 +1,4 @@
+import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, type CombatBonuses } from "./combatBonus";
@@ -688,19 +689,6 @@ export function calculatePresetOutput(data: unknown, usage: Record<SkillId, numb
     return { skills: calculateAlchemy(s, "expected").skills, total: calculateTotalOutput(s) };
 }
 
-export interface EfficiencyRow {
-    id: string;
-    group: string;
-    label: string;
-    unit: string;
-    /** 總輸出增幅（比例） */
-    delta: number;
-    /** 相當多少面板鍊金術傷害（四屬性各 +N） */
-    equivalentAlch: number;
-}
-
-/** 開關類項目的單位文字 */
-export const EFFICIENCY_TOGGLE_UNIT = "開關";
 type Tweak = (c: AlchemySettings) => void;
 /** 在複製的設定上試改，量總輸出增幅（比例）；base = 目前總輸出，要大於 0 */
 function outputGain(s: AlchemySettings, base: number, tweak: Tweak): number {
@@ -804,9 +792,9 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         .filter((it) => it.can)
         .map((it) => {
             const delta = it.delta ?? gain(it.tweak);
-            return { id: it.id, group: it.group, label: it.label, unit: it.unit, delta, equivalentAlch: unitGain > 0 ? delta / unitGain : 0 };
+            return { id: it.id, group: it.group, label: it.label, unit: it.unit, gain: delta, equivalent: unitGain > 0 ? delta / unitGain : 0 };
         })
-        .filter((r) => Math.abs(r.delta) > 1e-9);
+        .filter((r) => Math.abs(r.gain) > 1e-9);
 }
 
 export interface OghamEfficiencyRow {

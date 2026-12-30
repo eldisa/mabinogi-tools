@@ -1,3 +1,4 @@
+import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES } from "./alchemyCalculator";
 import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
 import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
@@ -555,19 +556,6 @@ export function calculateOutput(s: MarionetteSettings, usage = s.usage) {
     return { result, skills, total: skills.reduce((sum, x) => sum + x.subtotal, 0) };
 }
 
-export interface EfficiencyRow {
-    id: string;
-    group: string;
-    label: string;
-    unit: string;
-    /** 1 單位的總輸出增幅，0.01 = 1% */
-    gain: number;
-    /** 等同多少面板最大傷害 */
-    equivalent: number;
-    note?: string;
-}
-
-export const EFFICIENCY_TOGGLE_UNIT = "開關";
 
 /** 傷害效益：每次只改一項，和目前設定的總輸出比較，並換算成等同多少面板最大傷害；已達上限、已開啟或沒有影響的項目不列 */
 export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
@@ -585,7 +573,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     const rows: EfficiencyRow[] = [];
     const add = (group: string, label: string, unit: string, tweak: Tweak, note?: string, steps = 1) => {
         const gain = gainOf(tweak) / steps;
-        if (Math.abs(gain) > 1e-9) rows.push({ id: `${group}-${label}`, group, label, unit, gain, equivalent: panelGain > 0 ? gain / panelGain : 0, note });
+        if (Math.abs(gain) > 1e-9) rows.push({ id: `${group}-${label}`, group, label, sortedLabel: group.includes("（") ? `${group.split("（")[0]} ${label}` : undefined, unit, gain, equivalent: panelGain > 0 ? gain / panelGain : 0, note });
     };
     const toggle = (group: string, label: string, on: boolean, tweak: Tweak, note?: string) => {
         if (!on) add(group, label, EFFICIENCY_TOGGLE_UNIT, tweak, note);

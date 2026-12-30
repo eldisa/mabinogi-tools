@@ -4,7 +4,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
-    EFFICIENCY_TOGGLE_UNIT,
     EVENT_BUFF_STATS,
     HANDLES,
     MAGIC_CIRCLE_MAX_LEVEL,
@@ -35,7 +34,6 @@ import {
     handleOf,
     mergeSettings,
     raceSkillInfo,
-    type EfficiencyRow,
     type MarionetteSettings,
     type SkillResult,
 } from "../data/marionetteCalculator";
@@ -52,6 +50,10 @@ import { getSkillIcon } from "../utils/image";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
+import EfficiencyTable from "../components/EfficiencyTable.vue";
+import SetupCompareTable from "../components/SetupCompareTable.vue";
+import SkillUsageTable from "../components/SkillUsageTable.vue";
+import { fmtInt as fmt } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
@@ -189,29 +191,23 @@ const compareColumns = computed(() => [
     { name: "目前設定", ...output.value },
     ...presets.value.filter((p) => compareNames.value.includes(p.name)).map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak, interludePuppets: settings.interludePuppets }, settings.usage) })),
 ]);
-const bestTotal = computed(() => Math.max(...compareColumns.value.map((c) => c.total)));
-const fmtGain = (ratio: number) => `${ratio >= 0 ? "+" : ""}${(ratio * 100).toFixed(2)}%`;
+const shortSkills = computed(() => output.value.skills.map((k) => ({ ...k, label: k.label.split("：")[0] })));
+const compareTable = computed(() => ({
+    columns: compareColumns.value.map((c) => ({ name: c.name, damages: c.skills.map((k) => k.damage), total: c.total || null })),
+    infoRows: [
+        { label: "人偶攻擊力", values: compareColumns.value.map((c) => fmt(c.result.attack.puppet)) },
+        { label: "人偶暴擊傷害", values: compareColumns.value.map((c) => `${round2(c.result.crit.puppet - 100)}%`) },
+    ],
+}));
 
 // ── 傷害效益（只在分頁開啟時計算） ──
 const efficiencyRows = computed(() => (activeTab.value === "efficiency" ? calculateEfficiency(settings) : []));
-const efficiencySortByGain = ref(false);
-const efficiencyTopN = ref(0);
-const efficiencyGroups = computed(() => {
-    if (efficiencySortByGain.value) {
-        const sorted = [...efficiencyRows.value].sort((a, b) => b.gain - a.gain);
-        return [{ label: "依總輸出增幅排序", rows: efficiencyTopN.value ? sorted.slice(0, efficiencyTopN.value) : sorted }];
-    }
-    const map = new Map<string, EfficiencyRow[]>();
-    for (const row of efficiencyRows.value) map.set(row.group, [...(map.get(row.group) ?? []), row]);
-    return [...map].map(([label, rows]) => ({ label, rows }));
-});
 
 const groups = computed(() => [
     { label: "人偶術技能", skills: result.value.skills.filter((s) => !s.arcane) },
     { label: "秘法技能", skills: result.value.skills.filter((s) => s.arcane) },
 ]);
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 </script>
 
 <template>
@@ -476,21 +472,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <el-button v-for="x in USAGE_SAMPLES" :key="x.id" size="small" :type="matchesUsage(x.counts) ? 'primary' : 'default'" :aria-pressed="matchesUsage(x.counts)" @click="applyUsageSample(x)">{{ x.label }}</el-button>
                         </div>
                         <p v-if="usageComboMismatch" class="hint">這組次數是裝「{{ usageComboMismatch.label }}」打的，但目前選的符文組合不同，請到「技能加成」分頁確認。</p>
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr><th scope="col">技能</th><th scope="col">次數</th><th scope="col">期望傷害</th><th scope="col">佔比</th></tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="k in output.skills" :key="k.id">
-                                        <th scope="row"><span class="name"><img :src="getSkillIcon(k.imageId)" width="24" height="24" alt="" />{{ k.label.split("：")[0] }}</span></th>
-                                        <td><el-input-number v-model="settings.usage[k.id]" :min="0" :max="9999" :precision="0" :value-on-clear="0" size="small" controls-position="right" :aria-label="`${k.label} 使用次數`" /></td>
-                                        <td class="num">{{ fmt(k.damage) }}</td>
-                                        <td class="num">{{ output.total ? ((k.subtotal / output.total) * 100).toFixed(1) : "0.0" }}%</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <SkillUsageTable :skills="shortSkills" :counts="settings.usage" :max="9999" :precision="0" />
                         <p class="hint">第二幕、壯麗終曲算全部打中同一目標的合計；第七幕只算首次被擊。次數填施放次數：律動步伐施放一次算 {{ TRACKING_HITS }} 下，間奏斬擊依下方的人偶數計算。</p>
                         <h2 class="section">間奏斬擊時的人偶數（比例 %）</h2>
                         <div class="row">
@@ -508,79 +490,15 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <el-select v-model="compareNames" multiple :multiple-limit="3" placeholder="選擇要比較的存檔（最多 3 個）" size="small" class="wide" aria-label="要比較的存檔">
                                 <el-option v-for="p in presets" :key="p.name" :value="p.name" :label="p.name" />
                             </el-select>
-                            <p class="hint">百分比是和目前設定相比；使用次數和目標保護統一用目前的，暴擊率和銳利用各存檔自己的。</p>
-                            <div class="table-wrap">
-                                <table>
-                                    <thead>
-                                        <tr><th scope="col">項目</th><th v-for="c in compareColumns" :key="c.name" scope="col">{{ c.name }}</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <th scope="row">總輸出</th>
-                                            <td v-for="c in compareColumns" :key="c.name" class="num" :class="{ best: compareColumns.length > 1 && c.total === bestTotal }">
-                                                {{ fmt(c.total) }}<span v-if="c !== compareColumns[0] && output.total" class="hint">{{ fmtGain(c.total / output.total - 1) }}</span>
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">人偶攻擊力</th>
-                                            <td v-for="c in compareColumns" :key="c.name" class="num">{{ fmt(c.result.attack.puppet) }}</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">人偶暴擊傷害</th>
-                                            <td v-for="c in compareColumns" :key="c.name" class="num">{{ round2(c.result.crit.puppet - 100) }}%</td>
-                                        </tr>
-                                        <tr v-for="(k, i) in output.skills" :key="k.id">
-                                            <th scope="row">{{ k.label.split("：")[0] }}</th>
-                                            <td v-for="c in compareColumns" :key="c.name" class="num">
-                                                {{ fmt(c.skills[i].damage) }}<span v-if="c !== compareColumns[0] && k.damage" class="hint">{{ fmtGain(c.skills[i].damage / k.damage - 1) }}</span>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                            <p class="hint">使用次數和目標保護統一用目前的，暴擊率和銳利用各存檔自己的。</p>
+                            <SetupCompareTable :skills="shortSkills" v-bind="compareTable" />
                         </template>
                     </el-tab-pane>
 
                     <el-tab-pane label="傷害效益" name="efficiency">
                         <h2 class="section">各項加 1 單位，等同多少面板最大傷害與總輸出增幅</h2>
                         <p v-if="!efficiencyRows.length" class="hint">請先填面板最大傷害，並在「技能使用次數」分頁填至少一個技能的次數。</p>
-                        <template v-else>
-                            <div class="row">
-                                <el-checkbox v-model="efficiencySortByGain">依總輸出增幅由高到低排序</el-checkbox>
-                                <el-select v-if="efficiencySortByGain" v-model="efficiencyTopN" size="small" style="width: 110px" aria-label="顯示幾名">
-                                    <el-option :value="0" label="全部" />
-                                    <el-option :value="5" label="前 5 名" />
-                                    <el-option :value="10" label="前 10 名" />
-                                </el-select>
-                            </div>
-                            <div class="table-wrap">
-                                <table>
-                                    <thead>
-                                        <tr><th scope="col">屬性</th><th scope="col">單位</th><th scope="col">等同大傷</th><th scope="col">總輸出增幅</th></tr>
-                                    </thead>
-                                    <tbody v-for="g in efficiencyGroups" :key="g.label">
-                                        <tr class="group-row"><th colspan="4" scope="rowgroup">{{ g.label }}</th></tr>
-                                        <tr v-for="r in g.rows" :key="r.id">
-                                            <th scope="row">
-                                                {{ efficiencySortByGain && r.group.includes("（") ? `${r.group.split("（")[0]} ${r.label}` : r.label }}
-                                                <el-popover v-if="r.note" trigger="click" :width="280">
-                                                    <template #reference>
-                                                        <button type="button" class="info" :aria-label="`${r.label} 說明`"><el-icon><InfoFilled /></el-icon></button>
-                                                    </template>
-                                                    {{ r.note }}
-                                                </el-popover>
-                                            </th>
-                                            <td>{{ r.unit }}</td>
-                                            <td class="num">{{ r.equivalent.toFixed(2) }}</td>
-                                            <td class="num">{{ fmtGain(r.gain) }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <p class="hint">
-                                等同大傷 = 該項的總輸出增幅 ÷ 面板最大傷害 +1 的增幅。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為切換後的淨值（可能為負）。已開啟、已達上限或沒有影響的項目不列；符文組合不列。
-                            </p>
-                        </template>
+                        <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同大傷">符文組合不列。</EfficiencyTable>
 
                         <h2 class="section">套裝比較（暮光／日月／戶外，哪套最高）</h2>
                         <SetCompareChart :settings="settings" :model="MARIONETTE_TRADEOFF" class="chart" />
@@ -748,10 +666,6 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 .info:focus-visible {
     outline: 2px solid var(--color-accent-hover, #fcd34d);
 }
-.group-row th {
-    padding-top: 0.7rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
 .chart {
     width: 100%;
 }
@@ -773,10 +687,6 @@ td {
 }
 td.num {
     text-align: right;
-}
-td.best {
-    font-weight: 700;
-    color: var(--color-accent-hover, #fcd34d);
 }
 td .hint,
 th .hint {
