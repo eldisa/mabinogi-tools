@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch, onMounted, nextTick } from "vue";
 import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
-import { useNamedPresetList } from "../composables/useNamedPresets";
+import { useNamedPresetList, usePresetPicks } from "../composables/useNamedPresets";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -761,15 +761,9 @@ function loadPreset(idx: number) {
 // ═══════════════════════════════════════════════════════
 //  裝備比較（最多 3 欄，每欄各自挑「裝備配置／技能次數組合／破防組合」，未選則用目前分頁的活值）
 // ═══════════════════════════════════════════════════════
-const COMPARISON_SLOT_COUNT = 3;
-interface ComparisonSlot {
-    equipIdx: number | null;
-    usageIdx: number | null;
-    breakIdx: number | null;
-}
-const comparisonSlots = ref<ComparisonSlot[]>(
-    Array.from({ length: COMPARISON_SLOT_COUNT }, () => ({ equipIdx: null, usageIdx: null, breakIdx: null })),
-);
+const equipPicks = usePresetPicks(presets);
+const usagePicks = usePresetPicks(usagePresets.presets);
+const breakPicks = usePresetPicks(armorBreakPresets.presets);
 
 interface ComparisonResult {
     name: string;
@@ -778,18 +772,14 @@ interface ComparisonResult {
 }
 
 const comparisonResults = computed<(ComparisonResult | null)[]>(() =>
-    comparisonSlots.value.map((slot) => {
-        if (slot.equipIdx === null) return null;
-        const preset = presets.value[slot.equipIdx];
+    equipPicks.value.map((preset, idx) => {
         if (!preset) return null;
         // 技能次數／破防未選擇時，沿用目前分頁上的活值；三者都可獨立換，同一欄可以是任意組合
-        const usageCounts = slot.usageIdx !== null ? (usagePresets.presets.value[slot.usageIdx]?.data ?? settings.skillUsageCounts) : settings.skillUsageCounts;
+        const usageCounts = usagePicks.value[idx]?.data ?? settings.skillUsageCounts;
         // 明確在下拉選了某個破防組合，語意上就是「套用這組」，不管當初存檔當下主開關是否勾選，這裡都強制視為已套用，
         // 否則若存檔當下「套用破防結果」剛好沒勾，這組破防會整包被當成停用，選哪組都變成「沒有破防」、結果跟沒選一樣
-        const armorBreak =
-            slot.breakIdx !== null
-                ? { ...(armorBreakPresets.presets.value[slot.breakIdx]?.data ?? settings.armorBreak), enabled: true }
-                : settings.armorBreak;
+        const breakPick = breakPicks.value[idx];
+        const armorBreak = breakPick ? { ...breakPick.data, enabled: true } : settings.armorBreak;
         const comparedSettings = { ...buildMergedSettings(preset.data), armorBreak };
         return {
             name: preset.name,
@@ -1838,21 +1828,21 @@ onMounted(() => {
                             <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
                             <template v-else>
                                 <div class="field-row">
-                                    <el-button size="small" plain @click="comparisonSlots.forEach((s) => (s.equipIdx = comparisonSlots[0].equipIdx))">裝備統一</el-button>
-                                    <el-button size="small" plain @click="comparisonSlots.forEach((s) => (s.usageIdx = comparisonSlots[0].usageIdx))">技能次數統一</el-button>
-                                    <el-button size="small" plain @click="comparisonSlots.forEach((s) => (s.breakIdx = comparisonSlots[0].breakIdx))">破防統一</el-button>
+                                    <el-button size="small" plain @click="equipPicks.fill(equipPicks[0])">裝備統一</el-button>
+                                    <el-button size="small" plain @click="usagePicks.fill(usagePicks[0])">技能次數統一</el-button>
+                                    <el-button size="small" plain @click="breakPicks.fill(breakPicks[0])">破防統一</el-button>
                                 </div>
                                 <div class="field-hint">以上按鈕會把配置 1 的選擇套用到其他欄，方便只改單一軸來比較差異。</div>
-                                <div class="field-row" v-for="(slot, idx) in comparisonSlots" :key="idx">
+                                <div class="field-row" v-for="(_, idx) in equipPicks" :key="idx">
                                     <label class="field-label">配置 {{ idx + 1 }}</label>
-                                    <el-select v-model="slot.equipIdx" size="small" class="field-select" clearable placeholder="裝備：未選擇">
-                                        <el-option v-for="(p, pIdx) in presets" :key="pIdx" :value="pIdx" :label="p.name" />
+                                    <el-select v-model="equipPicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="裝備：未選擇">
+                                        <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
                                     </el-select>
-                                    <el-select v-model="slot.usageIdx" size="small" class="field-select" clearable placeholder="技能次數：目前活值">
-                                        <el-option v-for="(p, pIdx) in usagePresets.presets.value" :key="pIdx" :value="pIdx" :label="p.name" />
+                                    <el-select v-model="usagePicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="技能次數：目前活值">
+                                        <el-option v-for="p in usagePresets.presets.value" :key="p.timestamp" :value="p" :label="p.name" />
                                     </el-select>
-                                    <el-select v-model="slot.breakIdx" size="small" class="field-select" clearable placeholder="破防：目前活值">
-                                        <el-option v-for="(p, pIdx) in armorBreakPresets.presets.value" :key="pIdx" :value="pIdx" :label="p.name" />
+                                    <el-select v-model="breakPicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="破防：目前活值">
+                                        <el-option v-for="p in armorBreakPresets.presets.value" :key="p.timestamp" :value="p" :label="p.name" />
                                     </el-select>
                                 </div>
 

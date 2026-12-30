@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useAccountSync, mergeByTimestamp } from "./useAccountSync";
 
@@ -57,6 +57,19 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
     }
 
     return { presets, persist, saveAsNew, remove, rename };
+}
+
+/**
+ * 「裝備比較」每欄選了哪個存檔（null = 沒選），el-select 要加 value-key="timestamp"。
+ * 記存檔本身而不是第幾個：刪除其他存檔不會錯位，選中的被刪掉就變回沒選，帳號同步換掉清單時依 timestamp 找回。
+ */
+export function usePresetPicks<T>(presets: Ref<NamedPreset<T>[]>, count = 3) {
+    const picks = ref(Array.from({ length: count }, () => null)) as Ref<(NamedPreset<T> | null)[]>;
+    watch(
+        () => [...presets.value],
+        (list) => (picks.value = picks.value.map((p) => (p && list.find((x) => x.timestamp === p.timestamp)) || null)),
+    );
+    return picks;
 }
 
 /** 計算機的「儲存 / 讀取」：在具名清單上加「目前讀取的是哪一個、更新或另存」，畫面用 PresetPanel.vue */

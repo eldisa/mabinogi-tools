@@ -62,7 +62,7 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
-import { useCalculatorPresets } from "../composables/useNamedPresets";
+import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
@@ -231,12 +231,9 @@ watch(
 );
 
 // ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定），技能使用次數一律用目前分頁的次數 ──
-const comparisonSlots = reactive<{ idx: number | null }[]>([{ idx: null }, { idx: null }, { idx: null }]);
+const comparisonPicks = usePresetPicks(presets);
 const comparisonResults = computed(() =>
-    comparisonSlots.map((slot) => {
-        const p = slot.idx === null ? null : presets.value[slot.idx];
-        return { name: p ? p.name : "目前設定", ...calculatePresetOutput(p ? p.data : settings, settings.usage) };
-    }),
+    comparisonPicks.value.map((p) => ({ name: p ? p.name : "目前設定", ...calculatePresetOutput(p ? p.data : settings, settings.usage) })),
 );
 const bestOf = (values: number[]) => Math.max(...values);
 
@@ -823,10 +820,10 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="field-section-label">最多 3 欄，各選一個存檔比較（未選＝目前設定）；技能使用次數一律用「技能使用次數」分頁目前的值</div>
                             <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
-                            <div v-for="(slot, idx) in comparisonSlots" :key="idx" class="field-row">
+                            <div v-for="(_, idx) in comparisonPicks" :key="idx" class="field-row">
                                 <label class="field-label">配置 {{ idx + 1 }}</label>
-                                <el-select v-model="slot.idx" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
-                                    <el-option v-for="(p, pIdx) in presets" :key="p.timestamp" :value="pIdx" :label="p.name" />
+                                <el-select v-model="comparisonPicks[idx]" value-key="timestamp" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
+                                    <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
                                 </el-select>
                             </div>
                             <div class="equip-table-wrap">
