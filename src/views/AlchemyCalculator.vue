@@ -274,7 +274,7 @@ const RESULT_DETAILS: Record<string, string> = {
     crit: "暴擊 = 本次傷害 + 最大傷害 × (150% + 暴擊傷害加成)，這裡一律以最大傷害計算，所以暴擊時 = 最大傷害 × (250% + 加成)。期望值 = 沒暴擊 + (暴擊 − 沒暴擊) × 暴擊率。",
     talentExtra: "才能技能：(1 + 武器額外) × (1 + 通用額外 + 才能額外)，武器額外 = 主手 + 副手，獨立乘算（2026-10-25 實測，和物理公式一致）。",
     arcaneExtra: "秘法技能：才能部分先 × (1 + 才能額外) × 黑暗聚能，整體再 × (1 + 武器額外) × (1 + 通用額外 + 秘法額外)。秘法部分沒有平均加成。",
-    independent: "戰鬥服務 1%（VIP 已包含）、感應藥水 3%、其他獨立加成，各自獨立相乘。",
+    independent: "戰鬥服務 1%（VIP 已包含）、威光 5%、感應藥水 3%、其他獨立加成，各自獨立相乘。",
     totalOutput: "總輸出 = Σ（每個技能單次傷害期望值 × 使用次數），在「技能使用次數」分頁設定。",
 };
 </script>
@@ -633,6 +633,10 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.battleService" aria-label="戰鬥服務（VIP 已包含）" />
                                 <span class="switch-label">戰鬥服務（VIP 已包含，+1%）</span>
+                            </div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.independent.glow" aria-label="達可達的強力威光" />
+                                <span class="switch-label">達可達的強力威光（+5%）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.sensePotion" aria-label="名匠的感應藥水" />

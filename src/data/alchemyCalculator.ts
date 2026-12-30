@@ -296,7 +296,7 @@ export interface AlchemySettings {
     spiritWeakness: boolean; // 精靈武器弱點分析 5 等：目標有出血／暈眩／防保減少時才能額外 +10%
     talentSources: { radica: boolean; spiritBerserk: boolean; spiritTransform: boolean; spiritTransformEnhance: boolean };
     arcaneSources: { coin: number; crown: boolean; mooncake: number }; // 布里萊赫的硬幣 0.15~3%、不完美的空想王冠 3%、月餅賦予接尾捲 1% × 0~3
-    independent: { battleService: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
+    independent: { battleService: boolean; glow: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
     equipSet: EquipSet; // 裝備套裝擇一。日月只有日蝕的通用額外 +5% 影響鍊金（太陽加最大傷害、月亮加魔攻）
     sunMoonTriggerSeconds: number;
     sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
@@ -341,7 +341,7 @@ export function createDefaultSettings(): AlchemySettings {
         spiritWeakness: false,
         talentSources: { radica: false, spiritBerserk: false, spiritTransform: false, spiritTransformEnhance: false },
         arcaneSources: { coin: 0, crown: false, mooncake: 0 },
-        independent: { battleService: true, sensePotion: false, vitalPierce: false, otherPercent: 0 },
+        independent: { battleService: true, glow: false, sensePotion: false, vitalPierce: false, otherPercent: 0 },
         equipSet: "none",
         sunMoonTriggerSeconds: 1,
         awakeningLevel: 0,
@@ -561,7 +561,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const vitalPierce = s.independent.vitalPierce ? alchemyVitalPiercePercent(s) / 100 : 0;
     // 連續攻擊以期望值計：機率 × 追加傷害
     const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent / 100 : 0;
-    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
+    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.glow ? 1.05 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
     const gNote = (catalyst ? `（含觸媒效應 ${pct(catalyst)}）` : "") + (sharpEye ? `（含暴擊時通用額外 ${pct(sharpEye)}）` : "");
     const fWeapon: Factor = { label: "武器額外（主手＋副手）", value: 1 + W };
     const fTalentExtra: Factor[] = [fWeapon, { label: "通用額外＋才能額外", value: 1 + G + T, note: `${pct(G)}${gNote} + ${pct(T)}` }];
@@ -569,7 +569,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const fT: Factor = { label: "才能額外（只有才能部分）", value: 1 + T };
     // 黑暗聚能「鍊金術才能技能傷害增加」：獨立乘算，不和才能額外（拉狄卡的氣息等）同區；秘法技能只乘才能部分（2026-10-27～28 實測）
     const fTalentSkill: Factor = { label: "鍊金術才能技能傷害增加（黑暗聚能）", value: 1 + (s.darkCondensation * DARK_CONDENSATION_PER_LEVEL) / 100 };
-    const fN: Factor = { label: "獨立加成（戰鬥服務、感應藥水、要害貫通、連續攻擊、其他）", value: N };
+    const fN: Factor = { label: "獨立加成（戰鬥服務、威光、感應藥水、要害貫通、連續攻擊、其他）", value: N };
     const fTaken: Factor = { label: "所受傷害增加（破防）", value: 1 + armor.damageTaken };
     const reductionFactor = (r: number, label = "保護減傷"): Factor[] => (r ? [{ label, value: 1 - r, note: pct(r) }] : []);
     const tail = [fN, ...(armor.damageTaken ? [fTaken] : [])];
@@ -860,6 +860,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("vital", "其他開關", `要害貫通（+${alchemyVitalPiercePercent(s)}%、銳利 +1，狀態支援失效）`, s.independent.vitalPierce, (c) => (c.independent.vitalPierce = true)),
         toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
         toggle("service", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.independent.battleService, (c) => (c.independent.battleService = true)),
+        toggle("glow", "其他開關", "達可達的強力威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
         toggle("sense", "其他開關", "名匠的感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
         toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", t.radica, (c) => (c.talentSources.radica = true)),
         toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", s.spiritWeakness, (c) => (c.spiritWeakness = true)),

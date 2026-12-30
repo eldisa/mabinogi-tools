@@ -656,8 +656,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <span v-if="settings.independent.vitalPiercePercent" class="switch-label">目前採計 {{ vitalPiercePercent(settings) }}%，穿刺等級 +1（穿刺欄位不用再加）；無法與狀態支援並用</span>
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.independent.glow" />
-                                <span class="switch-label">威光（+5%）</span>
+                                <el-checkbox v-model="settings.independent.glow" aria-label="達可達的強力威光" />
+                                <span class="switch-label">達可達的強力威光（+5%）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.independent.sensePotion" />

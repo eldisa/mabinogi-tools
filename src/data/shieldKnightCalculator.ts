@@ -2797,7 +2797,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         },
         finalIncreaseDamage: {
             combatServiceBuffActive: true,
-            dakotaGlowActive: true,
+            dakotaGlowActive: false,
             masterAbrasiveActive: false,
             fatalPierceActive: false,
             comboStrikeActive: true,
@@ -2873,7 +2873,8 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     delete (merged.dirtyMaxDamage as { eventBonus?: number }).eventBonus;
     merged.finalIncreaseDamage = {
         combatServiceBuffActive: data.finalIncreaseDamage?.combatServiceBuffActive ?? defaults.finalIncreaseDamage.combatServiceBuffActive,
-        dakotaGlowActive: data.finalIncreaseDamage?.dakotaGlowActive ?? defaults.finalIncreaseDamage.dakotaGlowActive,
+        // 缺這欄的舊存檔、舊分享代碼，當時的預設是開啟
+        dakotaGlowActive: data.finalIncreaseDamage?.dakotaGlowActive ?? true,
         masterAbrasiveActive: data.finalIncreaseDamage?.masterAbrasiveActive ?? defaults.finalIncreaseDamage.masterAbrasiveActive,
         fatalPierceActive: data.finalIncreaseDamage?.fatalPierceActive ?? defaults.finalIncreaseDamage.fatalPierceActive,
         comboStrikeActive: data.finalIncreaseDamage?.comboStrikeActive ?? defaults.finalIncreaseDamage.comboStrikeActive,

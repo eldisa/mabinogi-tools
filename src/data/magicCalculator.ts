@@ -861,7 +861,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("weaponMastery", "其他開關", "精通魔法武器（精通箭系魔法 +150%）", s.magicWeaponMastery, (c) => (c.magicWeaponMastery = true)),
         toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
         toggle("vital", "其他開關", "要害貫通（+15%、穿刺 +1，狀態支援失效）", !!s.independent.vitalPiercePercent, (c) => (c.independent.vitalPiercePercent = 15)),
-        toggle("glow", "其他開關", "威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
+        toggle("glow", "其他開關", "達可達的強力威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
         toggle("sense", "其他開關", "感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
         toggle("combatService", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.independent.combatService, (c) => (c.independent.combatService = true)),
         toggle("spiritCol1", "其他開關", "精靈武器第二列-1（才能額外 +10%）", s.talentExtra.spiritCol1, (c) => (c.talentExtra.spiritCol1 = true)),
