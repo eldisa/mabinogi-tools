@@ -15,7 +15,6 @@ import {
     getReforgeLevelOptions,
     getReforgeLevelMax,
     BATTLE_CRY_REFORGE_LEVEL_OPTIONS,
-    TRANSFORMATION_REFORGE_LEVEL_OPTIONS,
     REFLECTION_REFORGE_LEVEL_OPTIONS,
     CHARACTER_BUILDS,
     getRaceSkillInfo,
@@ -38,8 +37,6 @@ import {
     SKILL_VISIBILITY_SETTING_KEYS,
     calculateIronWallSacrifice,
     SACRIFICE_CAP,
-    PET_BONUS_OPTIONS,
-    TRANSFORMATION_OPTIONS,
     SPECIAL_REFORM_STAGE_COUNT,
     specialReformMaxStage,
     resolveSpecialReform,
@@ -81,6 +78,9 @@ import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import DirtyDamageFields from "../components/DirtyDamageFields.vue";
+import RaceBuildFields from "../components/RaceBuildFields.vue";
+import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import SlotComparison from "../components/SlotComparison.vue";
 import type { EfficiencyRow } from "../data/efficiency";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
@@ -116,15 +116,7 @@ const activeTab = ref(TAB_NAMES.includes(displayPrefs.tab ?? "") ? (displayPrefs
 
 const currentBuild = computed(() => CHARACTER_BUILDS.find((b) => b.id === settings.characterBuildId) ?? CHARACTER_BUILDS[0]);
 const currentRaceSkill = computed(() => getRaceSkillInfo(currentBuild.value));
-const currentTransformation = computed(() => TRANSFORMATION_OPTIONS.find((t) => t.id === currentBuild.value.transformationId) ?? TRANSFORMATION_OPTIONS[0]);
 const transformationReforgeLocked = computed(() => currentBuild.value.transformationId === "none");
-// 變身專屬細工：勾選開啟時預設 20 級，取消勾選歸零；等級本身用下拉選單（0~33，高到低）直接選
-const transformationReforgeEnabled = computed({
-    get: () => settings.transformationReforgeLevel >= 1,
-    set: (v: boolean) => {
-        settings.transformationReforgeLevel = v ? 20 : 0;
-    },
-});
 const weaponOptions = computed(() => WEAPON_PRESETS[settings.weaponType]);
 function shieldOptionLabel(s: (typeof SHIELD_PRESETS)[number]): string {
     const effects = [
@@ -727,23 +719,20 @@ async function savePreset() {
     }
 }
 
-type ArmorBreakResult = { protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critDamagePercent: number; meleePercent: number };
-// 面板在頁面 onMounted 還原自動存檔之前就會發第一次結果，這裡留一份，還原後再套一次，避免被舊存檔蓋掉
-let latestArmorBreakResult: ArmorBreakResult | null = null;
-function onArmorBreakResult(r: ArmorBreakResult) {
-    latestArmorBreakResult = r;
-    settings.armorBreak.protBeforePierce = r.protBeforePierce;
-    settings.armorBreak.pierceResist = r.pierceResist;
-    settings.armorBreak.damageTakenPercent = r.damageTakenPercent;
-    settings.armorBreak.critDamagePercent = r.critDamagePercent;
-    settings.armorBreak.meleePercent = r.meleePercent;
-}
+// 面板在頁面 onMounted 還原自動存檔之前就會發第一次結果，還原後要再套一次，避免被舊存檔蓋掉
+const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings, ({ protBeforePierce, pierceResist, damageTakenPercent, critDamagePercent, meleePercent }) => ({
+    protBeforePierce,
+    pierceResist,
+    damageTakenPercent,
+    critDamagePercent,
+    meleePercent,
+}));
 
 function loadPreset(idx: number) {
     const data = presets.value[idx]?.data;
     if (!data) return;
     applyLoadedSettings(data);
-    if (latestArmorBreakResult) onArmorBreakResult(latestArmorBreakResult);
+    reapplyArmorBreak();
     loadedPresetTimestamp.value = presets.value[idx].timestamp;
 }
 
@@ -857,7 +846,7 @@ onMounted(() => {
     } else if (presets.value.length > 0) {
         loadPreset(0);
     }
-    if (latestArmorBreakResult) onArmorBreakResult(latestArmorBreakResult);
+    reapplyArmorBreak();
 });
 </script>
 
@@ -974,17 +963,12 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">種族與變身</div>
-                            <div class="field-row">
-                                <label class="field-label">種族與變身</label>
-                                <el-select v-model="settings.characterBuildId" size="small" class="field-select">
-                                    <el-option v-for="b in CHARACTER_BUILDS" :key="b.id" :value="b.id" :label="b.label" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.raceSkillActive" />
-                                <span class="switch-label">種族特殊技能已開啟（主動技能，才能增加傷害）</span>
-                            </div>
-                            <div class="field-hint">{{ currentRaceSkill.label }}</div>
+                            <RaceBuildFields
+                                v-model:build-id="settings.characterBuildId"
+                                v-model:race-skill="settings.raceSkillActive"
+                                :skill-applies="currentRaceSkill.percent > 0"
+                                :skill-text="currentRaceSkill.label"
+                            />
                             <div class="field-hint">對於秘法技能，只增傷秘法技能的才能技能部分傷害。</div>
 
                             <div class="field-section-label">面板最大傷害</div>
@@ -997,54 +981,15 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">髒髒最大傷害</div>
-                            <div class="field-row">
-                                <el-radio-group v-model="settings.dirtyMaxDamage.panelAlreadyIncludesDirty" size="small">
-                                    <el-radio-button :value="false">面板未記入</el-radio-button>
-                                    <el-radio-button :value="true">面板已計入</el-radio-button>
-                                </el-radio-group>
-                            </div>
-                            <div class="field-hint">
-                                面板未記入（預設）：面板沒有含這些非常態加成，以下欄位會另外加在面板上，和面板一樣吃攻擊係數。面板已計入：面板最大傷害已經含這些加成，以下欄位改為唯讀參考，不參與計算。
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">寵物加成</label>
-                                <el-checkbox-group v-model="settings.dirtyMaxDamage.petIds" :disabled="settings.dirtyMaxDamage.panelAlreadyIncludesDirty">
-                                    <el-checkbox v-for="p in PET_BONUS_OPTIONS" :key="p.id" :value="p.id" :label="`${p.label} (+${p.bonus})`" />
-                                </el-checkbox-group>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">辦桌</label>
-                                <el-input-number
-                                    v-model="settings.dirtyMaxDamage.banquetBonus"
-                                    :min="0"
-                                    size="small"
-                                    class="field-select"
-                                    :disabled="settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
-                                />
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox
-                                    v-model="settings.dirtyMaxDamage.transformationActive"
-                                    :disabled="transformationReforgeLocked || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
-                                />
-                                <span class="switch-label">變身中：{{ currentTransformation.label }}（依種族與變身的選項決定，固定 +{{ currentTransformation.baseDamage }}）</span>
-                            </div>
-                            <div class="field-row" v-if="!transformationReforgeLocked">
-                                <el-checkbox
-                                    v-model="transformationReforgeEnabled"
-                                    :disabled="!settings.dirtyMaxDamage.transformationActive || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
-                                />
-                                <span class="switch-label">變身專屬細工</span>
-                                <el-select
-                                    v-model="settings.transformationReforgeLevel"
-                                    size="small"
-                                    class="field-select"
-                                    :disabled="!transformationReforgeEnabled || !settings.dirtyMaxDamage.transformationActive || settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
-                                >
-                                    <el-option v-for="o in TRANSFORMATION_REFORGE_LEVEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
-                                </el-select>
-                                <span class="switch-label">（未突破 +{{ currentTransformation.untamedDamage }}，27~33 突破 +{{ currentTransformation.brokenDamage }}）</span>
-                            </div>
+                            <DirtyDamageFields
+                                v-model:included="settings.dirtyMaxDamage.panelAlreadyIncludesDirty"
+                                v-model:pet-ids="settings.dirtyMaxDamage.petIds"
+                                v-model:banquet="settings.dirtyMaxDamage.banquetBonus"
+                                v-model:transforming="settings.dirtyMaxDamage.transformationActive"
+                                v-model:reforge="settings.transformationReforgeLevel"
+                                :build-id="settings.characterBuildId"
+                                :total="calcResult.dirtyMaxDamageTotal"
+                            />
 
                             <div class="field-section-label">活動 Buff</div>
                             <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時，可都加進來再用勾選切換比較。填在這裡的效果不要又算在上面的面板數值裡（「面板已計入」只會略過最大傷害）。同一種能力的多筆相加。</div>

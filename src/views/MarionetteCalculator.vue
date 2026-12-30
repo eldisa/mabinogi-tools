@@ -39,11 +39,9 @@ import {
 } from "../data/marionetteCalculator";
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
 import {
-    PET_BONUS_OPTIONS,
-    TRANSFORMATION_OPTIONS,
     calculateSunMoonBonus,
 } from "../data/mabinogiCombat";
-import { CHARACTER_BUILDS, SPECIAL_REFORM_STAGE_COUNT, TRANSFORMATION_REFORGE_LEVEL_OPTIONS, specialReformSExtra } from "../data/shieldKnightCalculator";
+import { SPECIAL_REFORM_STAGE_COUNT, specialReformSExtra } from "../data/shieldKnightCalculator";
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
@@ -57,6 +55,9 @@ import { fmtInt as fmt } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import DirtyDamageFields from "../components/DirtyDamageFields.vue";
+import RaceBuildFields from "../components/RaceBuildFields.vue";
+import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { useAccountSync } from "../composables/useAccountSync";
 
 const AUTOSAVE_KEY = "marionette_calc_autosave_v1";
@@ -83,21 +84,10 @@ function writeJson(key: string, value: unknown): boolean {
 }
 
 const settings = reactive<MarionetteSettings>(mergeSettings(readJson(AUTOSAVE_KEY)));
-type ArmorBreakResult = { protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critDamagePercent: number };
-// 讀取存檔會蓋掉 armorBreak，留一份破防面板的最新結果，讀檔後再套回去
-let latestArmorBreak: ArmorBreakResult | null = null;
-function onArmorBreakResult(r: ArmorBreakResult) {
-    latestArmorBreak = r;
-    Object.assign(settings.armorBreak, {
-        protBeforePierce: r.protBeforePierce,
-        pierceResist: r.pierceResist,
-        damageTakenPercent: r.damageTakenPercent,
-        critExtraPercent: r.critDamagePercent, // 面板欄位名沿用：其實是暴擊時通用額外傷害（銳利目光）
-    });
-}
+const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
 function load(data: unknown) {
     Object.assign(settings, mergeSettings(data));
-    if (latestArmorBreak) onArmorBreakResult(latestArmorBreak);
+    reapplyArmorBreak();
 }
 watch(settings, () => writeJson(AUTOSAVE_KEY, settings), { deep: true });
 
@@ -139,10 +129,6 @@ const expanded = reactive<Record<string, boolean>>({});
 
 const handle = computed(() => handleOf(settings.handle));
 const setText = computed(() => (handle.value.setAct7 ? `第七幕最終傷害 +${handle.value.setAct7}%` : `第二幕最終傷害 +${handle.value.setAct2}%`));
-const transformation = computed(() => {
-    const id = CHARACTER_BUILDS.find((b) => b.id === settings.characterBuildId)?.transformationId;
-    return TRANSFORMATION_OPTIONS.find((t) => t.id === id) ?? TRANSFORMATION_OPTIONS[0];
-});
 const oghamCombo = computed(() => OGHAM_COMBOS.find((c) => c.id === settings.oghamCombo.id));
 const OGHAM_COMBO_HINTS = {
     crescendo: "以疊滿 3 層計：(採計比例 + 每層 %) × 3。8 級疊滿已實測，其他等級依遊戲說明。",
@@ -247,35 +233,29 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                         <p class="hint">戰場的序曲有一半套用到人偶，並觸發甦醒的生命（人偶攻擊力 +60、人偶打的招通用額外 +10%）；回聲人偶追加 500%。</p>
 
                         <h2 class="section">種族與變身</h2>
-                        <label class="row">
-                            <span class="label">種族與變身</span>
-                            <el-select v-model="settings.characterBuildId" size="small" style="width: 240px" aria-label="種族與變身">
-                                <el-option v-for="b in CHARACTER_BUILDS" :key="b.id" :value="b.id" :label="b.label" />
-                            </el-select>
-                        </label>
-                        <el-checkbox v-model="settings.raceSkill" :disabled="!race.percent">種族特殊技能 {{ race.skillName }}（{{ race.description }}{{ race.percent ? "" : "，人偶術不適用" }}）</el-checkbox>
+                        <RaceBuildFields
+                            v-model:build-id="settings.characterBuildId"
+                            v-model:race-skill="settings.raceSkill"
+                            :skill-applies="race.percent > 0"
+                            :skill-text="`${race.label}．${race.skillName}：${race.description}${race.percent ? '' : '（人偶術不適用）'}`"
+                        />
 
                         <h2 class="section">髒髒最大傷害</h2>
-                        <el-checkbox v-model="settings.dirty.included">面板最大傷害已計入以下加成（不重複計算）</el-checkbox>
-                        <el-checkbox-group v-model="settings.dirty.petIds" :disabled="settings.dirty.included" aria-label="寵物加成">
-                            <el-checkbox v-for="p in PET_BONUS_OPTIONS" :key="p.id" :value="p.id">{{ p.label }}（+{{ p.bonus }}）</el-checkbox>
-                        </el-checkbox-group>
-                        <label class="row">
-                            <span class="label">辦桌</span>
-                            <el-input-number v-model="settings.dirty.banquet" :min="0" :max="999" :precision="0" :value-on-clear="0" :disabled="settings.dirty.included" size="small" aria-label="辦桌最大傷害" />
-                        </label>
-                        <label class="row">
-                            <span class="label">聖水最大傷害合計</span>
-                            <el-input-number v-model="settings.dirty.holyWater" :min="0" :max="240" :precision="0" :value-on-clear="0" :disabled="settings.dirty.included" size="small" aria-label="聖水最大傷害合計" />
-                            <span class="hint">8 個部位相加，每個最多 30；人偶大傷的聖水填在「武器」分頁</span>
-                        </label>
-                        <div class="row">
-                            <el-checkbox v-model="settings.dirty.transformation" :disabled="settings.dirty.included || transformation.id === 'none'">變身中：{{ transformation.label }}（固定 +{{ transformation.baseDamage }}）</el-checkbox>
-                            <el-select v-if="settings.dirty.transformation && transformation.id !== 'none'" v-model="settings.dirty.transformationReforge" :disabled="settings.dirty.included" size="small" style="width: 150px" aria-label="變身細工等級">
-                                <el-option v-for="o in TRANSFORMATION_REFORGE_LEVEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
-                            </el-select>
-                        </div>
-                        <p class="hint">髒髒最大傷害合計：+{{ dirty.total }}{{ settings.dirty.included ? "（面板已計入，不另外加）" : "" }}</p>
+                        <DirtyDamageFields
+                            v-model:included="settings.dirty.included"
+                            v-model:pet-ids="settings.dirty.petIds"
+                            v-model:banquet="settings.dirty.banquet"
+                            v-model:transforming="settings.dirty.transformation"
+                            v-model:reforge="settings.dirty.transformationReforge"
+                            :build-id="settings.characterBuildId"
+                            :total="dirty.total"
+                        >
+                            <label class="row">
+                                <span class="label">聖水最大傷害合計</span>
+                                <el-input-number v-model="settings.dirty.holyWater" :min="0" :max="240" :precision="0" :value-on-clear="0" :disabled="settings.dirty.included" size="small" aria-label="聖水最大傷害合計" />
+                                <span class="hint">8 個部位相加，每個最多 30；人偶大傷的聖水填在「武器」分頁</span>
+                            </label>
+                        </DirtyDamageFields>
 
                         <h2 class="section">活動 Buff</h2>
                         <p class="hint">每次活動的項目不同，自行新增；不要和面板或其他欄位重複填。</p>

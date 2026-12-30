@@ -56,6 +56,7 @@ import {
 } from "../data/alchemyCalculator";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
@@ -142,18 +143,7 @@ watch(
 );
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
-type ArmorBreakResult = { protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critDamagePercent: number };
-// 讀取存檔會蓋掉 settings.armorBreak，留一份面板最新結果，讀檔後再套回去（面板畫面才是目前的破防組合）
-let latestArmorBreak: ArmorBreakResult | null = null;
-function onArmorBreakResult(r: ArmorBreakResult) {
-    latestArmorBreak = r;
-    Object.assign(settings.armorBreak, {
-        protBeforePierce: r.protBeforePierce,
-        pierceResist: r.pierceResist,
-        damageTakenPercent: r.damageTakenPercent,
-        critExtraPercent: r.critDamagePercent, // 面板欄位名沿用：其實是暴擊時通用額外傷害（銳利目光）
-    });
-}
+const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
 
 // ── 計算 ──
 const calcResult = computed(() => calculateAlchemy(settings));
@@ -196,7 +186,7 @@ const AUTOSAVE_KEY = "alchemy_calc_autosave_v2";
 
 function applyLoadedSettings(data: unknown) {
     Object.assign(settings, mergeSettings(data));
-    if (latestArmorBreak) onArmorBreakResult(latestArmorBreak);
+    reapplyArmorBreak();
 }
 const presetStore = useCalculatorPresets<AlchemySettings>("alchemy_calc_presets_v2", "alchemy_calc_presets", settings, applyLoadedSettings);
 const { presets, loadedTimestamp } = presetStore;
