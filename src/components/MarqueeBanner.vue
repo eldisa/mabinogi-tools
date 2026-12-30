@@ -1,17 +1,35 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
+import { RouterLink } from "vue-router";
 
-const MESSAGES = [
+type Message = { text: string; to?: string };
+
+const MESSAGES: Message[] = [
     { text: "符文詞條不知道洗什麼？快點進歐甘符文看看", to: "/ogham" },
     { text: "不知道詞條有多好洗？快點進歐甘符文模擬器證明你的歐洲皇室血統", to: "/ogham-simulator" },
     { text: "徵求各祕法一分鐘技能使用次數，幫計算機做樣板！", to: "/changelog" },
 ];
+const NEW_YEAR_MESSAGES: Message[] = [{ text: "🎆 新年快樂 🎉" }];
 const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
+const NEW_YEAR_REPEAT_COUNT = 20; // 新年文案較短，需重複更多次才能填滿寬螢幕
 const SECONDS_PER_CHAR = 0.25; // 依字數計算動畫時長，文案變長時捲動速度不變
 
 const visible = ref(true);
-const items = Array.from({ length: REPEAT_COUNT }, () => MESSAGES).flat();
-const scrollDuration = `${items.map((m) => m.text).join("").length * SECONDS_PER_CHAR}s`;
+
+// 使用者當地時間 1/1 整天顯示新年快樂；定時檢查，讓跨日時開著的頁面也會自動切換
+const checkNewYear = () => {
+    const now = new Date();
+    return now.getMonth() === 0 && now.getDate() === 1;
+};
+const isNewYear = ref(checkNewYear());
+const timer = setInterval(() => (isNewYear.value = checkNewYear()), 1000);
+onUnmounted(() => clearInterval(timer));
+
+const messages = computed(() => (isNewYear.value ? NEW_YEAR_MESSAGES : MESSAGES));
+const items = computed(() =>
+    Array.from({ length: isNewYear.value ? NEW_YEAR_REPEAT_COUNT : REPEAT_COUNT }, () => messages.value).flat(),
+);
+const scrollDuration = computed(() => `${items.value.map((m) => m.text).join("").length * SECONDS_PER_CHAR}s`);
 
 const dismiss = () => {
     visible.value = false;
@@ -20,29 +38,32 @@ const dismiss = () => {
 
 <template>
     <div v-if="visible" class="marquee-banner" role="status" aria-live="polite">
-        <div class="banner-badge">✨ 推薦</div>
+        <div class="banner-badge">{{ isNewYear ? "🎊 新年" : "✨ 推薦" }}</div>
 
         <div class="marquee-viewport">
             <div class="marquee-track" :style="{ animationDuration: scrollDuration }">
                 <div class="marquee-group">
-                    <RouterLink
+                    <component
+                        :is="message.to ? RouterLink : 'span'"
                         v-for="(message, i) in items"
                         :key="i"
                         :to="message.to"
                         class="marquee-item"
-                        :tabindex="i < MESSAGES.length ? 0 : -1"
-                        >{{ message.text }}</RouterLink
+                        :tabindex="message.to ? (i < messages.length ? 0 : -1) : undefined"
+                        :aria-hidden="i >= messages.length || undefined"
+                        >{{ message.text }}</component
                     >
                 </div>
 
                 <div class="marquee-group" aria-hidden="true">
-                    <RouterLink
+                    <component
+                        :is="message.to ? RouterLink : 'span'"
                         v-for="(message, i) in items"
                         :key="i"
                         :to="message.to"
                         class="marquee-item"
-                        tabindex="-1"
-                        >{{ message.text }}</RouterLink
+                        :tabindex="message.to ? -1 : undefined"
+                        >{{ message.text }}</component
                     >
                 </div>
             </div>
@@ -114,8 +135,8 @@ const dismiss = () => {
     text-decoration: none;
 }
 
-.marquee-item:hover,
-.marquee-item:focus-visible {
+a.marquee-item:hover,
+a.marquee-item:focus-visible {
     text-decoration: underline;
 }
 
