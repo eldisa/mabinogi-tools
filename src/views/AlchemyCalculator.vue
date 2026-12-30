@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch } from "vue";
-import { ElMessageBox } from "element-plus";
 import {
     ELEMENTS,
     ELEMENT_LABELS,
@@ -63,7 +62,8 @@ import {
 import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
-import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
+import { useCalculatorPresets } from "../composables/useNamedPresets";
+import PresetPanel from "../components/PresetPanel.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
@@ -201,80 +201,21 @@ function onWeaponSelect(k: WeaponSlot, v: number | "custom") {
 // ═══════════════════════════════════════════════════════
 //  儲存 / 讀取（本機）＋ 自動存檔
 // ═══════════════════════════════════════════════════════
-const PRESET_KEY = "alchemy_calc_presets_v2";
 const AUTOSAVE_KEY = "alchemy_calc_autosave_v2";
-interface AlchemyPreset {
-    name: string;
-    timestamp: number;
-    data: AlchemySettings;
-}
-const storedPresets = readJson<AlchemyPreset[]>(PRESET_KEY);
-const presets = ref<AlchemyPreset[]>(Array.isArray(storedPresets) ? storedPresets : []);
-const newPresetName = ref("");
-const showPresetPanel = ref(false);
-const loadedPresetTimestamp = ref<number | null>(null);
-const loadedPreset = computed(() => presets.value.find((p) => p.timestamp === loadedPresetTimestamp.value) ?? null);
-const saveLocalPresets = () => writeJson(PRESET_KEY, presets.value);
-const accountSync = useAccountSync("alchemy_calc_presets", presets, mergeByTimestamp, saveLocalPresets);
-function persistPresets() {
-    saveLocalPresets();
-    accountSync.push();
-}
 
 function applyLoadedSettings(data: unknown) {
     Object.assign(settings, mergeSettings(data));
     if (latestArmorBreak) onArmorBreakResult(latestArmorBreak);
 }
+const presetStore = useCalculatorPresets<AlchemySettings>("alchemy_calc_presets_v2", "alchemy_calc_presets", settings, applyLoadedSettings);
+const { presets, loadedTimestamp } = presetStore;
 function importShared(data: unknown) {
     applyLoadedSettings(data);
-    loadedPresetTimestamp.value = null;
+    loadedTimestamp.value = null;
 }
-function saveAsNewPreset() {
-    const timestamp = Date.now();
-    presets.value.push({ name: newPresetName.value.trim() || `配置 ${presets.value.length + 1}`, timestamp, data: JSON.parse(JSON.stringify(settings)) });
-    newPresetName.value = "";
-    loadedPresetTimestamp.value = timestamp;
-    persistPresets();
-}
-async function savePreset() {
-    const target = loadedPreset.value;
-    if (!target) return saveAsNewPreset();
-    try {
-        await ElMessageBox.confirm(`目前讀取的是「${target.name}」，要更新這個存檔，還是另存新檔？`, "儲存", {
-            confirmButtonText: "更新此存檔",
-            cancelButtonText: "另存新檔",
-            distinguishCancelAndClose: true,
-            type: "info",
-        });
-        target.data = JSON.parse(JSON.stringify(settings));
-        target.timestamp = Date.now();
-        loadedPresetTimestamp.value = target.timestamp;
-        persistPresets();
-    } catch (action) {
-        if (action === "cancel") saveAsNewPreset();
-    }
-}
-function loadPreset(idx: number) {
-    const p = presets.value[idx];
-    if (!p) return;
-    applyLoadedSettings(p.data);
-    loadedPresetTimestamp.value = p.timestamp;
-}
-function deletePreset(idx: number) {
-    if (presets.value[idx]?.timestamp === loadedPresetTimestamp.value) loadedPresetTimestamp.value = null;
-    presets.value.splice(idx, 1);
-    persistPresets();
-}
-function renamePreset(idx: number, name: string) {
-    const p = presets.value[idx];
-    if (!p) return;
-    p.name = name.trim() || p.name;
-    persistPresets();
-}
-const fmtDate = (ts: number) => new Date(ts).toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 function resetAll() {
     applyLoadedSettings(createDefaultSettings());
-    loadedPresetTimestamp.value = null;
+    loadedTimestamp.value = null;
 }
 
 const autosaved = readJson<unknown>(AUTOSAVE_KEY);
@@ -351,37 +292,7 @@ const RESULT_DETAILS: Record<string, string> = {
         <div class="sim-layout">
             <!-- ════════ 左側 — 設定 ════════ -->
             <div class="form-panel">
-                <el-card class="preset-card">
-                    <div
-                        class="preset-head"
-                        :class="{ open: showPresetPanel }"
-                        role="button"
-                        tabindex="0"
-                        :aria-expanded="showPresetPanel"
-                        @click="showPresetPanel = !showPresetPanel"
-                        @keyup.enter="showPresetPanel = !showPresetPanel"
-                    >
-                        <span class="preset-head-title">💾 儲存 / 讀取</span>
-                        <span class="preset-head-count">{{ presets.length }} 套</span>
-                        <span v-if="loadedPreset" class="preset-loaded">目前讀取：{{ loadedPreset.name }}</span>
-                        <span class="preset-head-chevron" :style="{ transform: showPresetPanel ? 'rotate(180deg)' : 'rotate(0deg)' }">▼</span>
-                    </div>
-                    <template v-if="showPresetPanel">
-                        <div class="preset-save-row">
-                            <el-input v-model="newPresetName" placeholder="配置名稱（留空自動命名）" size="small" clearable maxlength="40" @keyup.enter="savePreset" />
-                            <el-button type="primary" size="small" @click="savePreset">儲存目前設定</el-button>
-                        </div>
-                        <div v-if="presets.length === 0" class="preset-empty">尚無儲存配置</div>
-                        <div v-else class="preset-list">
-                            <div v-for="(preset, idx) in presets" :key="preset.timestamp" class="preset-item" :class="{ 'preset-item-loaded': preset.timestamp === loadedPresetTimestamp }">
-                                <el-input :model-value="preset.name" size="small" maxlength="40" class="preset-name-input" @change="(v: string) => renamePreset(idx, v)" />
-                                <span class="preset-date">{{ fmtDate(preset.timestamp) }}</span>
-                                <el-button size="small" plain @click="loadPreset(idx)">讀取</el-button>
-                                <el-button size="small" type="danger" plain aria-label="刪除" @click="deletePreset(idx)">✕</el-button>
-                            </div>
-                        </div>
-                    </template>
-                </el-card>
+                <PresetPanel :store="presetStore" />
 
                 <div class="quick-actions">
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
@@ -1223,83 +1134,6 @@ const RESULT_DETAILS: Record<string, string> = {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-}
-
-/* ── 儲存 / 讀取 ── */
-.preset-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border: 1px solid var(--color-border-primary, #374151);
-    border-radius: 12px;
-}
-.preset-card :deep(.el-card__body) {
-    padding: 0.85rem 1rem;
-}
-.preset-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    user-select: none;
-}
-.preset-head.open {
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.preset-head-title {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--color-text-secondary, #d1d5db);
-}
-.preset-head-count {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-.preset-loaded {
-    font-size: 0.72rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.preset-item-loaded {
-    outline: 1px solid var(--color-accent-hover, #fcd34d);
-}
-.preset-head-chevron {
-    margin-left: auto;
-    font-size: 0.8rem;
-    color: var(--color-text-muted, #9ca3af);
-    transition: transform 0.2s ease;
-}
-.preset-save-row {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-.preset-empty {
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    padding: 0.4rem 0;
-}
-.preset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-.preset-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 8px;
-    padding: 0.35rem 0.6rem;
-}
-.preset-name-input {
-    flex: 1;
-    min-width: 80px;
-}
-.preset-date {
-    font-size: 0.7rem;
-    color: var(--color-text-disabled, #6b7280);
-    white-space: nowrap;
-    flex-shrink: 0;
 }
 
 /* ── 設定分頁 ── */

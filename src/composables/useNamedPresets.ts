@@ -1,4 +1,5 @@
-import { ref, type Ref } from "vue";
+import { computed, ref, type Ref } from "vue";
+import { ElMessageBox } from "element-plus";
 import { useAccountSync, mergeByTimestamp } from "./useAccountSync";
 
 export interface NamedPreset<T> {
@@ -8,11 +9,12 @@ export interface NamedPreset<T> {
 }
 
 /** 供「技能次數組合」「破防組合」等小型可命名存檔清單共用，行為比照裝備配置：本機 localStorage + 帳號同步。 */
-export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string) {
+export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string, defaultName = "組合") {
     function loadAll(): NamedPreset<T>[] {
         try {
             const raw = localStorage.getItem(storageKey);
-            if (raw) return JSON.parse(raw) || [];
+            const list = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(list)) return list;
         } catch {
             /* ignore */
         }
@@ -20,7 +22,13 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
     }
 
     const presets = ref<NamedPreset<T>[]>(loadAll()) as Ref<NamedPreset<T>[]>;
-    const saveLocal = () => localStorage.setItem(storageKey, JSON.stringify(presets.value));
+    const saveLocal = () => {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(presets.value));
+        } catch {
+            /* 瀏覽器禁用儲存時忽略 */
+        }
+    };
     const accountSync = useAccountSync(accountSyncKey, presets, mergeByTimestamp<NamedPreset<T>>, saveLocal);
 
     function persist() {
@@ -30,7 +38,7 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
 
     function saveAsNew(name: string, data: T): number {
         const timestamp = Date.now();
-        presets.value.push({ name: name.trim() || `組合 ${presets.value.length + 1}`, timestamp, data: JSON.parse(JSON.stringify(data)) });
+        presets.value.push({ name: name.trim() || `${defaultName} ${presets.value.length + 1}`, timestamp, data: JSON.parse(JSON.stringify(data)) });
         persist();
         return timestamp;
     }
@@ -48,5 +56,61 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
         }
     }
 
-    return { presets, saveAsNew, remove, rename };
+    return { presets, persist, saveAsNew, remove, rename };
 }
+
+/** 計算機的「儲存 / 讀取」：在具名清單上加「目前讀取的是哪一個、更新或另存」，畫面用 PresetPanel.vue */
+export function useCalculatorPresets<T extends object>(storageKey: string, accountSyncKey: string, settings: T, apply: (data: unknown) => void) {
+    const list = useNamedPresetList<T>(storageKey, accountSyncKey, "配置");
+    const { presets } = list;
+    const newName = ref("");
+    const loadedTimestamp = ref<number | null>(null);
+    const loadedPreset = computed(() => presets.value.find((p) => p.timestamp === loadedTimestamp.value) ?? null);
+
+    function saveAsNew() {
+        loadedTimestamp.value = list.saveAsNew(newName.value, settings);
+        newName.value = "";
+    }
+
+    async function save() {
+        const target = loadedPreset.value;
+        if (!target) return saveAsNew();
+        try {
+            await ElMessageBox.confirm(`目前讀取的是「${target.name}」，要更新這個存檔，還是另存新檔？`, "儲存", {
+                confirmButtonText: "更新此存檔",
+                cancelButtonText: "另存新檔",
+                distinguishCancelAndClose: true,
+                type: "info",
+            });
+            target.data = JSON.parse(JSON.stringify(settings));
+            target.timestamp = Date.now();
+            loadedTimestamp.value = target.timestamp;
+            list.persist();
+        } catch (action) {
+            if (action === "cancel") saveAsNew();
+        }
+    }
+
+    function load(idx: number) {
+        const p = presets.value[idx];
+        if (!p) return;
+        apply(p.data);
+        loadedTimestamp.value = p.timestamp;
+    }
+
+    function remove(idx: number) {
+        if (presets.value[idx]?.timestamp === loadedTimestamp.value) loadedTimestamp.value = null;
+        list.remove(idx);
+    }
+
+    /** 名稱清空時保留原名 */
+    function rename(idx: number, name: string) {
+        const p = presets.value[idx];
+        if (p) list.rename(idx, name.trim() || p.name);
+    }
+
+    return { presets, newName, loadedTimestamp, loadedPreset, save, load, remove, rename };
+}
+
+/** PresetPanel 只用到清單操作，不需要知道各計算機的設定型別 */
+export type CalculatorPresets = Omit<ReturnType<typeof useCalculatorPresets<object>>, "presets"> & { presets: Ref<NamedPreset<unknown>[]> };
