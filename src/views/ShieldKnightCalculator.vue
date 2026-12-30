@@ -83,13 +83,15 @@ import {
     type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
-import { ARCANA_AWAKENING_EXTRA_PER_LEVEL, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
+import { calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
+import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import ShareSettings from "../components/ShareSettings.vue";
 import { copyText } from "../utils/clipboard";
 
@@ -618,7 +620,7 @@ const RESULT_DETAILS: Record<string, string> = {
     generalExtraDamageMultiplier:
         "通用額外傷害 = (1+武器額外傷害%) × (1+稱號+圖騰+農場模型+套裝效果%) × (1+暴擊時通用額外傷害%×暴擊率)，破防的暴擊時通用額外傷害（如銳利目光）非暴擊不套用，用暴擊率換算成期望值近似。",
     arcaneExtraDamagePercent:
-        "秘法額外傷害 = 不完美的空想王冠光環 + 布里萊赫的硬幣 + 穆利亞斯的遺物 + 秘法覺醒（每級 0.1%）+ 活動 Buff，加總後併入額外傷害那一桶，即 (1+武器額外傷害)×(1+額外傷害+秘法額外傷害)（加在額外傷害那一桶裡，不是獨立乘區），只影響 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃。",
+        `${ARCANE_EXTRA_DETAIL}加總後併入額外傷害那一桶，即 (1+武器額外傷害)×(1+額外傷害+秘法額外傷害)（加在額外傷害那一桶裡，不是獨立乘區），只影響 7 個秘法技能（聖域展開/零秒嘲諷/盾擊衝鋒/盾崩強襲/審判重擊/犧牲懲戒/光輝斷罪），重擊/風車/突擊/猛擊等才能技能不吃。`,
     protectionReduction: "保護減算 = 1 − 破後物理減傷率（怪物保護先扣破防%、再扣固定值、最後扣銳利，換算減傷率到小數第二位後再 -1%；銳利等級在「裝備」分頁填寫；「破防」分頁勾選套用時才生效，否則 ×1），乘進才能／秘法技能的目標傷害。",
     talentIncreaseDamageMultiplier: "才能增加傷害 =(1+種族技能%) × (1+猛擊層數對應%)，乘算，只影響才能技能（重擊/風車/突擊/猛擊）。",
     finalIncreaseDamageMultiplier:
@@ -1030,12 +1032,6 @@ onMounted(() => {
                             </div>
                             <div class="field-hint">{{ currentRaceSkill.label }}</div>
                             <div class="field-hint">對於秘法技能，只增傷秘法技能的才能技能部分傷害。</div>
-
-                            <div class="field-row">
-                                <label class="field-label">秘法覺醒等級</label>
-                                <el-input-number v-model="settings.arcaneExtraDamage.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :step="1" step-strictly :value-on-clear="0" size="small" class="field-select" />
-                                <span class="switch-label">秘法額外傷害 +{{ fmtRatio((settings.arcaneExtraDamage.awakeningLevel ?? 0) * ARCANA_AWAKENING_EXTRA_PER_LEVEL) }}%（每級 +{{ ARCANA_AWAKENING_EXTRA_PER_LEVEL }}%，0 = 未覺醒）</span>
-                            </div>
 
                             <div class="field-section-label">面板最大傷害</div>
                             <div class="field-row">
@@ -1470,9 +1466,12 @@ onMounted(() => {
                             </div>
                             <div class="field-hint">才能額外傷害合計：+{{ fmtRatio(calcResult.talentExtraDamagePercent) }}%</div>
 
+                            <div class="field-section-label">秘法額外傷害（只影響 7 個秘法技能）</div>
+                            <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="calcResult.arcaneExtraDamagePercent" />
+
                             <div class="field-section-label">最終增加傷害（乘算）</div>
                             <div class="field-hint">
-                                死神烙印、憤怒衝擊、命運編織．倒吊人、洞察之眼、幸運草標記等增傷已由「破防」分頁提供（所受傷害增加、近戰技能傷害），這裡只保留戰鬥服務與強力威光；秘法額外傷害與穆利亞斯遺物（省察的痕跡）在「很貴的項目」分頁。
+                                死神烙印、憤怒衝擊、命運編織．倒吊人、洞察之眼、幸運草標記等增傷已由「破防」分頁提供（所受傷害增加、近戰技能傷害），這裡只保留戰鬥服務與強力威光；穆利亞斯遺物（省察的痕跡）在「很貴的項目」分頁。
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.finalIncreaseDamage.combatServiceBuffActive" />
@@ -1639,41 +1638,18 @@ onMounted(() => {
 
                             <div class="field-section-label">布里萊赫的硬幣（3 個詞條，素質隨機）</div>
                             <div class="field-hint">
-                                大傷（1~20）已含在「面板最大傷害」裡，不用另外填；想知道擲到的詞條值不值，可到「傷害效益」分頁比較大傷、暴擊傷害、秘法額外傷害的每單位效益。
+                                大傷（1~20）已含在「面板最大傷害」裡，不用另外填；想知道擲到的詞條值不值，可到「傷害效益」分頁比較大傷、暴擊傷害、秘法額外傷害的每單位效益。硬幣的秘法額外傷害與空想王冠光環，請到「暴擊與額外傷害」分頁填。
                             </div>
                             <div class="field-row">
                                 <label class="field-label">暴擊傷害</label>
                                 <el-input-number v-model="settings.criticalDamage.brireheCoinPercent" :min="0" :max="10" :step="1" size="small" class="field-select" />
                                 <span class="switch-label">% （1~10，每格 1；影響所有技能）</span>
                             </div>
-                            <div class="field-row">
-                                <label class="field-label">秘法額外傷害</label>
-                                <el-input-number v-model="settings.arcaneExtraDamage.brireheCoinPercent" :min="0" :max="3" :step="0.15" :precision="2" size="small" class="field-select" />
-                                <span class="switch-label">% （0.15~3，每格 0.15；只影響秘法技能）</span>
-                            </div>
 
                             <div class="field-section-label">浪漫農場卡莉亞赫的結界模型</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.criticalRate.itemBonusActive" />
                                 <span class="switch-label">暴擊率上限 +{{ CRITICAL_RATE_ITEM_BONUS }}%（影響所有技能）</span>
-                            </div>
-
-                            <div class="field-section-label">秘法額外傷害來源</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.arcaneExtraDamage.imperfectCrownAuraActive" />
-                                <span class="switch-label">不完美的空想王冠光環（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">穆利亞斯的遺物 接尾賦予總數量</label>
-                                <el-input-number v-model="settings.arcaneExtraDamage.muliasRelicCount" :min="0" :max="3" size="small" class="field-select" />
-                                <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                    <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                    接尾賦予包含：管理者／後悔／片段（魔攻）／自我（煉金），身上這幾種的總數量加起來填入（0~3 個），每個 +1% 秘法額外傷害。
-                                </el-popover>
-                                <span class="switch-label">每個 +1%</span>
-                            </div>
-                            <div class="field-hint">
-                                秘法額外傷害加總：+{{ fmtRatio(calcResult.arcaneExtraDamagePercent) }}%（已套用於 7 個秘法技能的傷害公式，重擊/風車/突擊/猛擊等才能技能不吃）
                             </div>
 
                             <div class="field-section-label">穆利亞斯的遺物（3 件，各自獨立 Lv0~10）</div>

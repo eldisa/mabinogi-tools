@@ -1,9 +1,8 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import {
-    ARCANA_AWAKENING_MAX_LEVEL,
-    arcaneAwakeningPercent,
     calculateFinalMaxDamage,
     calculateSunMoonBonus,
     comboStrikeStats,
@@ -301,15 +300,14 @@ export interface AlchemySettings {
     crit: { panelRatePercent: number };
     critDamage: CritDamageSettings;
     // 武器額外 = 主手 + 副手；talent／arcane 為下列來源以外的其他值
-    extra: { weaponMain: number; weaponOff: number; general: number; talent: number; arcane: number };
+    extra: { weaponMain: number; weaponOff: number; general: number; talent: number };
     spiritWeakness: boolean; // 精靈武器弱點分析 5 等：目標有出血／暈眩／防保減少時才能額外 +10%
     talentSources: { radica: boolean; spiritBerserk: boolean; spiritTransform: boolean; spiritTransformEnhance: boolean };
-    arcaneSources: { coin: number; crown: boolean; mooncake: number }; // 布里萊赫的硬幣 0.15~3%、不完美的空想王冠 3%、月餅賦予接尾捲 1% × 0~3
+    arcaneExtraDamage: ArcaneExtraDamageState;
     independent: { battleService: boolean; glow: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
     equipSet: EquipSet; // 裝備套裝擇一。日月只有日蝕的通用額外 +5% 影響鍊金（太陽加最大傷害、月亮加魔攻）
     sunMoonTriggerSeconds: number;
     sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
-    awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
     comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     protectionMode: ProtectionMode;
     pierceLevel: number;
@@ -348,14 +346,13 @@ export function createDefaultSettings(): AlchemySettings {
         critDamage: { grade: true, spiritWeapon: true, reformR: 0, setTier: "none", totem: false, dollBag: 0, farm: 0, title: 0, coin: 0, other: 0 },
         secondaryTitle: "none",
         hymn: false,
-        extra: { weaponMain: 56, weaponOff: 56, general: 0, talent: 0, arcane: 0 },
+        extra: { weaponMain: 56, weaponOff: 56, general: 0, talent: 0 },
         spiritWeakness: false,
         talentSources: { radica: false, spiritBerserk: false, spiritTransform: false, spiritTransformEnhance: false },
-        arcaneSources: { coin: 0, crown: false, mooncake: 0 },
+        arcaneExtraDamage: createArcaneExtraDamage(),
         independent: { battleService: true, glow: false, sensePotion: false, vitalPierce: false, otherPercent: 0 },
         equipSet: "none",
         sunMoonTriggerSeconds: 1,
-        awakeningLevel: 0,
         comboStrike: { active: true, chanceSet: false },
         protectionMode: "reference",
         pierceLevel: 0,
@@ -382,6 +379,7 @@ export function mergeSettings(data: unknown): AlchemySettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as AlchemySettings;
+    merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
     if (!(merged.critDamage.setTier in CRITICAL_DAMAGE_SET_BONUS)) merged.critDamage.setTier = "none";
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
@@ -532,10 +530,9 @@ export function calculateTalentExtraPercent(s: AlchemySettings): number {
     );
 }
 
-/** 秘法額外％ = 布里萊赫的硬幣 + 不完美的空想王冠 3 + 月餅賦予接尾捲 1 × 個數 + 其他 */
+/** 秘法額外 %（含活動 Buff） */
 export function calculateArcaneExtraPercent(s: AlchemySettings): number {
-    const a = s.arcaneSources;
-    return s.extra.arcane + a.coin + (a.crown ? 3 : 0) + a.mooncake + arcaneAwakeningPercent(s.awakeningLevel) + sumEventBuffs(s.eventBuffs, "arcaneExtraDamage");
+    return calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + sumEventBuffs(s.eventBuffs, "arcaneExtraDamage");
 }
 
 /** 套裝帶來的通用額外%：暮光 +5%、日月的日蝕平均 */
@@ -818,8 +815,8 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         { id: "weapon", group: "額外傷害", label: "武器額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.weaponMain += 1) },
         { id: "general", group: "額外傷害", label: "通用額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.general += 1) },
         { id: "talent", group: "額外傷害", label: "才能額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.talent += 1) },
-        { id: "arcane", group: "額外傷害", label: "秘法額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.arcane += 1) },
-        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.awakeningLevel < ARCANA_AWAKENING_MAX_LEVEL, tweak: (c) => (c.awakeningLevel += 1) },
+        { id: "arcane", group: "額外傷害", label: "秘法額外傷害", unit: "+1%", can: true, tweak: (c) => (c.arcaneExtraDamage.otherPercent += 1) },
+        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.arcaneExtraDamage.awakeningLevel < ARCANE_EXTRA_LIMITS.awakeningLevel, tweak: (c) => (c.arcaneExtraDamage.awakeningLevel += 1) },
         { id: "independent", group: "額外傷害", label: "獨立加成", unit: "+1%", can: true, tweak: (c) => (c.independent.otherPercent += 1) },
         { id: "dark", group: "裝備", label: "黑暗聚能", unit: "+1 級", can: s.darkCondensation < DARK_CONDENSATION_MAX_LEVEL, tweak: (c) => (c.darkCondensation += 1) },
         { id: "pierce", group: "裝備", label: "銳利等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
@@ -882,7 +879,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("berserk", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", t.spiritBerserk, (c) => (c.talentSources.spiritBerserk = true)),
         toggle("transform", "其他開關", "精靈武器 實體化（才能額外 +10%）", t.spiritTransform, (c) => (c.talentSources.spiritTransform = true)),
         toggle("transformPlus", "其他開關", "實體化增益效果強化（才能額外再 +15%）", t.spiritTransformEnhance, (c) => (c.talentSources.spiritTransformEnhance = true)),
-        toggle("crown", "其他開關", "不完美的空想王冠（秘法額外 +3%）", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true)),
+        toggle("crown", "其他開關", "不完美的空想王冠（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
     ];
     return items
         .filter((it) => it.can)

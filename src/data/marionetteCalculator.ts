@@ -1,15 +1,14 @@
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, VITAL_PIERCE_ENHANCED_PERCENT, VITAL_PIERCE_PERCENT } from "./alchemyCalculator";
+import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { ergWeapons, ERG_MAX_LEVEL, type ErgGrade } from "./erg";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import {
-    ARCANA_AWAKENING_MAX_LEVEL,
     CRITICAL_DAMAGE_SET_BONUS,
     CRITICAL_RATE_ITEM_BONUS,
     EQUIP_SETS,
     PET_BONUS_OPTIONS,
     RACE_SKILL_OPTIONS,
     TWILIGHT_EXTRA_PERCENT,
-    calculateArcaneExtraDamagePercent,
     calculateDirtyMaxDamage,
     calculateSunMoonBonus,
     comboStrikeStats,
@@ -138,7 +137,6 @@ export interface MarionetteSettings {
     panelMaxDamage: number; // 秘法狀態、拿手把的角色最大傷害，不含下列髒髒加成與攻擊係數
     characterBuildId: string; // 種族與變身，選項同聖盾
     raceSkill: boolean; // 種族特殊技能（主動），人偶術只有人類的適用
-    awakeningLevel: number; // 秘法覺醒等級
     /** 不在無狀態面板內的最大傷害，和面板一起吃攻擊係數；included = 面板已計入，不參與計算 */
     dirty: { included: boolean; petIds: string[]; banquet: number; holyWater: number; transformation: boolean; transformationReforge: number };
     eventBuffs: EventBuff<MarionetteEventBuffStat>[];
@@ -175,8 +173,8 @@ export interface MarionetteSettings {
     ogham: Record<OghamKey, number>;
     oghamCombo: { id: OghamComboId; level: OghamComboLevel }; // 符文組合，只能擇一
     /** general、arcane、talentOther 為沒有列出的其他來源合計 */
-    extra: { weaponMain: number; weaponOff: number; title: number; totem: number; farm: number; hymn: boolean; general: number; arcane: number; talentOther: number };
-    arcaneSources: { crown: boolean; coin: number; relicSuffix: number };
+    extra: { weaponMain: number; weaponOff: number; title: number; totem: number; farm: number; hymn: boolean; general: number; talentOther: number };
+    arcaneExtraDamage: ArcaneExtraDamageState;
     equipSet: EquipSet; // 暮光／日月／戶外擇一
     sunMoonTriggerSeconds: number;
     sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
@@ -203,7 +201,6 @@ export function createDefaultSettings(): MarionetteSettings {
         panelMaxDamage: 1800,
         characterBuildId: CHARACTER_BUILDS[0].id,
         raceSkill: false,
-        awakeningLevel: 0,
         dirty: { included: false, petIds: [], banquet: 0, holyWater: 0, transformation: false, transformationReforge: 0 },
         eventBuffs: [],
         buffs: { potion: false, battlefieldPercent: 0, statusSupport: false, strengthGather: false, roar: false, roarReforge: 0 },
@@ -222,8 +219,8 @@ export function createDefaultSettings(): MarionetteSettings {
         relic: { interlude: 0, downbeat: 0, finale: 0 },
         ogham: { act1: 0, act2: 0, act4: 0, act7: 0, interlude: 0, tracking: 0, downbeat: 0, finale: 0, wire: 0 },
         oghamCombo: { id: "none", level: 9 },
-        extra: { weaponMain: 56, weaponOff: 56, title: 0, totem: 0, farm: 0, hymn: false, general: 0, arcane: 0, talentOther: 0 },
-        arcaneSources: { crown: false, coin: 0, relicSuffix: 0 },
+        extra: { weaponMain: 56, weaponOff: 56, title: 0, totem: 0, farm: 0, hymn: false, general: 0, talentOther: 0 },
+        arcaneExtraDamage: createArcaneExtraDamage(),
         equipSet: "none",
         sunMoonTriggerSeconds: 1,
         weakness: false,
@@ -265,9 +262,8 @@ export function mergeSettings(data: unknown): MarionetteSettings {
     s.eventBuffs = sanitizeEventBuffs(raw.eventBuffs, EVENT_BUFF_STATS);
     if (!CHARACTER_BUILDS.some((b) => b.id === s.characterBuildId)) s.characterBuildId = CHARACTER_BUILDS[0].id;
     if (!EQUIP_SETS.some((e) => e.id === s.equipSet)) s.equipSet = "none";
-    s.awakeningLevel = level(s.awakeningLevel, ARCANA_AWAKENING_MAX_LEVEL);
+    s.arcaneExtraDamage = readArcaneExtraDamage(data);
     s.dirty.transformationReforge = level(s.dirty.transformationReforge, 33);
-    s.arcaneSources.relicSuffix = level(s.arcaneSources.relicSuffix, 3);
     s.crit.reformS = level(s.crit.reformS, SPECIAL_REFORM_STAGE_COUNT);
     if (!HANDLES.some((h) => h.id === s.handle)) s.handle = "other";
     if (!["B", "A", "S", "dark"].includes(s.erg.grade)) s.erg.grade = "S";
@@ -373,15 +369,7 @@ export function calculateCrit(s: MarionetteSettings): { character: number; puppe
 
 export const calculateCritRate = (s: MarionetteSettings) => Math.min(100, s.critRatePercent + (s.critRateItem ? CRITICAL_RATE_ITEM_BONUS : 0) + eventBuff(s, "criticalRate"));
 
-export const calculateArcaneExtra = (s: MarionetteSettings) =>
-    s.extra.arcane +
-    eventBuff(s, "arcaneExtraDamage") +
-    calculateArcaneExtraDamagePercent({
-        imperfectCrownAuraActive: s.arcaneSources.crown,
-        brireheCoinPercent: s.arcaneSources.coin,
-        muliasRelicCount: s.arcaneSources.relicSuffix,
-        awakeningLevel: s.awakeningLevel,
-    });
+const calculateArcaneExtra = (s: MarionetteSettings) => calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + eventBuff(s, "arcaneExtraDamage");
 
 /** 通用額外 %（不含武器額外與甦醒的生命） */
 export function calculateGeneralExtra(s: MarionetteSettings, average = false): number {
@@ -686,7 +674,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     add(extra, "武器額外傷害", "1%", (c) => (c.extra.weaponMain += 1));
     add(extra, "額外傷害", "1%", (c) => (c.extra.general += 1), "稱號、圖騰、農場模型、套裝等相加的通用額外傷害。");
     add(extra, "才能額外傷害", "1%", (c) => (c.extra.talentOther += 1), "秘法技能只有採計各幕的部分吃得到，弦音編織不吃。");
-    add(extra, "秘法額外傷害", "1%", (c) => (c.extra.arcane += 1), "只影響秘法技能，各幕不吃。");
+    add(extra, "秘法額外傷害", "1%", (c) => (c.arcaneExtraDamage.otherPercent += 1), "只影響秘法技能，各幕不吃。");
     add(extra, "最終增加傷害", "1%", (c) => c.eventBuffs.push({ stat: "finalDamage", value: 1, active: true }), "再多一個 +1% 的乘算來源。");
 
     const skill = "技能倍率／銳利";
@@ -725,7 +713,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     if (spirit) toggle(other, "精靈武器 狂暴化", s.berserk, (c) => (c.berserk = true));
     toggle(other, "精靈武器 實體化 10%", s.materializePercent > 0, (c) => (c.materializePercent = 10));
     toggle(other, "弦音編織減益", s.wireDebuff, (c) => (c.wireDebuff = true));
-    toggle(other, "不完美的空想王冠光環", s.arcaneSources.crown, (c) => (c.arcaneSources.crown = true));
+    toggle(other, "不完美的空想王冠光環", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true));
     toggle(other, "戰鬥服務（VIP 已包含，+1%）", s.vip, (c) => (c.vip = true));
     toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true), "只有弦音編織和間奏斬擊吃得到。");
     toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.craftsman, (c) => (c.craftsman = true));

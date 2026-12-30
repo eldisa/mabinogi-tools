@@ -60,11 +60,12 @@ import {
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
-import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
+import { comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
+import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
@@ -610,30 +611,8 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-hint">才能額外合計：+{{ fmtRatio(calculateTalentExtraPercent(settings)) }}%，和通用額外相加。</div>
 
                             <div class="field-section-label">秘法額外傷害（只算秘法技能）</div>
-                            <div class="field-row">
-                                <label class="field-label">秘法覺醒等級</label>
-                                <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" aria-label="秘法覺醒等級" />
-                                <span class="switch-label">被動：秘法額外傷害 +{{ fmtRatio(arcaneAwakeningPercent(settings.awakeningLevel)) }}%</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">布里萊赫的硬幣</label>
-                                <el-input-number v-model="settings.arcaneSources.coin" :min="0" :max="3" :step="0.15" :precision="2" size="small" class="field-select-sm" aria-label="布里萊赫的硬幣 秘法額外傷害 %" />
-                                <span class="switch-label">0.15～3%，沒有填 0</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.arcaneSources.crown" aria-label="不完美的空想王冠" />
-                                <span class="switch-label">不完美的空想王冠（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">月餅賦予接尾捲</label>
-                                <el-input-number v-model="settings.arcaneSources.mooncake" :min="0" :max="3" :precision="0" size="small" class="field-select-sm" aria-label="月餅賦予接尾捲 個數" />
-                                <span class="switch-label">每個 +1%，最多 3 個</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.extra.arcane" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="其他 秘法額外傷害 %" />
-                            </div>
-                            <div class="field-hint">秘法額外合計：+{{ fmtRatio(calculateArcaneExtraPercent(settings)) }}%，和通用額外相加。整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
+                            <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="calculateArcaneExtraPercent(settings)" />
+                            <div class="field-hint">整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
 
                             <div class="field-section-label">獨立加成（各自獨立相乘）</div>
                             <div class="field-row">

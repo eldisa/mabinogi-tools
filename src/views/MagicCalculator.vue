@@ -40,12 +40,14 @@ import {
     type MagicSettings,
     type MagicCircleKey,
 } from "../data/magicCalculator";
-import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, calculateSunMoonCoverage, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
+import { calculateSunMoonCoverage, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
+import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
@@ -212,7 +214,7 @@ const RESULT_DETAILS: Record<string, string> = {
     talentExtra:
         "H 才能額外 = 精靈武器第二列 10%×2 + 精靈武器實體化 25% + 人類藍月亮 5%。一般技能與 I 加算；龍焰／暴風雪／閃電鏈的技能部分獨立乘算；秘法基礎部分與潛伏點燃不吃。",
     generalExtra: "I 通用額外 = 特殊改造 S + 農場物 + 圖騰 + 稱號 + 星輝綻放 + 名匠料理 + 其他（蘿晚／芙莉蓮 +1% 自動計入）+ 聖詠演奏（活潑板的 10%）+ 日蝕平均加成；破防的暴擊時通用額外傷害（銳利目光）只在暴擊時加入。",
-    arcaneExtra: "J 秘法額外 = 不完美的空想王冠光環 3% + 片段每個 1%（最多 3 個）+ 四王硬幣 0.15%~3%，只有秘法技能吃，與 I 加算。",
+    arcaneExtra: `J ${ARCANE_EXTRA_DETAIL}`,
     darkLink:
         "L 黑魔連結 = 魔杖 10%／法杖 15%，黑暗聚能最多 +7%。龍焰／暴風雪的技能部分套用兩次（只有第一次含黑暗聚能）；閃電鏈、秘法基礎部分、潛伏點燃不含黑暗聚能。",
     independent: "N 其他獨立加成：要害貫通 15%／18%、威光 5%、感應藥水 3%、戰鬥服務 1%（VIP 已包含）…彼此獨立相乘。",
@@ -616,23 +618,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </template>
 
                             <div class="field-section-label">J 秘法額外（只有秘法技能）</div>
-                            <div class="field-row">
-                                <label class="field-label">秘法覺醒等級</label>
-                                <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" aria-label="秘法覺醒等級" />
-                                <span class="switch-label">被動：秘法額外傷害 +{{ fmtRatio(arcaneAwakeningPercent(settings.awakeningLevel)) }}%</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.arcaneExtra.crown" />
-                                <span class="switch-label">不完美的空想王冠光環（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">片段（每個 +1%）</label>
-                                <el-input-number v-model="settings.arcaneExtra.fragments" :min="0" :max="3" :precision="0" size="small" class="field-select-sm" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">四王硬幣 %</label>
-                                <el-input-number v-model="settings.arcaneExtra.coinPercent" :min="0" :max="3" :step="0.15" :precision="2" size="small" class="field-select-sm" />
-                            </div>
+                            <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="calcResult.arcaneExtra * 100" />
 
                             <div class="field-section-label">N 其他獨立加成（各自獨立相乘）</div>
                             <div class="field-row">

@@ -44,8 +44,6 @@ import {
 } from "../data/marionetteCalculator";
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
 import {
-    ARCANA_AWAKENING_EXTRA_PER_LEVEL,
-    ARCANA_AWAKENING_MAX_LEVEL,
     CRITICAL_DAMAGE_SET_BONUS,
     CRITICAL_RATE_ITEM_BONUS,
     EQUIP_SETS,
@@ -57,6 +55,7 @@ import { CHARACTER_BUILDS, SPECIAL_REFORM_STAGE_COUNT, TRANSFORMATION_REFORGE_LE
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
+import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
@@ -469,27 +468,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                         <p class="hint">額外傷害合計 {{ round2(result.general) }}%（不含武器額外與甦醒的生命）。之前填的通用額外保留在「其他合計」，不用再填上面的欄位。</p>
 
                         <h2 class="section">秘法額外傷害（只影響秘法技能）</h2>
-                        <el-checkbox v-model="settings.arcaneSources.crown">不完美的空想王冠光環（+3%）</el-checkbox>
-                        <label class="row">
-                            <span class="label">布里萊赫的硬幣 %</span>
-                            <el-input-number v-model="settings.arcaneSources.coin" :min="0" :max="3" :step="0.15" :precision="2" :value-on-clear="0" size="small" aria-label="秘法額外 布里萊赫的硬幣 %" />
-                            <span class="hint">0.15～3%</span>
-                        </label>
-                        <label class="row">
-                            <span class="label">遺物接尾賦予數量</span>
-                            <el-input-number v-model="settings.arcaneSources.relicSuffix" :min="0" :max="3" :precision="0" :value-on-clear="0" size="small" aria-label="遺物接尾賦予數量" />
-                            <span class="hint">穆利亞斯的遺物，每個 +1%</span>
-                        </label>
-                        <label class="row">
-                            <span class="label">秘法覺醒等級</span>
-                            <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" :value-on-clear="0" size="small" aria-label="秘法覺醒等級" />
-                            <span class="hint">每級 +{{ ARCANA_AWAKENING_EXTRA_PER_LEVEL }}%</span>
-                        </label>
-                        <label class="row">
-                            <span class="label">其他合計 %</span>
-                            <el-input-number v-model="settings.extra.arcane" :min="0" :max="200" :value-on-clear="0" size="small" aria-label="秘法額外 其他合計 %" />
-                        </label>
-                        <p class="hint">秘法額外傷害合計 {{ round2(result.arcaneExtra) }}%。</p>
+                        <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="result.arcaneExtra" />
 
                         <h2 class="section">才能額外傷害（弦音編織不吃）</h2>
                         <el-checkbox v-model="settings.weakness" :disabled="!handle.spirit">弱點分析（+10%）</el-checkbox>

@@ -544,28 +544,6 @@ export function calculateFinalIncreaseDamageMultiplier(state: FinalIncreaseDamag
     );
 }
 
-// ═══════════════════════════════════════════════════════
-//  秘法額外傷害（先建資料，尚未接進最終公式）
-// ═══════════════════════════════════════════════════════
-
-export interface ArcaneExtraDamageState {
-    /** 不完美的空想王冠光環 3% */
-    imperfectCrownAuraActive: boolean;
-    /** 布里萊赫的硬幣 0.15~3% */
-    brireheCoinPercent: number;
-    /** 穆利亞斯的遺物 接尾賦予捲軸 1% × 0~3 個 */
-    muliasRelicCount: number;
-    /** 秘法覺醒等級 0~50（0 = 未覺醒），被動：每級 +0.1% 秘法額外傷害 */
-    awakeningLevel?: number;
-}
-
-export const ARCANA_AWAKENING_MAX_LEVEL = 50;
-export const ARCANA_AWAKENING_EXTRA_PER_LEVEL = 0.1;
-/** 秘法覺醒等級被動：秘法額外傷害% = 等級 × 0.1（1～50 級） */
-export function arcaneAwakeningPercent(level: number | undefined): number {
-    return Math.min(ARCANA_AWAKENING_MAX_LEVEL, Math.max(0, level ?? 0)) * ARCANA_AWAKENING_EXTRA_PER_LEVEL;
-}
-
 // ── 全職業通用：裝備套裝（暮光／日月／戶外擇一）與特性 ──
 export type EquipSet = "none" | "twilight" | "sunMoon" | "outdoor";
 export const EQUIP_SETS: { id: EquipSet; label: string }[] = [
@@ -581,14 +559,6 @@ export function comboStrikeStats(chanceSet: boolean, outdoor: boolean): { chance
     const chance = chanceSet ? 6 : 5;
     const damage = outdoor ? 230 : 200;
     return { chance, damage, percent: (chance * damage) / 100 };
-}
-
-export function calculateArcaneExtraDamagePercent(state: ArcaneExtraDamageState): number {
-    const crown = state.imperfectCrownAuraActive ? 3 : 0;
-    const brirehe = state.brireheCoinPercent;
-    const mulias = state.muliasRelicCount * 1;
-    const awakening = arcaneAwakeningPercent(state.awakeningLevel);
-    return crown + brirehe + mulias + awakening;
 }
 
 // ═══════════════════════════════════════════════════════

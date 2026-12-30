@@ -19,6 +19,7 @@
  * 犧牲懲戒 +15%、盾牌減傷）比照套用到才能與秘法兩部分。
  */
 
+import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import {
     calculateDirtyMaxDamage,
     calculateCleanMaxDamage,
@@ -37,7 +38,6 @@ import {
     calculateTalentSkillTargetDamage,
     calculateTalentSkillDamage,
     calculateArcaneSkillDamage,
-    calculateArcaneExtraDamagePercent,
     CRITICAL_RATE_ITEM_BONUS,
     RACE_SKILL_OPTIONS,
     PET_BONUS_OPTIONS,
@@ -48,7 +48,6 @@ import {
     type AttackCoefficientState,
     type CriticalDamageSetTier,
     type TotemChoice,
-    type ArcaneExtraDamageState,
     type CriticalRateState,
     type RaceId,
 } from "./mabinogiCombat";
@@ -839,9 +838,6 @@ export interface ExtraDamageSettings {
 export function calculateTalentExtraDamagePercent(extra: ExtraDamageSettings): number {
     return (extra.spiritWeaknessActive ? 10 : 0) + (extra.spiritTransformActive ? (extra.spiritTransformEnhanceActive ? 25 : 10) : 0);
 }
-
-/** 秘法額外傷害（不完美的空想王冠光環/布里萊赫的硬幣/穆利亞斯的遺物，加總），已套用到 7 個秘法技能的傷害公式。 */
-export type ArcaneExtraDamageSettings = ArcaneExtraDamageState;
 
 export interface FinalIncreaseDamageSettings {
     /** 戰鬥服務 buff +1% */
@@ -2663,7 +2659,7 @@ export interface ShieldKnightSettings {
     criticalRate: CriticalRateSettings;
     criticalDamage: CriticalDamageSettings;
     extraDamage: ExtraDamageSettings;
-    arcaneExtraDamage: ArcaneExtraDamageSettings;
+    arcaneExtraDamage: ArcaneExtraDamageState;
     eventBuffs: EventBuff[];
     finalIncreaseDamage: FinalIncreaseDamageSettings;
     muliasRelic: MuliasRelicSettings;
@@ -2790,11 +2786,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
             spiritTransformEnhanceActive: false,
         },
         eventBuffs: [],
-        arcaneExtraDamage: {
-            imperfectCrownAuraActive: false,
-            brireheCoinPercent: 0,
-            muliasRelicCount: 0,
-        },
+        arcaneExtraDamage: createArcaneExtraDamage(),
         finalIncreaseDamage: {
             combatServiceBuffActive: true,
             dakotaGlowActive: false,
@@ -2864,7 +2856,7 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     merged.extraDamage = { ...defaults.extraDamage, ...(data.extraDamage ?? {}) };
     // 舊存檔可能同時勾了暮光和日月，套裝只能擇一
     merged.extraDamage = withEquipSet(merged.extraDamage, getEquipSet(merged.extraDamage));
-    merged.arcaneExtraDamage = { ...defaults.arcaneExtraDamage, ...(data.arcaneExtraDamage ?? {}) };
+    merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     // 匯入的資料只收認得的項目與有限數值
     merged.eventBuffs = sanitizeEventBuffs(data.eventBuffs, EVENT_BUFF_STATS);
     // 舊版的單一「活動加成」欄位轉成一筆最大傷害活動 buff

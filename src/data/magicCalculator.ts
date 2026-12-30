@@ -1,7 +1,8 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
-import { ARCANA_AWAKENING_MAX_LEVEL, arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
+import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
+import { calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -255,8 +256,7 @@ export interface MagicSettings {
     sunMoonTriggerSeconds: number; // 平均幾秒攻擊一次（每秒最多判定 1 次）
     sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
     chantVivace: boolean; // 聖詠演奏：活潑板魔法攻擊的 10% 加進通用額外
-    arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
-    awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
+    arcaneExtraDamage: ArcaneExtraDamageState;
     comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     independent: { combatService: boolean; vitalPiercePercent: number; glow: boolean; sensePotion: boolean; otherPercent: number };
     // 破防（魔法側，由破防面板提供）
@@ -305,8 +305,7 @@ export function createDefaultSettings(): MagicSettings {
         equipSet: "none",
         sunMoonTriggerSeconds: 1,
         chantVivace: false,
-        arcaneExtra: { crown: false, fragments: 0, coinPercent: 0 },
-        awakeningLevel: 0,
+        arcaneExtraDamage: createArcaneExtraDamage(),
         comboStrike: { active: true, chanceSet: false },
         independent: { combatService: true, vitalPiercePercent: 0, glow: false, sensePotion: false, otherPercent: 0 },
         pierceLevel: 0,
@@ -330,6 +329,7 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
+    merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = "wand";
     const weapons = WEAPON_PRESETS[merged.weaponType];
     if (!weapons.some((w) => w.id === merged.weaponId)) merged.weaponId = weapons[0].id;
@@ -446,7 +446,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
         (rowan || s.secondaryTitle === "frieren" ? 0.01 : 0) +
         (s.chantVivace ? (s.vivacePercent / 100) * 0.1 : 0) +
         sharpEye;
-    const J = (s.arcaneExtra.crown ? 0.03 : 0) + Math.min(Math.max(s.arcaneExtra.fragments, 0), 3) * 0.01 + s.arcaneExtra.coinPercent / 100 + (arcaneAwakeningPercent(s.awakeningLevel) + eventBuff("arcaneExtraDamage")) / 100;
+    const J = (calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + eventBuff("arcaneExtraDamage")) / 100;
     const K = calculateRankExtra(s);
     const linkBase = isWand ? 0.1 : 0.15;
     const darkErg = (0.07 * Math.min(Math.max(s.darkErgLevel, 0), DARK_ERG_MAX_LEVEL)) / DARK_ERG_MAX_LEVEL;
@@ -810,7 +810,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         buff("extraDamage", "額外傷害", "通用額外傷害"),
         buff("talentExtraDamage", "額外傷害", "才能額外傷害"),
         buff("arcaneExtraDamage", "額外傷害", "秘法額外傷害"),
-        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.awakeningLevel < ARCANA_AWAKENING_MAX_LEVEL, tweak: (c) => (c.awakeningLevel += 1) },
+        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.arcaneExtraDamage.awakeningLevel < ARCANE_EXTRA_LIMITS.awakeningLevel, tweak: (c) => (c.arcaneExtraDamage.awakeningLevel += 1) },
         buff("finalDamage", "額外傷害", "獨立加成"),
         { id: "darkErg", group: "武器", label: "黑暗聚能", unit: "+1 級", can: s.darkErgLevel < DARK_ERG_MAX_LEVEL, tweak: (c) => (c.darkErgLevel += 1) },
         { id: "pierce", group: "武器", label: "穿刺等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
@@ -871,7 +871,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("spiritCol2", "其他開關", "精靈武器第二列-2（才能額外 +10%）", s.talentExtra.spiritCol2, (c) => (c.talentExtra.spiritCol2 = true)),
         toggle("materialize", "其他開關", "精靈武器實體化（才能額外 +25%）", s.talentExtra.spiritMaterialize, (c) => (c.talentExtra.spiritMaterialize = true)),
         toggle("blueMoon", "其他開關", "人類藍月亮（才能額外 +5%）", s.talentExtra.blueMoon, (c) => (c.talentExtra.blueMoon = true)),
-        toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtra.crown, (c) => (c.arcaneExtra.crown = true)),
+        toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
         toggle("chant", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.chantVivace, (c) => (c.chantVivace = true)),
         toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),
         toggle("rain", "其他開關", "雷雨（+20%）", s.rain, (c) => (c.rain = true)),
