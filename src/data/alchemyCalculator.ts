@@ -263,6 +263,13 @@ export const ALCHEMY_EVENT_BUFF_STATS = [
 ] as const;
 export type AlchemyEventBuffStat = (typeof ALCHEMY_EVENT_BUFF_STATS)[number]["id"];
 
+/** 第二稱號：四屬性鍊金術傷害已在面板、額外傷害由使用者填進通用額外，這裡只列要另外計算的水炮最大傷害 %（和水炮細工同區） */
+export const SECONDARY_TITLE_OPTIONS = [
+    { id: "none", label: "無", waterCannon: 0 },
+    { id: "tasha", label: "塔莎（禁忌煉金士：水炮最大傷害 +3%）", waterCannon: 3 },
+] as const;
+export type SecondaryTitleId = (typeof SECONDARY_TITLE_OPTIONS)[number]["id"];
+
 export interface AlchemySettings {
     eventBuffs: EventBuff<AlchemyEventBuffStat>[];
     alchDamage: Record<Element, number>; // 角色資訊的鍊金術傷害
@@ -271,6 +278,8 @@ export interface AlchemySettings {
     // 鍊金術傷害 buff：面板填沒開這些 buff 的數值，依「(基礎 × 係數 + 常數) × Π(1 + buff% × 係數)」換算
     attackBuff: { battlefieldPercent: number; statusSupport: boolean; strengthGather: boolean; potion: boolean; arcanePassive: boolean; grandmaster: boolean };
     resonance: boolean; // 屬性共鳴：攻擊係數 ×1.03（buff% 也吃），且有完整造雨加成
+    secondaryTitle: SecondaryTitleId;
+    hymn: boolean; // 聖詠演奏：活潑板 % 的 10% 加進通用額外（鍊金術傷害的增幅和魔攻相同）
     catalyst: boolean; // 觸媒效應（4 火＋全藥草）：通用額外 + 8% × (1 + 15% + 火效率) + floor(平均 ÷ 500)%
     cylinderPercent: number;
     masteryReforge: Record<Element, number>;
@@ -337,6 +346,8 @@ export function createDefaultSettings(): AlchemySettings {
         relic: { spiral: 0, chemical: 0, nightmare: 0 },
         crit: { panelRatePercent: 50 },
         critDamage: { grade: true, spiritWeapon: true, reformR: 0, setTier: "none", totem: false, dollBag: 0, farm: 0, title: 0, coin: 0, other: 0 },
+        secondaryTitle: "none",
+        hymn: false,
         extra: { weaponMain: 56, weaponOff: 56, general: 0, talent: 0, arcane: 0 },
         spiritWeakness: false,
         talentSources: { radica: false, spiritBerserk: false, spiritTransform: false, spiritTransformEnhance: false },
@@ -374,6 +385,7 @@ export function mergeSettings(data: unknown): AlchemySettings {
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
     if (!(merged.critDamage.setTier in CRITICAL_DAMAGE_SET_BONUS)) merged.critDamage.setTier = "none";
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
+    if (!SECONDARY_TITLE_OPTIONS.some((o) => o.id === merged.secondaryTitle)) merged.secondaryTitle = "none";
     if (!OGHAM_COMBOS.some((o) => o.id === merged.oghamCombo.id)) merged.oghamCombo.id = "none";
     if (!OGHAM_COMBO_LEVELS.includes(merged.oghamCombo.level)) merged.oghamCombo.level = 9;
     const legacy = data as { oghamSlots?: unknown; oghamTalent?: Record<string, unknown>; combo?: Partial<Record<ArcaneId, { oghamPercent?: unknown }>> } | null;
@@ -555,7 +567,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const W = (s.extra.weaponMain + s.extra.weaponOff) / 100;
     const catalyst = calculateCatalyst(s, alch.average);
     const setExtra = calculateAlchemySetExtraPercent(s) / 100;
-    const G = (s.extra.general + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + setExtra + catalyst + sharpEye;
+    const G = (s.extra.general + (s.hymn ? s.attackBuff.battlefieldPercent * 0.1 : 0) + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + setExtra + catalyst + sharpEye;
     const T = calculateTalentExtraPercent(s) / 100;
     const A = calculateArcaneExtraPercent(s) / 100;
     const vitalPierce = s.independent.vitalPierce ? alchemyVitalPiercePercent(s) / 100 : 0;
@@ -582,14 +594,15 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const fAvg = (a = alch): Factor => ({ label: "4 屬性鍊金術傷害平均", value: a.average, int: true });
 
     // ── 才能技能（不含暴擊、保護、額外傷害），秘法技能也借用 ──
-    // 技能倍率 = 基礎 + 細工 + 符文才能詞條 + 魔法陣（同區相加）
+    // 技能倍率 = 基礎 + 細工 + 符文才能詞條 + 魔法陣 + 第二稱號（同區相加）
     const ogham = calculateOghamTotals(s);
     const ratioBonus = (k: "waterCannon" | "flamer" | "heatBuster") => {
         const circle = MAGIC_CIRCLE_FIELDS.find((f) => f.key === k);
         const level = circle ? Math.min(Math.max(s.magicCircles[circle.key], 0), MAGIC_CIRCLE_MAX_LEVEL) : 0;
         return (ogham[k] + level * (circle?.perLevel ?? 0)) / 100;
     };
-    const waterRatio = 0.607 + rf("waterCannon") * 0.006 + ratioBonus("waterCannon");
+    const titleWater = (SECONDARY_TITLE_OPTIONS.find((o) => o.id === s.secondaryTitle)?.waterCannon ?? 0) / 100;
+    const waterRatio = 0.607 + rf("waterCannon") * 0.006 + ratioBonus("waterCannon") + titleWater;
     const rainBonus = s.rain || s.resonance ? 0.2 + rf("rain") * 0.05 : 0;
     const waterCannonCore: Factor[] = [
         fAlch("water"),
@@ -843,6 +856,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
                 c.oghamSlots = normalizeOghamSlots(c.oghamSlots, o.id);
             }),
         ),
+        ...SECONDARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title2-${o.id}`, "第二稱號", o.label, s.secondaryTitle === o.id, (c) => (c.secondaryTitle = o.id))),
         ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, s.equipSet === o.id, (c) => (c.equipSet = o.id))),
         toggle("set-water", "套裝效果", "水炮強化 +15%", s.sets.waterCannon, (c) => (c.sets.waterCannon = true)),
         toggle("set-flamer", "套裝效果", "火焰噴射強化 +15%", s.sets.flamer, (c) => (c.sets.flamer = true)),
@@ -854,6 +868,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("potion", "鍊金術傷害 buff", "攻擊力藥水（×1.2）", s.attackBuff.potion, (c) => (c.attackBuff.potion = true)),
         toggle("resonance", "鍊金術傷害 buff", "屬性共鳴（×1.03）", s.resonance, (c) => (c.resonance = true)),
         toggle("hamster", "鍊金術傷害 buff", `寵物加成：倉鼠（+${HAMSTER_ALCH_DAMAGE}）`, s.tempAlch.hamster, (c) => (c.tempAlch.hamster = true)),
+        toggle("hymn", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.hymn, (c) => (c.hymn = true)),
         toggle("catalyst", "其他開關", "觸媒效應", s.catalyst, (c) => (c.catalyst = true)),
         toggle("wave", "其他開關", "元素波動（高壓火爆 +25%）", s.elementWave, (c) => (c.elementWave = true)),
         toggle("rain", "其他開關", "造雨", s.rain, (c) => (c.rain = true)),

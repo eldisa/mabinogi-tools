@@ -211,7 +211,7 @@ const RESULT_DETAILS: Record<string, string> = {
         "G 精通屬性魔法 = 基礎 15% + 細工每級 0.5% + 精通屬性魔法傷害套裝 15% + 大杖 35% + 精通火／雷／冰魔法大師 10%（秘法技能的基礎部分不吃）+ 蘿晚 3% + 伊弗烈特／雷鳴／格里潘 1~3%。",
     talentExtra:
         "H 才能額外 = 精靈武器第二列 10%×2 + 精靈武器實體化 25% + 人類藍月亮 5%。一般技能與 I 加算；龍焰／暴風雪／閃電鏈的技能部分獨立乘算；秘法基礎部分與潛伏點燃不吃。",
-    generalExtra: "I 通用額外 = 特殊改造 S + 農場物 + 圖騰 + 稱號 + 星輝綻放 + 名匠料理 + 聖歌演奏 + 其他（蘿晚／芙莉蓮 +1% 自動計入）+ 聖詠唱的活潑 + 日蝕平均加成；破防的暴擊時通用額外傷害（銳利目光）只在暴擊時加入。",
+    generalExtra: "I 通用額外 = 特殊改造 S + 農場物 + 圖騰 + 稱號 + 星輝綻放 + 名匠料理 + 其他（蘿晚／芙莉蓮 +1% 自動計入）+ 聖詠演奏（活潑板的 10%）+ 日蝕平均加成；破防的暴擊時通用額外傷害（銳利目光）只在暴擊時加入。",
     arcaneExtra: "J 秘法額外 = 不完美的空想王冠光環 3% + 片段每個 1%（最多 3 個）+ 四王硬幣 0.15%~3%，只有秘法技能吃，與 I 加算。",
     darkLink:
         "L 黑魔連結 = 魔杖 10%／法杖 15%，黑暗聚能最多 +7%。龍焰／暴風雪的技能部分套用兩次（只有第一次含黑暗聚能）；閃電鏈、秘法基礎部分、潛伏點燃不含黑暗聚能。",
@@ -583,10 +583,6 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.generalExtra.starBloom" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" />
                             </div>
                             <div class="field-row">
-                                <label class="field-label">聖歌演奏</label>
-                                <el-input-number v-model="settings.generalExtra.hymn" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" />
-                            </div>
-                            <div class="field-row">
                                 <label class="field-label">名匠料理</label>
                                 <el-input-number v-model="settings.generalExtra.masterCooking" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" />
                             </div>
@@ -596,8 +592,8 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
 
                             <div class="field-row">
-                                <el-checkbox v-model="settings.chantVivace" />
-                                <span class="switch-label">聖詠唱的活潑（活潑板魔法攻擊的 10%，目前 +{{ fmtRatio(settings.vivacePercent * 0.1) }}%）</span>
+                                <el-checkbox v-model="settings.chantVivace" aria-label="聖詠演奏" />
+                                <span class="switch-label">聖詠演奏（活潑板 % 的 10% 加進通用額外，目前 +{{ fmtRatio(settings.vivacePercent * 0.1) }}%）</span>
                             </div>
                             <div class="field-row">
                                 <label class="field-label">裝備套裝（擇一）</label>

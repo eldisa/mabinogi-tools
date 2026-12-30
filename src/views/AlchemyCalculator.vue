@@ -27,6 +27,7 @@ import {
     RELIC_DESC,
     HAMSTER_ALCH_DAMAGE,
     CYLINDER_REFORM_R_STAGES,
+    SECONDARY_TITLE_OPTIONS,
     CRITICAL_DAMAGE_SET_BONUS,
     cylinderReformRCrit,
     calculateTalentExtraPercent,
@@ -420,6 +421,15 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-hint">黑暗聚能獨立乘算，不和才能額外相加；秘法技能只乘借用的才能部分（2026-10-27～30 實測）。</div>
 
+                            <div class="field-section-label">稱號</div>
+                            <div class="field-row">
+                                <label class="field-label">第二稱號</label>
+                                <el-select v-model="settings.secondaryTitle" size="small" class="field-select-wide" aria-label="第二稱號">
+                                    <el-option v-for="o in SECONDARY_TITLE_OPTIONS" :key="o.id" :value="o.id" :label="o.label" />
+                                </el-select>
+                            </div>
+                            <div class="field-hint">這裡只計算水炮最大傷害（加進水炮倍率）。稱號的四屬性鍊金術傷害已含在面板；額外傷害 +1% 請自行加進「通用額外傷害」。</div>
+
                             <div class="field-section-label">套裝效果</div>
                             <div class="field-row">
                                 <label class="field-label">裝備套裝（擇一）</label>
@@ -565,10 +575,14 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.extra.general" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="通用額外傷害 %" />
                             </div>
                             <div class="field-row">
+                                <el-checkbox v-model="settings.hymn" aria-label="聖詠演奏" />
+                                <span class="switch-label">聖詠演奏（活潑板 % 的 10% 加進通用額外，目前 +{{ fmtRatio(settings.attackBuff.battlefieldPercent * 0.1) }}%）</span>
+                            </div>
+                            <div class="field-row">
                                 <el-checkbox v-model="settings.catalyst" aria-label="觸媒效應" />
                                 <span class="switch-label">觸媒效應（自動加進通用額外：{{ catalystPercent }}%）</span>
                             </div>
-                            <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。通用額外請填不含觸媒的值。</div>
+                            <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。通用額外請填不含觸媒與聖詠演奏的值。</div>
 
                             <div class="field-section-label">才能額外傷害（只算才能技能與秘法借用的才能部分）</div>
                             <div class="field-row">

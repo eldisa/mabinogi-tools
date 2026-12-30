@@ -250,11 +250,11 @@ export interface MagicSettings {
     critDamage: { spiritWeapon: boolean; sets: number; dollBag: number; holyWater: number; farm: number; totem: number; other: number };
     // 增傷
     talentExtra: { spiritCol1: boolean; spiritCol2: boolean; spiritMaterialize: boolean; blueMoon: boolean };
-    generalExtra: { farm: number; totem: number; title: number; starBloom: number; masterCooking: number; hymn: number; other: number };
+    generalExtra: { farm: number; totem: number; title: number; starBloom: number; masterCooking: number; other: number };
     equipSet: EquipSet; // 裝備套裝擇一。日月：月亮 +60 魔攻、日蝕再 +5% 通用額外，依覆蓋率算平均
     sunMoonTriggerSeconds: number; // 平均幾秒攻擊一次（每秒最多判定 1 次）
     sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
-    chantVivace: boolean; // 聖詠唱的活潑：活潑板魔法攻擊的 10% 加進通用額外
+    chantVivace: boolean; // 聖詠演奏：活潑板魔法攻擊的 10% 加進通用額外
     arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
     awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
     comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
@@ -301,7 +301,7 @@ export function createDefaultSettings(): MagicSettings {
         crit: { panelRatePercent: 56.5, barrier: false },
         critDamage: { spiritWeapon: true, sets: 0, dollBag: 0, holyWater: 0, farm: 7, totem: 5, other: 0 },
         talentExtra: { spiritCol1: false, spiritCol2: false, spiritMaterialize: false, blueMoon: false },
-        generalExtra: { farm: 0, totem: 0, title: 0, starBloom: 0, masterCooking: 0, hymn: 0, other: 0 },
+        generalExtra: { farm: 0, totem: 0, title: 0, starBloom: 0, masterCooking: 0, other: 0 },
         equipSet: "none",
         sunMoonTriggerSeconds: 1,
         chantVivace: false,
@@ -341,6 +341,9 @@ export function mergeSettings(data: unknown): MagicSettings {
     if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     // 舊存檔的「VIP 服務」是另一個勾選框，已併入戰鬥服務
     if ((data as { independent?: { vipService?: unknown } | null } | null)?.independent?.vipService === true) merged.independent.combatService = true;
+    // 舊存檔手動填的「聖歌演奏 %」欄位已移除，數值併入其他
+    const legacyHymn = (data as { generalExtra?: { hymn?: unknown } | null } | null)?.generalExtra?.hymn;
+    if (typeof legacyHymn === "number" && Number.isFinite(legacyHymn)) merged.generalExtra.other += legacyHymn;
     return merged;
 }
 
@@ -438,7 +441,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const g = s.generalExtra;
     const sharpEye = isCrit ? armor.critExtra : 0;
     const I =
-        (g.farm + g.totem + g.title + g.starBloom + g.masterCooking + g.hymn + g.other + calculateMagicSunMoon(s).extraDamagePercent + (s.equipSet === "twilight" ? TWILIGHT_EXTRA_PERCENT : 0) + eventBuff("extraDamage")) / 100 +
+        (g.farm + g.totem + g.title + g.starBloom + g.masterCooking + g.other + calculateMagicSunMoon(s).extraDamagePercent + (s.equipSet === "twilight" ? TWILIGHT_EXTRA_PERCENT : 0) + eventBuff("extraDamage")) / 100 +
         reform.extra +
         (rowan || s.secondaryTitle === "frieren" ? 0.01 : 0) +
         (s.chantVivace ? (s.vivacePercent / 100) * 0.1 : 0) +
@@ -869,7 +872,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("materialize", "其他開關", "精靈武器實體化（才能額外 +25%）", s.talentExtra.spiritMaterialize, (c) => (c.talentExtra.spiritMaterialize = true)),
         toggle("blueMoon", "其他開關", "人類藍月亮（才能額外 +5%）", s.talentExtra.blueMoon, (c) => (c.talentExtra.blueMoon = true)),
         toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtra.crown, (c) => (c.arcaneExtra.crown = true)),
-        toggle("chant", "其他開關", "聖詠唱的活潑（活潑板的 10% 轉通用額外）", s.chantVivace, (c) => (c.chantVivace = true)),
+        toggle("chant", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.chantVivace, (c) => (c.chantVivace = true)),
         toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),
         toggle("rain", "其他開關", "雷雨（+20%）", s.rain, (c) => (c.rain = true)),
         toggle("iceRange", "其他開關", "冰刃爆發範圍 20 級", s.iceSpearRange20, (c) => (c.iceSpearRange20 = true)),
