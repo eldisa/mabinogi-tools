@@ -1,0 +1,33 @@
+.cf-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.83rem;
+    color: var(--color-text-secondary, #d1d5db);
+}
+.cf-label {
+    width: 140px;
+    flex-shrink: 0;
+    line-height: 1.3;
+}
+.cf-select {
+    width: 240px;
+    max-width: 100%;
+}
+.cf-input {
+    width: 130px;
+}
+.cf-hint {
+    font-size: 0.72rem;
+    color: var(--color-text-muted, #9ca3af);
+}
+.cf-row :deep(.el-checkbox) {
+    height: auto;
+    white-space: normal;
+}
+.cf-row :deep(.el-checkbox-group) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+}

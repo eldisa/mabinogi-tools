@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useAuthStore, AUTH_REDIRECT_KEY } from "../stores/auth";
 
-const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
@@ -14,13 +13,16 @@ const errorMessages: Record<string, string> = {
 };
 
 onMounted(async () => {
-    const token = route.query.token;
-    const error = route.query.error;
+    // index.html 已把網址上的參數移到 sessionStorage，避免 token 被 Google Analytics 收走
+    const params = new URLSearchParams(sessionStorage.getItem("auth_callback") ?? "");
+    sessionStorage.removeItem("auth_callback");
+    const token = params.get("token");
+    const error = params.get("error");
 
-    if (typeof token === "string" && token) {
+    if (token) {
         authStore.setToken(token);
         await authStore.loadUser();
-    } else if (typeof error === "string" && error) {
+    } else if (error) {
         ElMessage.warning(errorMessages[error] ?? "登入失敗，請再試一次");
     }
 

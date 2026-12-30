@@ -1,7 +1,10 @@
-import { protRate, netPierceLevel, sharpWithVitalPierce } from "../utils/protectionCompare";
+import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
+import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
-import { arcaneAwakeningPercent, calculateSunMoonBonus, comboStrikeStats, EQUIP_SETS, TWILIGHT_EXTRA_PERCENT, type EquipSet } from "./mabinogiCombat";
+import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
+import { calculateSunMoonBonus, EQUIP_SETS } from "./mabinogiCombat";
+import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -54,6 +57,7 @@ export type OffHandId = (typeof OFF_HAND_OPTIONS)[number]["id"];
 export const ELEMENT_LABELS: Record<Element, string> = { fire: "火", lightning: "雷", ice: "冰" };
 /** 賦予（1~3 級各 +1% 精通屬性魔法） */
 export const GRANT_LABELS: Record<Element, string> = { fire: "伊弗烈特", lightning: "雷鳴", ice: "格里潘" };
+export const GRANT_MAX_LEVEL = 3;
 
 export const SPECIAL_REFORM_OPTIONS = [
     { id: "none", label: "無", extra: 0, crit: 0, soulOnly: false },
@@ -193,7 +197,6 @@ export type SkillId = (typeof SKILL_META)[number]["id"];
 const BOLT_CHARGES = 5;
 
 /** 要害貫通（獨立乘區） */
-export const VITAL_PIERCE_OPTIONS = [0, 15, 18];
 
 export const MAGIC_EVENT_BUFF_STATS = [
     { id: "magicAttack", label: "魔法攻擊力", unit: "" },
@@ -206,7 +209,7 @@ export const MAGIC_EVENT_BUFF_STATS = [
 ] as const;
 export type MagicEventBuffStat = (typeof MAGIC_EVENT_BUFF_STATS)[number]["id"];
 
-export interface MagicSettings {
+export interface MagicSettings extends CombatBonuses {
     eventBuffs: EventBuff<MagicEventBuffStat>[];
     // A 魔攻
     panelMagicAttack: number;
@@ -245,19 +248,7 @@ export interface MagicSettings {
     chainDebuff: boolean; // 目標身上有閃電鏈
     iceSpearRange20: boolean; // 冰刃爆發範圍 20 級
     // 暴擊
-    crit: { panelRatePercent: number; barrier: boolean };
-    critDamage: { spiritWeapon: boolean; sets: number; dollBag: number; holyWater: number; farm: number; totem: number; other: number };
-    // 增傷
-    talentExtra: { spiritCol1: boolean; spiritCol2: boolean; spiritMaterialize: boolean; blueMoon: boolean };
-    generalExtra: { farm: number; totem: number; title: number; starBloom: number; masterCooking: number; hymn: number; other: number };
-    equipSet: EquipSet; // 裝備套裝擇一。日月：月亮 +60 魔攻、日蝕再 +5% 通用額外，依覆蓋率算平均
-    sunMoonTriggerSeconds: number; // 平均幾秒攻擊一次（每秒最多判定 1 次）
-    sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
-    chantVivace: boolean; // 聖詠唱的活潑：活潑板魔法攻擊的 10% 加進通用額外
-    arcaneExtra: { crown: boolean; fragments: number; coinPercent: number }; // 不完美的空想王冠光環 3%／片段每個 1%（0~3）
-    awakeningLevel: number; // 秘法覺醒等級 0~50（被動：每級秘法額外 +0.1%）
-    comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
-    independent: { combatService: boolean; vipService: boolean; vitalPiercePercent: number; glow: boolean; sensePotion: boolean; otherPercent: number };
+    arcaneExtraDamage: ArcaneExtraDamageState;
     // 破防（魔法側，由破防面板提供）
     pierceLevel: number;
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
@@ -297,17 +288,11 @@ export function createDefaultSettings(): MagicSettings {
         rain: false,
         chainDebuff: true,
         iceSpearRange20: false,
-        crit: { panelRatePercent: 56.5, barrier: false },
-        critDamage: { spiritWeapon: true, sets: 0, dollBag: 0, holyWater: 0, farm: 7, totem: 5, other: 0 },
-        talentExtra: { spiritCol1: false, spiritCol2: false, spiritMaterialize: false, blueMoon: false },
-        generalExtra: { farm: 0, totem: 0, title: 0, starBloom: 0, masterCooking: 0, hymn: 0, other: 0 },
-        equipSet: "none",
-        sunMoonTriggerSeconds: 1,
-        chantVivace: false,
-        arcaneExtra: { crown: false, fragments: 0, coinPercent: 0 },
-        awakeningLevel: 0,
-        comboStrike: { active: true, chanceSet: false },
-        independent: { combatService: false, vipService: false, vitalPiercePercent: 0, glow: false, sensePotion: false, otherPercent: 0 },
+        ...createCombatBonuses({
+            criticalRate: { baseCriticalRatePercent: 56.5 },
+            criticalDamage: { farmModelPercent: 7, totemChoice: "critical_damage" },
+        }),
+        arcaneExtraDamage: createArcaneExtraDamage(),
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
         usage: Object.fromEntries(SKILL_META.map((s) => [s.id, 0])) as Record<SkillId, number>,
@@ -329,15 +314,13 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
-    if (!WEAPON_PRESETS[merged.weaponType]) merged.weaponType = "wand";
+    merged.arcaneExtraDamage = readArcaneExtraDamage(data);
+    Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));
+    if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = "wand";
     const weapons = WEAPON_PRESETS[merged.weaponType];
     if (!weapons.some((w) => w.id === merged.weaponId)) merged.weaponId = weapons[0].id;
     if (!OFF_HAND_OPTIONS.some((o) => o.id === merged.offHand)) merged.offHand = OFF_HAND_OPTIONS[0].id;
-    // 舊存檔只有「日月效果」勾選框
     merged.eventBuffs = sanitizeEventBuffs((data as { eventBuffs?: unknown } | null)?.eventBuffs, MAGIC_EVENT_BUFF_STATS);
-    const old = data as { sunMoonActive?: unknown; equipSet?: unknown } | null;
-    if (old?.sunMoonActive === true && old.equipSet === undefined) merged.equipSet = "sunMoon";
-    if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     return merged;
 }
 
@@ -369,13 +352,10 @@ export interface SkillResult {
 }
 
 /** 日月效果的平均加成（只有套裝選日月時） */
-export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds, sunMoonFightSeconds: s.sunMoonFightSeconds });
-
-/** 要害貫通%：戶外套裝把 15% 提高為 18% */
-export const vitalPiercePercent = (s: MagicSettings) => (s.independent.vitalPiercePercent && s.equipSet === "outdoor" ? 18 : s.independent.vitalPiercePercent);
+export const calculateMagicSunMoon = (s: MagicSettings) => calculateSunMoonBonus(s.extraDamage);
 
 /** 實際銳利（穿刺）等級 = 輸入值 + 要害貫通 1 */
-export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pierceLevel, !!s.independent.vitalPiercePercent);
+export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pierceLevel, s.finalIncreaseDamage.fatalPierceActive);
 
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
@@ -429,28 +409,19 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const comboBonus = (id: ComboCardSkill) => (s.comboCard.skill === id ? s.comboCard.bonusPercent / 100 : 0);
 
     // ── H／I／J／K／L／N ──
-    const t = s.talentExtra;
     const eventBuff = (stat: MagicEventBuffStat) => sumEventBuffs(s.eventBuffs, stat);
-    const H = (t.spiritCol1 ? 0.1 : 0) + (t.spiritCol2 ? 0.1 : 0) + (t.spiritMaterialize ? 0.25 : 0) + (t.blueMoon ? 0.05 : 0) + eventBuff("talentExtraDamage") / 100;
-    const g = s.generalExtra;
+    const H = (calculateTalentExtraDamagePercent(s.extraDamage) + eventBuff("talentExtraDamage")) / 100;
     const sharpEye = isCrit ? armor.critExtra : 0;
     const I =
-        (g.farm + g.totem + g.title + g.starBloom + g.masterCooking + g.hymn + g.other + calculateMagicSunMoon(s).extraDamagePercent + (s.equipSet === "twilight" ? TWILIGHT_EXTRA_PERCENT : 0) + eventBuff("extraDamage")) / 100 +
+        (generalExtraPercent(s, s.vivacePercent) + eventBuff("extraDamage")) / 100 +
         reform.extra +
         (rowan || s.secondaryTitle === "frieren" ? 0.01 : 0) +
-        (s.chantVivace ? (s.vivacePercent / 100) * 0.1 : 0) +
         sharpEye;
-    const J = (s.arcaneExtra.crown ? 0.03 : 0) + Math.min(Math.max(s.arcaneExtra.fragments, 0), 3) * 0.01 + s.arcaneExtra.coinPercent / 100 + (arcaneAwakeningPercent(s.awakeningLevel) + eventBuff("arcaneExtraDamage")) / 100;
+    const J = (calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + eventBuff("arcaneExtraDamage")) / 100;
     const K = calculateRankExtra(s);
     const linkBase = isWand ? 0.1 : 0.15;
     const darkErg = (0.07 * Math.min(Math.max(s.darkErgLevel, 0), DARK_ERG_MAX_LEVEL)) / DARK_ERG_MAX_LEVEL;
-    const ind = s.independent;
-    // 連續攻擊以期望值計：機率 × 追加傷害
-    const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent : 0;
-    const N = [ind.combatService ? 1 : 0, ind.vipService ? 1 : 0, vitalPiercePercent(s), ind.glow ? 5 : 0, ind.sensePotion ? 3 : 0, ind.otherPercent, comboStrike, eventBuff("finalDamage")].reduce(
-        (p, v) => p * (1 + v / 100),
-        1,
-    );
+    const N = finalIncreaseMultiplier(s) * (1 + eventBuff("finalDamage") / 100);
     const ergStaff = isStaff && s.erg50 ? 0.1 : 0;
     const intermediate = weapon.intermediate ?? 0;
 
@@ -686,19 +657,18 @@ export function calculateMagicAttack(s: MagicSettings): number {
     let atk = Math.floor(constAtk + (s.panelMagicAttack - constAtk + s.extraMagicAttack + (s.arcaneGlove ? 100 : 0) + calculateMagicSunMoon(s).magicAttack + sumEventBuffs(s.eventBuffs, "magicAttack")) * coeff);
     atk = Math.floor(atk * (1 + (s.vivacePercent / 100) * coeff));
     // 要害貫通無法與狀態支援的增加效果同時套用
-    atk = Math.floor(atk * (1 + (s.statusSupport && !s.independent.vitalPiercePercent ? 0.12 : 0) * coeff));
+    atk = Math.floor(atk * (1 + (s.statusSupport && !s.finalIncreaseDamage.fatalPierceActive ? 0.12 : 0) * coeff));
     return Math.floor(atk * (1 + (s.strengthGather ? 0.15 : 0) * coeff));
 }
 
 export function calculateCritRatePercent(s: MagicSettings): number {
-    return Math.min(100, s.crit.panelRatePercent + (s.crit.barrier ? 1 : 0) + sumEventBuffs(s.eventBuffs, "criticalRate"));
+    return Math.min(100, critRatePercent(s) + sumEventBuffs(s.eventBuffs, "criticalRate"));
 }
 
-/** 暴擊傷害％（含基礎 100%）= 260（100 + 暴擊 150 + 評價 10）+ 各項加成 */
+/** 暴擊傷害％（含基礎 100% 與活動 Buff） */
 export function calculateCritDamagePercent(s: MagicSettings): number {
-    const cd = s.critDamage;
     const reform = SPECIAL_REFORM_OPTIONS.find((o) => o.id === s.specialReform) ?? SPECIAL_REFORM_OPTIONS[0];
-    return 260 + (cd.spiritWeapon ? 15 : 0) + cd.sets + cd.dollBag + cd.holyWater + cd.farm + cd.totem + cd.other + reform.crit + sumEventBuffs(s.eventBuffs, "criticalDamage");
+    return critDamagePercent(s, reform.crit) + sumEventBuffs(s.eventBuffs, "criticalDamage");
 }
 
 /** K 階級額外 = 武器評價：魔杖 = 主手 + 副手魔法書；法杖 = 主手評價兩倍（已含在 grade） */
@@ -744,6 +714,130 @@ export function calculateTotalOutput(s: MagicSettings): number {
     return calculateMagic(s, "expected").skills.reduce((sum, sk) => sum + (sk.locked ? 0 : sk.damage * (s.usage[sk.id] ?? 0)), 0);
 }
 
+/** 依存檔換算，但技能使用次數與破防目標用目前的，裝備比較才有相同基準 */
+export function calculatePresetOutput(data: unknown, current: Pick<MagicSettings, "usage" | "armorBreak">) {
+    const s = { ...mergeSettings(data), usage: current.usage, armorBreak: current.armorBreak };
+    return { skills: calculateMagic(s, "expected").skills, total: calculateTotalOutput(s) };
+}
+
+
+/**
+ * 傷害效益：在目前設定上把各項加 1 單位，量總輸出增幅，換算成面板魔攻。
+ * 開關只列目前沒開的，量整組切換後的淨值（要害貫通會失去狀態支援、換稱號會失去原稱號），所以可能是負的。
+ */
+export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
+    const base = calculateTotalOutput(s);
+    if (base <= 0) return [];
+    type Tweak = (c: MagicSettings) => void;
+    /** sampleUnits：tweak 一次加了幾單位，除回 1 單位（最終魔攻逐步捨去小數，只加 1 單位會忽大忽小） */
+    type Item = { id: string; group: string; label: string; unit: string; can: boolean; tweak: Tweak; sampleUnits?: number };
+    const gain = ({ tweak, sampleUnits = 1 }: Pick<Item, "tweak" | "sampleUnits">) => {
+        const c = mergeSettings(JSON.parse(JSON.stringify(s)));
+        tweak(c);
+        return (calculateTotalOutput(c) / base - 1) / sampleUnits;
+    };
+    const toggle = (id: string, group: string, label: string, on: boolean, tweak: Tweak): Item => ({ id, group, label, unit: EFFICIENCY_TOGGLE_UNIT, can: !on, tweak });
+    const buff = (id: MagicEventBuffStat, group: string, label: string, can = true): Item => ({
+        id,
+        group,
+        label,
+        unit: "+1%",
+        can,
+        tweak: (c) => c.eventBuffs.push({ stat: id, value: 1, active: true }),
+    });
+    const isSoulWeapon = s.weaponId.startsWith("soul_");
+    const circleCount = MAGIC_CIRCLE_OPTIONS.filter((m) => s.magicCircles[m.key] > 0).length;
+    const magicAttack: Item = { id: "magicAttack", group: "魔攻", label: "面板魔攻", unit: "+1", can: true, tweak: (c) => (c.panelMagicAttack += 100), sampleUnits: 100 };
+    const items: Item[] = [
+        magicAttack,
+        { id: "vivace", group: "魔攻", label: "活潑板魔法攻擊", unit: "+1%", can: true, tweak: (c) => (c.vivacePercent += 10), sampleUnits: 10 },
+        toggle("arcaneGlove", "魔攻", "秘術手套（魔攻 +100，面板沒穿時）", s.arcaneGlove, (c) => (c.arcaneGlove = true)),
+        toggle("potion", "魔攻", "魔法攻擊力增加藥水（×1.2）", s.magAtkPotion, (c) => (c.magAtkPotion = true)),
+        toggle("status", "魔攻", "狀態支援（+12%）", s.statusSupport, (c) => (c.statusSupport = true)),
+        toggle("gather", "魔攻", "力量團聚（+15%）", s.strengthGather, (c) => (c.strengthGather = true)),
+        buff("criticalRate", "暴擊", "暴擊率上限", calculateCritRatePercent(s) < 100),
+        buff("criticalDamage", "暴擊", "暴擊傷害"),
+        toggle("critSpirit", "暴擊", "精靈武器（暴擊傷害 +15%）", s.criticalDamage.spiritWeaponCritActive, (c) => (c.criticalDamage.spiritWeaponCritActive = true)),
+        buff("extraDamage", "額外傷害", "通用額外傷害"),
+        buff("talentExtraDamage", "額外傷害", "才能額外傷害"),
+        buff("arcaneExtraDamage", "額外傷害", "秘法額外傷害"),
+        { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.arcaneExtraDamage.awakeningLevel < ARCANE_EXTRA_LIMITS.awakeningLevel, tweak: (c) => (c.arcaneExtraDamage.awakeningLevel += 1) },
+        buff("finalDamage", "額外傷害", "獨立加成"),
+        { id: "darkErg", group: "武器", label: "黑暗聚能", unit: "+1 級", can: s.darkErgLevel < DARK_ERG_MAX_LEVEL, tweak: (c) => (c.darkErgLevel += 1) },
+        { id: "pierce", group: "武器", label: "穿刺等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
+        toggle("erg50", "武器", "聚能 S50", s.erg50, (c) => (c.erg50 = true)),
+        ...SPECIAL_REFORM_OPTIONS.filter((o) => o.id !== "none" && (!o.soulOnly || isSoulWeapon)).map((o) =>
+            toggle(`reform-${o.id}`, "武器", `特殊改造 ${o.label}（取代目前）`, s.specialReform === o.id, (c) => (c.specialReform = o.id)),
+        ),
+        ...REFORGE_FIELDS.map((f): Item => ({ id: `reforge-${f.key}`, group: "細工", label: f.label, unit: "+1 級", can: s.reforge[f.key] < f.max, tweak: (c) => (c.reforge[f.key] += 1) })),
+        ...(["fire", "lightning", "ice"] as Element[]).map((el): Item => ({
+            id: `grant-${el}`,
+            group: "賦予",
+            label: `${GRANT_LABELS[el]}（精通${ELEMENT_LABELS[el]}魔法）`,
+            unit: "+1 級",
+            can: s.grants[el] < GRANT_MAX_LEVEL,
+            tweak: (c) => (c.grants[el] += 1),
+        })),
+        ...MAGIC_CIRCLE_OPTIONS.map((m): Item => ({
+            id: `circle-${m.key}`,
+            group: "魔法陣",
+            label: m.label,
+            unit: "+1 級",
+            can: s.magicCircles[m.key] > 0 ? s.magicCircles[m.key] < MAGIC_CIRCLE_MAX_LEVEL : circleCount < MAGIC_CIRCLE_LIMIT,
+            tweak: (c) => (c.magicCircles[m.key] += 1),
+        })),
+        ...(["dragonfire", "chainLightning"] as const).map((id): Item => ({
+            id: `relic-${id}`,
+            group: "秘法遺物",
+            label: SKILL_META.find((m) => m.id === id)!.label,
+            unit: "+1 級",
+            can: s.relic[id] < RELIC_MAX_LEVEL,
+            tweak: (c) => (c.relic[id] += 1),
+        })),
+        ...OGHAM_FIELDS.map((f): Item => ({
+            id: `ogham-${f.key}`,
+            group: "符文詞條（一條滿級）",
+            label: f.label,
+            unit: `+${f.full}%`,
+            can: s.oghamPercent[f.key] + f.full <= f.full * OGHAM_MAX_LINES,
+            tweak: (c) => (c.oghamPercent[f.key] += f.full),
+        })),
+        ...OGHAM_COMBO_OPTIONS.filter((o) => o.id !== "none").map((o) =>
+            toggle(`combo-${o.id}`, "符文組合", `${o.label.split("（")[0]}（${s.oghamCombo.points} 點）`, s.oghamCombo.id === o.id, (c) => (c.oghamCombo.id = o.id)),
+        ),
+        ...PRIMARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title1-${o.id}`, "第一稱號（取代目前）", o.label, s.primaryTitle === o.id, (c) => (c.primaryTitle = o.id))),
+        ...SECONDARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title2-${o.id}`, "第二稱號（取代目前）", o.label, s.secondaryTitle === o.id, (c) => (c.secondaryTitle = o.id))),
+        ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, getEquipSet(s.extraDamage) === o.id, (c) => (c.extraDamage = withEquipSet(c.extraDamage, o.id)))),
+        toggle("set-fire", "套裝效果", "火焰強化（+15%）", s.sets.fireEnhance, (c) => (c.sets.fireEnhance = true)),
+        toggle("set-element", "套裝效果", "精通屬性魔法傷害（火／雷／冰各 +15%）", s.sets.elementMastery, (c) => (c.sets.elementMastery = true)),
+        toggle("set-rosemary", "套裝效果", "迷迭香手套（精通冰魔法 +15%）", s.sets.rosemaryGlove, (c) => (c.sets.rosemaryGlove = true)),
+        toggle("set-combo", "套裝效果", "連續攻擊發動機率 6%", s.finalIncreaseDamage.comboStrikeChanceSetActive, (c) => (c.finalIncreaseDamage.comboStrikeChanceSetActive = true)),
+        toggle("weaponMastery", "其他開關", "精通魔法武器（精通箭系魔法 +150%）", s.magicWeaponMastery, (c) => (c.magicWeaponMastery = true)),
+        toggle("comboStrike", "其他開關", "特性：連續攻擊", s.finalIncreaseDamage.comboStrikeActive, (c) => (c.finalIncreaseDamage.comboStrikeActive = true)),
+        toggle("vital", "其他開關", `要害貫通（+${fatalPiercePercent(s)}%、穿刺 +1，狀態支援失效）`, s.finalIncreaseDamage.fatalPierceActive, (c) => (c.finalIncreaseDamage.fatalPierceActive = true)),
+        toggle("glow", "其他開關", "達可達的強力威光（+5%）", s.finalIncreaseDamage.dakotaGlowActive, (c) => (c.finalIncreaseDamage.dakotaGlowActive = true)),
+        toggle("sense", "其他開關", "感應藥水（+3%）", s.finalIncreaseDamage.masterAbrasiveActive, (c) => (c.finalIncreaseDamage.masterAbrasiveActive = true)),
+        toggle("combatService", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.finalIncreaseDamage.combatServiceBuffActive, (c) => (c.finalIncreaseDamage.combatServiceBuffActive = true)),
+        toggle("spiritCol1", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", s.extraDamage.spiritWeaknessActive, (c) => (c.extraDamage.spiritWeaknessActive = true)),
+        toggle("spiritCol2", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", s.extraDamage.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true)),
+        toggle("materialize", "其他開關", "精靈武器 實體化＋強化（才能額外共 +25%）", s.extraDamage.spiritTransformActive && s.extraDamage.spiritTransformEnhanceActive, (c) => Object.assign(c.extraDamage, { spiritTransformActive: true, spiritTransformEnhanceActive: true })),
+        toggle("blueMoon", "其他開關", "拉狄卡的氣息（人類藍月亮，才能額外 +5%）", s.extraDamage.radicaActive, (c) => (c.extraDamage.radicaActive = true)),
+        toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
+        toggle("chant", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.extraDamage.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true)),
+        toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),
+        toggle("rain", "其他開關", "雷雨（+20%）", s.rain, (c) => (c.rain = true)),
+        toggle("iceRange", "其他開關", "冰刃爆發範圍 20 級", s.iceSpearRange20, (c) => (c.iceSpearRange20 = true)),
+    ];
+    const attackGain = gain(magicAttack);
+    return items
+        .filter((it) => it.can)
+        .map((it) => {
+            const delta = gain(it);
+            return { id: it.id, group: it.group, label: it.label, unit: it.unit, gain: delta, equivalent: attackGain > 0 ? delta / attackGain : 0 };
+        })
+        .filter((r) => Math.abs(r.gain) > 1e-9);
+}
+
 // ── A／B 取捨曲線圖 ──
 const buffedBy = (s: MagicSettings, stat: MagicEventBuffStat, value: number): MagicSettings => ({ ...s, eventBuffs: [...s.eventBuffs, { stat, value, active: true }] });
 
@@ -768,7 +862,8 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         if (reforge) return { ...s, reforge: { ...s.reforge, [reforge.key]: s.reforge[reforge.key] + amount } };
         return buffedBy(s, stat as MagicEventBuffStat, amount);
     },
-    withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
+    withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
+    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
     total: calculateTotalOutput,
     ready: (s) => s.panelMagicAttack > 0,
     emptyHint: "請先在「技能使用次數」分頁填次數。",

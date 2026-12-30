@@ -48,6 +48,6 @@
     "@rollup/rollup-linux-x64-gnu": "^4.34.9"
   },
   "volta": {
-    "node": "20.19.5"
+    "node": "22.23.2"
   }
 }

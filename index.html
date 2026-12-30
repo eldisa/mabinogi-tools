@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
+        <!-- 登入回來的 token 要在 Google Analytics 載入前移出網址，由 AuthCallback.vue 讀取 -->
+        <script>
+            if (location.hash.startsWith("#/auth/callback?")) {
+                sessionStorage.setItem("auth_callback", location.hash.split("?")[1]);
+                history.replaceState(null, "", "#/auth/callback");
+            }
+        </script>
         <!-- Google tag (gtag.js) -->
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-6FXXEPNED6"></script>
         <script>

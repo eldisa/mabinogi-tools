@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch } from "vue";
-import { ElMessageBox } from "element-plus";
 import {
     ELEMENTS,
     ELEMENT_LABELS,
@@ -14,7 +13,6 @@ import {
     normalizeOghamSlots,
     calculateOghamTotals,
     calculateOghamEfficiency,
-    EFFICIENCY_TOGGLE_UNIT,
     MAGIC_CIRCLE_FIELDS,
     MAGIC_CIRCLE_MAX_LEVEL,
     OGHAM_COMBOS,
@@ -28,7 +26,7 @@ import {
     RELIC_DESC,
     HAMSTER_ALCH_DAMAGE,
     CYLINDER_REFORM_R_STAGES,
-    CRITICAL_DAMAGE_SET_BONUS,
+    SECONDARY_TITLE_OPTIONS,
     cylinderReformRCrit,
     calculateTalentExtraPercent,
     calculateArcaneExtraPercent,
@@ -38,8 +36,6 @@ import {
     createDefaultSettings,
     ALCHEMY_EVENT_BUFF_STATS,
     ALCHEMY_TRADEOFF,
-    calculateAlchemySetExtraPercent,
-    alchemyVitalPiercePercent,
     alchemyPierceLevel,
     mergeSettings,
     calculateAlchemy,
@@ -55,20 +51,25 @@ import {
     DARK_CONDENSATION_MAX_LEVEL,
     DARK_CONDENSATION_PER_LEVEL,
     WEAPON_EXTRA_OPTIONS,
-    VITAL_PIERCE_PERCENT,
-    VITAL_PIERCE_ENHANCED_PERCENT,
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
-import { arcaneAwakeningPercent, ARCANA_AWAKENING_MAX_LEVEL, comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import { useArmorBreakResult } from "../composables/useArmorBreakResult";
+import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
+import PresetPanel from "../components/PresetPanel.vue";
+import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import ShareSettings from "../components/ShareSettings.vue";
+import EfficiencyTable from "../components/EfficiencyTable.vue";
+import SetupCompareTable from "../components/SetupCompareTable.vue";
+import SkillUsageTable from "../components/SkillUsageTable.vue";
+import { fmtGain, fmtInt } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
 const settings = reactive<AlchemySettings>(createDefaultSettings());
-const comboStats = computed(() => comboStrikeStats(settings.comboStrike.chanceSet, settings.equipSet === "outdoor"));
 const ARCANE_IDS: ArcaneId[] = ["spiral", "chemical", "nightmare"];
 const ARCANE_LABELS: Record<ArcaneId, string> = { spiral: "地裂螺旋", chemical: "化學狂歡", nightmare: "召喚噩夢" };
 const RELIC_NOTES: Record<ArcaneId, string> = {
@@ -142,18 +143,7 @@ watch(
 );
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
-type ArmorBreakResult = { protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critDamagePercent: number };
-// 讀取存檔會蓋掉 settings.armorBreak，留一份面板最新結果，讀檔後再套回去（面板畫面才是目前的破防組合）
-let latestArmorBreak: ArmorBreakResult | null = null;
-function onArmorBreakResult(r: ArmorBreakResult) {
-    latestArmorBreak = r;
-    Object.assign(settings.armorBreak, {
-        protBeforePierce: r.protBeforePierce,
-        pierceResist: r.pierceResist,
-        damageTakenPercent: r.damageTakenPercent,
-        critExtraPercent: r.critDamagePercent, // 面板欄位名沿用：其實是暴擊時通用額外傷害（銳利目光）
-    });
-}
+const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
 
 // ── 計算 ──
 const calcResult = computed(() => calculateAlchemy(settings));
@@ -161,12 +151,6 @@ const cardSkills = computed(() => calculateAlchemy(settings, critDisplayMode.val
 const totalOutput = computed(() => calculateTotalOutput(settings));
 const catalystPercent = computed(() => (calculateCatalyst(settings, calculateAlchDamage(settings).average) * 100).toFixed(1));
 const hasAnyUsage = computed(() => SKILL_META.some((s) => settings.usage[s.id] > 0));
-const usageRows = computed(() =>
-    calcResult.value.skills.map((sk) => {
-        const subtotal = sk.damage * (settings.usage[sk.id] ?? 0);
-        return { ...sk, subtotal, share: totalOutput.value > 0 ? (subtotal / totalOutput.value) * 100 : 0 };
-    }),
-);
 const expandedSkillIds = ref<string[]>([]);
 function toggleExpanded(id: string) {
     const i = expandedSkillIds.value.indexOf(id);
@@ -174,7 +158,6 @@ function toggleExpanded(id: string) {
     else expandedSkillIds.value.push(id);
 }
 
-const fmtInt = (n: number): string => Math.round(n).toLocaleString("zh-Hant");
 const fmtRatio = (n: number): string => String(Math.round(n * 100) / 100);
 const fmtPct = (ratio: number): string => `${fmtRatio(ratio * 100)}%`;
 const fmtMultiplier = (n: number): string => `×${n.toFixed(4)}`;
@@ -199,71 +182,21 @@ function onWeaponSelect(k: WeaponSlot, v: number | "custom") {
 // ═══════════════════════════════════════════════════════
 //  儲存 / 讀取（本機）＋ 自動存檔
 // ═══════════════════════════════════════════════════════
-const PRESET_KEY = "alchemy_calc_presets_v2";
 const AUTOSAVE_KEY = "alchemy_calc_autosave_v2";
-interface AlchemyPreset {
-    name: string;
-    timestamp: number;
-    data: AlchemySettings;
-}
-const storedPresets = readJson<AlchemyPreset[]>(PRESET_KEY);
-const presets = ref<AlchemyPreset[]>(Array.isArray(storedPresets) ? storedPresets : []);
-const newPresetName = ref("");
-const showPresetPanel = ref(false);
-const loadedPresetTimestamp = ref<number | null>(null);
-const loadedPreset = computed(() => presets.value.find((p) => p.timestamp === loadedPresetTimestamp.value) ?? null);
-const persistPresets = () => writeJson(PRESET_KEY, presets.value);
 
 function applyLoadedSettings(data: unknown) {
     Object.assign(settings, mergeSettings(data));
-    if (latestArmorBreak) onArmorBreakResult(latestArmorBreak);
+    reapplyArmorBreak();
 }
-function saveAsNewPreset() {
-    const timestamp = Date.now();
-    presets.value.push({ name: newPresetName.value.trim() || `配置 ${presets.value.length + 1}`, timestamp, data: JSON.parse(JSON.stringify(settings)) });
-    newPresetName.value = "";
-    loadedPresetTimestamp.value = timestamp;
-    persistPresets();
+const presetStore = useCalculatorPresets<AlchemySettings>("alchemy_calc_presets_v2", "alchemy_calc_presets", settings, applyLoadedSettings);
+const { presets, loadedTimestamp } = presetStore;
+function importShared(data: unknown) {
+    applyLoadedSettings(data);
+    loadedTimestamp.value = null;
 }
-async function savePreset() {
-    const target = loadedPreset.value;
-    if (!target) return saveAsNewPreset();
-    try {
-        await ElMessageBox.confirm(`目前讀取的是「${target.name}」，要更新這個存檔，還是另存新檔？`, "儲存", {
-            confirmButtonText: "更新此存檔",
-            cancelButtonText: "另存新檔",
-            distinguishCancelAndClose: true,
-            type: "info",
-        });
-        target.data = JSON.parse(JSON.stringify(settings));
-        target.timestamp = Date.now();
-        loadedPresetTimestamp.value = target.timestamp;
-        persistPresets();
-    } catch (action) {
-        if (action === "cancel") saveAsNewPreset();
-    }
-}
-function loadPreset(idx: number) {
-    const p = presets.value[idx];
-    if (!p) return;
-    applyLoadedSettings(p.data);
-    loadedPresetTimestamp.value = p.timestamp;
-}
-function deletePreset(idx: number) {
-    if (presets.value[idx]?.timestamp === loadedPresetTimestamp.value) loadedPresetTimestamp.value = null;
-    presets.value.splice(idx, 1);
-    persistPresets();
-}
-function renamePreset(idx: number, name: string) {
-    const p = presets.value[idx];
-    if (!p) return;
-    p.name = name.trim() || p.name;
-    persistPresets();
-}
-const fmtDate = (ts: number) => new Date(ts).toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 function resetAll() {
     applyLoadedSettings(createDefaultSettings());
-    loadedPresetTimestamp.value = null;
+    loadedTimestamp.value = null;
 }
 
 const autosaved = readJson<unknown>(AUTOSAVE_KEY);
@@ -279,34 +212,16 @@ watch(
 );
 
 // ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定），技能使用次數一律用目前分頁的次數 ──
-const comparisonSlots = reactive<{ idx: number | null }[]>([{ idx: null }, { idx: null }, { idx: null }]);
-const comparisonResults = computed(() =>
-    comparisonSlots.map((slot) => {
-        const p = slot.idx === null ? null : presets.value[slot.idx];
-        return { name: p ? p.name : "目前設定", ...calculatePresetOutput(p ? p.data : settings, settings.usage) };
+const comparisonPicks = usePresetPicks(presets);
+const comparisonColumns = computed(() =>
+    comparisonPicks.value.map((p) => {
+        const { skills, total } = calculatePresetOutput(p ? p.data : settings, settings.usage);
+        return { name: p ? p.name : "目前設定", damages: skills.map((x) => x.damage), total: hasAnyUsage.value ? total : null };
     }),
 );
-const bestOf = (values: number[]) => Math.max(...values);
 
 // ── 傷害效益 ──
 const efficiencyRows = computed(() => (hasAnyUsage.value ? calculateEfficiency(settings) : []));
-const efficiencySortByGain = ref(false);
-const efficiencyTopN = ref(0);
-const efficiencyGroups = computed(() => {
-    if (efficiencySortByGain.value) {
-        const sorted = [...efficiencyRows.value].sort((a, b) => b.delta - a.delta);
-        return [{ label: "依總輸出增幅排序", rows: efficiencyTopN.value ? sorted.slice(0, efficiencyTopN.value) : sorted }];
-    }
-    const groups: { label: string; rows: typeof efficiencyRows.value }[] = [];
-    for (const r of efficiencyRows.value) {
-        const g = groups.find((x) => x.label === r.group);
-        if (g) g.rows.push(r);
-        else groups.push({ label: r.group, rows: [r] });
-    }
-    return groups;
-});
-
-const fmtGain = (delta: number) => `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(3)}%`;
 const OGHAM_SORT_COLUMNS = [
     { key: "levelDelta", alch: "levelAlch", label: "再加 1 級" },
     { key: "maxDelta", alch: "maxAlch", label: "一條滿級" },
@@ -325,7 +240,7 @@ const RESULT_DETAILS: Record<string, string> = {
     crit: "暴擊 = 本次傷害 + 最大傷害 × (150% + 暴擊傷害加成)，這裡一律以最大傷害計算，所以暴擊時 = 最大傷害 × (250% + 加成)。期望值 = 沒暴擊 + (暴擊 − 沒暴擊) × 暴擊率。",
     talentExtra: "才能技能：(1 + 武器額外) × (1 + 通用額外 + 才能額外)，武器額外 = 主手 + 副手，獨立乘算（2026-10-25 實測，和物理公式一致）。",
     arcaneExtra: "秘法技能：才能部分先 × (1 + 才能額外) × 黑暗聚能，整體再 × (1 + 武器額外) × (1 + 通用額外 + 秘法額外)。秘法部分沒有平均加成。",
-    independent: "優質戰鬥服務 1%、感應藥水 3%、其他獨立加成，各自獨立相乘。",
+    independent: "戰鬥服務 1%（VIP 已包含）、威光 5%、感應藥水 3%、其他獨立加成，各自獨立相乘。",
     totalOutput: "總輸出 = Σ（每個技能單次傷害期望值 × 使用次數），在「技能使用次數」分頁設定。",
 };
 </script>
@@ -340,41 +255,12 @@ const RESULT_DETAILS: Record<string, string> = {
         <div class="sim-layout">
             <!-- ════════ 左側 — 設定 ════════ -->
             <div class="form-panel">
-                <el-card class="preset-card">
-                    <div
-                        class="preset-head"
-                        :class="{ open: showPresetPanel }"
-                        role="button"
-                        tabindex="0"
-                        :aria-expanded="showPresetPanel"
-                        @click="showPresetPanel = !showPresetPanel"
-                        @keyup.enter="showPresetPanel = !showPresetPanel"
-                    >
-                        <span class="preset-head-title">💾 儲存 / 讀取</span>
-                        <span class="preset-head-count">{{ presets.length }} 套</span>
-                        <span v-if="loadedPreset" class="preset-loaded">目前讀取：{{ loadedPreset.name }}</span>
-                        <span class="preset-head-chevron" :style="{ transform: showPresetPanel ? 'rotate(180deg)' : 'rotate(0deg)' }">▼</span>
-                    </div>
-                    <template v-if="showPresetPanel">
-                        <div class="preset-save-row">
-                            <el-input v-model="newPresetName" placeholder="配置名稱（留空自動命名）" size="small" clearable maxlength="40" @keyup.enter="savePreset" />
-                            <el-button type="primary" size="small" @click="savePreset">儲存目前設定</el-button>
-                        </div>
-                        <div v-if="presets.length === 0" class="preset-empty">尚無儲存配置</div>
-                        <div v-else class="preset-list">
-                            <div v-for="(preset, idx) in presets" :key="preset.timestamp" class="preset-item" :class="{ 'preset-item-loaded': preset.timestamp === loadedPresetTimestamp }">
-                                <el-input :model-value="preset.name" size="small" maxlength="40" class="preset-name-input" @change="(v: string) => renamePreset(idx, v)" />
-                                <span class="preset-date">{{ fmtDate(preset.timestamp) }}</span>
-                                <el-button size="small" plain @click="loadPreset(idx)">讀取</el-button>
-                                <el-button size="small" type="danger" plain aria-label="刪除" @click="deletePreset(idx)">✕</el-button>
-                            </div>
-                        </div>
-                    </template>
-                </el-card>
+                <PresetPanel :store="presetStore" />
 
                 <div class="quick-actions">
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
+                    <ShareSettings calc-id="alchemy" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「破防」分頁的選擇。" @import="importShared" />
                 </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="setting-tabs">
@@ -409,8 +295,8 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-input-number v-model="settings.attackBuff.battlefieldPercent" :min="0" :max="100" :step="0.01" :precision="2" size="small" class="field-select-sm" aria-label="活潑板 鍊金術傷害增加 %" />
                             </div>
                             <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.statusSupport" :disabled="settings.independent.vitalPierce" aria-label="狀態支援" />
-                                <span class="switch-label">狀態支援（+12%）{{ settings.independent.vitalPierce ? "：要害貫通開啟中，不生效" : "" }}</span>
+                                <el-checkbox v-model="settings.attackBuff.statusSupport" aria-label="狀態支援" />
+                                <span class="switch-label">狀態支援（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.strengthGather" aria-label="力量團聚" />
@@ -500,18 +386,17 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-hint">黑暗聚能獨立乘算，不和才能額外相加；秘法技能只乘借用的才能部分（2026-10-27～30 實測）。</div>
 
-                            <div class="field-section-label">套裝效果</div>
+                            <div class="field-section-label">稱號</div>
                             <div class="field-row">
-                                <label class="field-label">裝備套裝（擇一）</label>
-                                <el-radio-group v-model="settings.equipSet" size="small" aria-label="裝備套裝">
-                                    <el-radio-button v-for="o in EQUIP_SETS" :key="o.id" :value="o.id">{{ o.label }}</el-radio-button>
-                                </el-radio-group>
+                                <label class="field-label">第二稱號</label>
+                                <el-select v-model="settings.secondaryTitle" size="small" class="field-select-wide" aria-label="第二稱號">
+                                    <el-option v-for="o in SECONDARY_TITLE_OPTIONS" :key="o.id" :value="o.id" :label="o.label" />
+                                </el-select>
                             </div>
-                            <div v-if="settings.equipSet === 'sunMoon'" class="field-row">
-                                <label class="field-label">平均幾秒攻擊一次</label>
-                                <el-input-number v-model="settings.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select-sm" aria-label="日月效果平均幾秒攻擊一次" />
-                            </div>
-                            <div class="field-hint">暮光：通用額外 +5%；日月：只有日蝕的通用額外 +5% 影響鍊金（目前平均 +{{ fmtRatio(settings.equipSet === "sunMoon" ? calculateAlchemySetExtraPercent(settings) : 0) }}%）；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
+                            <div class="field-hint">這裡只計算水炮最大傷害（加進水炮倍率）。稱號的四屬性鍊金術傷害已含在面板；額外傷害 +1% 請填在「暴擊與額外傷害」分頁通用額外的「稱號」。</div>
+
+                            <div class="field-section-label">套裝效果</div>
+                            <div class="field-hint">暮光／日月／戶外、要害貫通與連續攻擊的套裝效果在「暴擊與額外傷害」分頁。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.sets.waterCannon" aria-label="水炮強化" />
                                 <span class="switch-label">水炮強化（克萊希達套裝，水炮 +15%）</span>
@@ -519,10 +404,6 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.sets.flamer" aria-label="火焰噴射強化" />
                                 <span class="switch-label">火焰噴射強化（克萊希達套裝，火焰噴射 +15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.sets.vitalPierce" aria-label="要害貫通強化" />
-                                <span class="switch-label">要害貫通強化（要害貫通 {{ VITAL_PIERCE_PERCENT }}% → {{ VITAL_PIERCE_ENHANCED_PERCENT }}%）</span>
                             </div>
 
                             <div class="field-section-label">精通效率細工（加進精通區）</div>
@@ -580,153 +461,38 @@ const RESULT_DETAILS: Record<string, string> = {
                     <!-- 暴擊與額外傷害 -->
                     <el-tab-pane label="暴擊與額外傷害" name="critextra">
                         <div class="tab-body">
-                            <div class="field-section-label">暴擊率</div>
-                            <div class="field-row">
-                                <label class="field-label">面板暴擊率 %</label>
-                                <el-input-number v-model="settings.crit.panelRatePercent" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" />
-                            </div>
-
-                            <div class="field-section-label">暴擊傷害（基礎 250%）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.grade" aria-label="戰鬥系一代宗師全取得" />
-                                <span class="switch-label">戰鬥系一代宗師全取得（+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.spiritWeapon" aria-label="精靈武器" />
-                                <span class="switch-label">精靈武器（+15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">武器特殊改造 R</label>
-                                <el-select v-model="settings.critDamage.reformR" size="small" class="field-select" aria-label="武器特殊改造 R">
-                                    <el-option :value="0" label="無" />
-                                    <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${cylinderReformRCrit(n)}%）`" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">暴擊傷害套裝</label>
-                                <el-select v-model="settings.critDamage.setTier" size="small" class="field-select" aria-label="暴擊傷害套裝">
-                                    <el-option value="none" label="無" />
-                                    <el-option value="tier4" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier4}%`" />
-                                    <el-option value="tier7" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier7}%`" />
-                                    <el-option value="tier10" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier10}%（整套暮光）`" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.totem" aria-label="艾爾班訓練所圖騰" />
-                                <span class="switch-label">艾爾班訓練所圖騰（+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">娃娃背包</label>
-                                <el-input-number v-model="settings.critDamage.dollBag" :min="0" :max="5" :precision="0" size="small" class="field-select-sm" aria-label="娃娃背包 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">農場模型</label>
-                                <el-input-number v-model="settings.critDamage.farm" :min="0" :max="17" :precision="0" size="small" class="field-select-sm" aria-label="農場模型 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">稱號</label>
-                                <el-input-number v-model="settings.critDamage.title" :min="0" :max="3" :precision="0" size="small" class="field-select-sm" aria-label="稱號 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">布里萊赫的硬幣</label>
-                                <el-input-number v-model="settings.critDamage.coin" :min="0" :max="10" :precision="0" size="small" class="field-select-sm" aria-label="布里萊赫的硬幣 暴擊傷害 %" />
-                                <span class="switch-label">暴擊傷害 1～10%，沒有填 0</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.critDamage.other" :min="0" :max="300" :precision="0" size="small" class="field-select-sm" aria-label="其他 暴擊傷害 %" />
-                            </div>
-                            <div class="field-hint">暴擊傷害合計：{{ fmtRatio(calcResult.critDamagePercent) }}%（基礎 250% 含暴擊 R1）</div>
-
-                            <div class="field-section-label">額外傷害 %</div>
-                            <div class="field-hint">武器額外（主手＋副手）在「裝備」分頁。</div>
-                            <div class="field-row">
-                                <label class="field-label">通用額外傷害</label>
-                                <el-input-number v-model="settings.extra.general" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="通用額外傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.catalyst" aria-label="觸媒效應" />
-                                <span class="switch-label">觸媒效應（自動加進通用額外：{{ catalystPercent }}%）</span>
-                            </div>
-                            <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。通用額外請填不含觸媒的值。</div>
-
-                            <div class="field-section-label">才能額外傷害（只算才能技能與秘法借用的才能部分）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.radica" aria-label="拉狄卡的氣息" />
-                                <span class="switch-label">拉狄卡的氣息（僅人類，+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.spiritWeakness" aria-label="精靈武器 弱點分析" />
-                                <span class="switch-label">精靈武器 弱點分析 5 級（目標有出血／暈眩／防保減少時，+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.spiritBerserk" aria-label="精靈武器 狂暴化" />
-                                <span class="switch-label">精靈武器 狂暴化 5 級（目標生命值 30% 以下時，+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.spiritTransform" aria-label="精靈武器 實體化" />
-                                <span class="switch-label">精靈武器 實體化（+10%）</span>
-                                <el-checkbox v-model="settings.talentSources.spiritTransformEnhance" :disabled="!settings.talentSources.spiritTransform" aria-label="實體化增益效果強化" />
-                                <span class="switch-label">增益效果強化 5 級（再 +15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.extra.talent" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="其他 才能額外傷害 %" />
-                            </div>
-                            <div class="field-hint">才能額外合計：+{{ fmtRatio(calculateTalentExtraPercent(settings)) }}%，和通用額外相加。</div>
-
-                            <div class="field-section-label">秘法額外傷害（只算秘法技能）</div>
-                            <div class="field-row">
-                                <label class="field-label">秘法覺醒等級</label>
-                                <el-input-number v-model="settings.awakeningLevel" :min="0" :max="ARCANA_AWAKENING_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" aria-label="秘法覺醒等級" />
-                                <span class="switch-label">被動：秘法額外傷害 +{{ fmtRatio(arcaneAwakeningPercent(settings.awakeningLevel)) }}%</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">布里萊赫的硬幣</label>
-                                <el-input-number v-model="settings.arcaneSources.coin" :min="0" :max="3" :step="0.15" :precision="2" size="small" class="field-select-sm" aria-label="布里萊赫的硬幣 秘法額外傷害 %" />
-                                <span class="switch-label">0.15～3%，沒有填 0</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.arcaneSources.crown" aria-label="不完美的空想王冠" />
-                                <span class="switch-label">不完美的空想王冠（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">月餅賦予接尾捲</label>
-                                <el-input-number v-model="settings.arcaneSources.mooncake" :min="0" :max="3" :precision="0" size="small" class="field-select-sm" aria-label="月餅賦予接尾捲 個數" />
-                                <span class="switch-label">每個 +1%，最多 3 個</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.extra.arcane" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="其他 秘法額外傷害 %" />
-                            </div>
-                            <div class="field-hint">秘法額外合計：+{{ fmtRatio(calculateArcaneExtraPercent(settings)) }}%，和通用額外相加。整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
-
-                            <div class="field-section-label">獨立加成（各自獨立相乘）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.comboStrike.active" aria-label="特性：連續攻擊" />
-                                <span class="switch-label">特性：連續攻擊（{{ comboStats.chance }}% 追加 {{ comboStats.damage }}%，+{{ comboStats.percent }}%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.comboStrike.chanceSet" aria-label="套裝效果：連續攻擊發動機率 6%" />
-                                <span class="switch-label">套裝效果：連續攻擊發動機率 5% → 6%</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.battleService" aria-label="優質戰鬥服務" />
-                                <span class="switch-label">優質戰鬥服務（+1%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.sensePotion" aria-label="名匠的感應藥水" />
-                                <span class="switch-label">名匠的感應藥水（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.vitalPierce" aria-label="要害貫通" />
-                                <span class="switch-label">要害貫通（+{{ alchemyVitalPiercePercent(settings) }}%{{ alchemyVitalPiercePercent(settings) === VITAL_PIERCE_ENHANCED_PERCENT ? "，含套裝強化" : "" }}，銳利等級 +1；無法與狀態支援並用）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.independent.otherPercent" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" aria-label="其他 獨立加成 %" />
-                                <span class="switch-label">活動道具 1% 等</span>
-                            </div>
+                            <CombatBonusFields
+                                :settings="settings"
+                                :totals="{
+                                    critRate: calcResult.critRatePercent,
+                                    critDamage: calcResult.critDamagePercent,
+                                    general: calcResult.generalExtra * 100,
+                                    talent: calculateTalentExtraPercent(settings),
+                                    arcane: calculateArcaneExtraPercent(settings),
+                                    final: calcResult.independent,
+                                }"
+                                :hymn="{ label: '活潑板', percent: settings.attackBuff.battlefieldPercent }"
+                                abrasive-label="名匠的感應藥水"
+                                sun-moon-note="日月只有日蝕的通用額外影響鍊金。"
+                            >
+                                <template #crit>
+                                    <div class="field-row">
+                                        <label class="field-label">武器特殊改造 R</label>
+                                        <el-select v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" class="field-select" aria-label="武器特殊改造 R">
+                                            <el-option :value="0" label="無" />
+                                            <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${cylinderReformRCrit(n)}%）`" />
+                                        </el-select>
+                                    </div>
+                                </template>
+                                <template #general>
+                                    <div class="field-hint">武器額外（主手＋副手）在「裝備」分頁。整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
+                                    <div class="field-row">
+                                        <el-checkbox v-model="settings.catalyst" aria-label="觸媒效應" />
+                                        <span class="switch-label">觸媒效應（自動加進通用額外：{{ catalystPercent }}%）</span>
+                                    </div>
+                                    <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。下面請填不含觸媒的值。</div>
+                                </template>
+                            </CombatBonusFields>
                         </div>
                     </el-tab-pane>
 
@@ -855,43 +621,7 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各技能使用次數（單次傷害為期望值）</div>
-                            <div class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>技能</th>
-                                            <th>單次傷害</th>
-                                            <th>使用次數</th>
-                                            <th>小計</th>
-                                            <th>占比</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="row in usageRows" :key="row.id">
-                                            <td class="equip-slot-label">
-                                                <img v-if="row.imageId" width="20" height="20" :src="getSkillIcon(row.imageId)" alt="" class="skill-icon-inline" />
-                                                {{ row.label }}
-                                            </td>
-                                            <td>{{ fmtInt(row.damage) }}</td>
-                                            <td>
-                                                <el-input-number
-                                                    v-model="settings.usage[row.id]"
-                                                    :min="0"
-                                                    :max="99999"
-                                                    :precision="0"
-                                                    :controls="false"
-                                                    size="small"
-                                                    class="equip-input"
-                                                    :aria-label="`${row.label} 使用次數`"
-                                                />
-                                            </td>
-                                            <td>{{ fmtInt(row.subtotal) }}</td>
-                                            <td>{{ fmtRatio(row.share) }}%</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="field-hint">總輸出 ＝ Σ（單次傷害 × 使用次數）。</div>
+                            <SkillUsageTable :skills="calcResult.skills" :counts="settings.usage" :max="99999" :precision="0" />
                         </div>
                     </el-tab-pane>
 
@@ -900,43 +630,13 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="field-section-label">最多 3 欄，各選一個存檔比較（未選＝目前設定）；技能使用次數一律用「技能使用次數」分頁目前的值</div>
                             <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
-                            <div v-for="(slot, idx) in comparisonSlots" :key="idx" class="field-row">
+                            <div v-for="(_, idx) in comparisonPicks" :key="idx" class="field-row">
                                 <label class="field-label">配置 {{ idx + 1 }}</label>
-                                <el-select v-model="slot.idx" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
-                                    <el-option v-for="(p, pIdx) in presets" :key="p.timestamp" :value="pIdx" :label="p.name" />
+                                <el-select v-model="comparisonPicks[idx]" value-key="timestamp" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
+                                    <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
                                 </el-select>
                             </div>
-                            <div class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>技能（期望值）</th>
-                                            <th v-for="(r, idx) in comparisonResults" :key="idx">{{ r.name }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="(meta, i) in SKILL_META" :key="meta.id">
-                                            <td class="equip-slot-label">
-                                                <img width="20" height="20" :src="getSkillIcon(meta.imageId)" alt="" class="skill-icon-inline" />
-                                                {{ meta.label }}
-                                            </td>
-                                            <td
-                                                v-for="(r, idx) in comparisonResults"
-                                                :key="idx"
-                                                :class="{ 'comparison-best': r.skills[i].damage === bestOf(comparisonResults.map((x) => x.skills[i].damage)) }"
-                                            >
-                                                {{ fmtInt(r.skills[i].damage) }}
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td class="equip-slot-label">總輸出（依技能使用次數）</td>
-                                            <td v-for="(r, idx) in comparisonResults" :key="idx" :class="{ 'comparison-best': hasAnyUsage && r.total === bestOf(comparisonResults.map((x) => x.total)) }">
-                                                <strong>{{ hasAnyUsage ? fmtInt(r.total) : "—" }}</strong>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                            <SetupCompareTable :skills="SKILL_META" :columns="comparisonColumns" />
                         </div>
                     </el-tab-pane>
 
@@ -946,40 +646,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各項加 1 單位，相當多少「四屬性面板鍊金術傷害」，以及總輸出增幅（依目前設定與技能使用次數）</div>
                             <div v-if="!hasAnyUsage" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <div v-if="hasAnyUsage" class="field-row">
-                                <el-checkbox v-model="efficiencySortByGain">依總輸出增幅由高到低排序</el-checkbox>
-                                <el-select v-if="efficiencySortByGain" v-model="efficiencyTopN" size="small" class="field-select-sm" aria-label="顯示幾名">
-                                    <el-option :value="0" label="全部" />
-                                    <el-option :value="5" label="前 5 名" />
-                                    <el-option :value="10" label="前 10 名" />
-                                </el-select>
-                            </div>
-                            <div v-if="hasAnyUsage" class="equip-table-wrap">
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>項目</th>
-                                            <th>單位</th>
-                                            <th>等同鍊金術傷害</th>
-                                            <th>總輸出增幅</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <template v-for="g in efficiencyGroups" :key="g.label">
-                                            <tr class="efficiency-group-row">
-                                                <td colspan="4">{{ g.label }}</td>
-                                            </tr>
-                                            <tr v-for="r in g.rows" :key="r.id">
-                                                <td class="equip-slot-label">{{ r.label }}</td>
-                                                <td>{{ r.unit }}</td>
-                                                <td>{{ fmtRatio(r.equivalentAlch) }}</td>
-                                                <td>{{ fmtGain(r.delta) }}</td>
-                                            </tr>
-                                        </template>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="field-hint">等同鍊金術傷害 = 該項的總輸出增幅 ÷ 四屬性面板鍊金術傷害各 +1 的增幅（面板值會再乘藥水、buff 係數）。單位為「{{ EFFICIENCY_TOGGLE_UNIT }}」的是目前沒開的項目，數值為整組切換後的淨值（可能為負），和每 1 級／1% 不能直接比。已開啟、已達上限或沒有影響的項目不列出。</div>
+                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同四屬性鍊金術傷害" />
 
                             <template v-if="oghamEfficiencyRows.length">
                                 <div class="field-section-label">歐甘詞條效益（在目前設定再加上去，相當多少四屬性面板鍊金術傷害）</div>
@@ -1209,84 +876,8 @@ const RESULT_DETAILS: Record<string, string> = {
 }
 .quick-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
-}
-
-/* ── 儲存 / 讀取 ── */
-.preset-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border: 1px solid var(--color-border-primary, #374151);
-    border-radius: 12px;
-}
-.preset-card :deep(.el-card__body) {
-    padding: 0.85rem 1rem;
-}
-.preset-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    cursor: pointer;
-    user-select: none;
-}
-.preset-head.open {
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.preset-head-title {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--color-text-secondary, #d1d5db);
-}
-.preset-head-count {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-.preset-loaded {
-    font-size: 0.72rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.preset-item-loaded {
-    outline: 1px solid var(--color-accent-hover, #fcd34d);
-}
-.preset-head-chevron {
-    margin-left: auto;
-    font-size: 0.8rem;
-    color: var(--color-text-muted, #9ca3af);
-    transition: transform 0.2s ease;
-}
-.preset-save-row {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-.preset-empty {
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    padding: 0.4rem 0;
-}
-.preset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-.preset-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 8px;
-    padding: 0.35rem 0.6rem;
-}
-.preset-name-input {
-    flex: 1;
-    min-width: 80px;
-}
-.preset-date {
-    font-size: 0.7rem;
-    color: var(--color-text-disabled, #6b7280);
-    white-space: nowrap;
-    flex-shrink: 0;
 }
 
 /* ── 設定分頁 ── */
@@ -1404,24 +995,6 @@ const RESULT_DETAILS: Record<string, string> = {
 .equip-slot-label {
     color: var(--color-text-secondary, #d1d5db);
     font-weight: 600;
-}
-.efficiency-group-row td {
-    padding-top: 0.7rem;
-    color: var(--color-accent-hover, #fcd34d);
-    font-weight: 600;
-    font-size: 0.78rem;
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-}
-.comparison-best {
-    background: rgba(251, 191, 36, 0.12);
-    color: var(--color-accent-hover, #fcd34d);
-    font-weight: 700;
-}
-.skill-icon-inline {
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 0.3rem;
-    border-radius: 4px;
 }
 .equip-input {
     width: 90px;

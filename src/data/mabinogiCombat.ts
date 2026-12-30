@@ -257,6 +257,8 @@ export interface CriticalDamageState {
     /** 聖水暴擊傷害加總%（8 部位），由呼叫端從裝備資料算好傳入 */
     holyWaterPercent: number;
     assassinOutfitActive: boolean;
+    /** 其他合計 */
+    otherPercent: number;
 }
 
 export function calculateCriticalDamagePercent(state: CriticalDamageState): number {
@@ -282,7 +284,8 @@ export function calculateCriticalDamagePercent(state: CriticalDamageState): numb
         state.brireheCoinPercent +
         state.classBonusPercent +
         state.holyWaterPercent +
-        assassinOutfit
+        assassinOutfit +
+        state.otherPercent
     );
 }
 
@@ -439,11 +442,13 @@ export function calculateSunMoonBonus(state: SunMoonState): {
 // ═══════════════════════════════════════════════════════
 
 export interface ExtraDamageState {
-    /** 武器額外傷害% + 盾牌單手武器額外傷害%，由呼叫端算好傳入 */
-    weaponExtraDamagePercent: number;
     titlePercent: number;
     totemPercent: number;
     farmModelPercent: number;
+    starBloomPercent: number;
+    masterCookingPercent: number;
+    /** 其他合計 */
+    otherPercent: number;
     /** 套裝效果（暮光套被動）0% 或 5% */
     setEffectActive: boolean;
     /** 其他算進額外傷害那一桶的來源%（例如武器特殊改造 S 的追加傷害），由呼叫端算好傳入 */
@@ -452,12 +457,7 @@ export interface ExtraDamageState {
 
 /** 額外傷害那一桶的加總%（稱號＋圖騰＋農場模型＋套裝效果＋其他來源，不含武器額外傷害） */
 export function calculateGeneralExtraPercent(state: ExtraDamageState): number {
-    return state.titlePercent + state.totemPercent + state.farmModelPercent + (state.setEffectActive ? 5 : 0) + (state.generalBonusPercent ?? 0);
-}
-
-/** 通用額外傷害 = (1+武器額外傷害) × (1+額外傷害)，回傳完整倍率（例如 1.61） */
-export function calculateGeneralExtraDamageMultiplier(state: ExtraDamageState): number {
-    return (1 + state.weaponExtraDamagePercent / 100) * (1 + calculateGeneralExtraPercent(state) / 100);
+    return state.titlePercent + state.totemPercent + state.farmModelPercent + state.starBloomPercent + state.masterCookingPercent + state.otherPercent + (state.setEffectActive ? TWILIGHT_EXTRA_PERCENT : 0) + (state.generalBonusPercent ?? 0);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -544,28 +544,6 @@ export function calculateFinalIncreaseDamageMultiplier(state: FinalIncreaseDamag
     );
 }
 
-// ═══════════════════════════════════════════════════════
-//  秘法額外傷害（先建資料，尚未接進最終公式）
-// ═══════════════════════════════════════════════════════
-
-export interface ArcaneExtraDamageState {
-    /** 不完美的空想王冠光環 3% */
-    imperfectCrownAuraActive: boolean;
-    /** 布里萊赫的硬幣 0.15~3% */
-    brireheCoinPercent: number;
-    /** 穆利亞斯的遺物 接尾賦予捲軸 1% × 0~3 個 */
-    muliasRelicCount: number;
-    /** 秘法覺醒等級 0~50（0 = 未覺醒），被動：每級 +0.1% 秘法額外傷害 */
-    awakeningLevel?: number;
-}
-
-export const ARCANA_AWAKENING_MAX_LEVEL = 50;
-export const ARCANA_AWAKENING_EXTRA_PER_LEVEL = 0.1;
-/** 秘法覺醒等級被動：秘法額外傷害% = 等級 × 0.1（1～50 級） */
-export function arcaneAwakeningPercent(level: number | undefined): number {
-    return Math.min(ARCANA_AWAKENING_MAX_LEVEL, Math.max(0, level ?? 0)) * ARCANA_AWAKENING_EXTRA_PER_LEVEL;
-}
-
 // ── 全職業通用：裝備套裝（暮光／日月／戶外擇一）與特性 ──
 export type EquipSet = "none" | "twilight" | "sunMoon" | "outdoor";
 export const EQUIP_SETS: { id: EquipSet; label: string }[] = [
@@ -581,14 +559,6 @@ export function comboStrikeStats(chanceSet: boolean, outdoor: boolean): { chance
     const chance = chanceSet ? 6 : 5;
     const damage = outdoor ? 230 : 200;
     return { chance, damage, percent: (chance * damage) / 100 };
-}
-
-export function calculateArcaneExtraDamagePercent(state: ArcaneExtraDamageState): number {
-    const crown = state.imperfectCrownAuraActive ? 3 : 0;
-    const brirehe = state.brireheCoinPercent;
-    const mulias = state.muliasRelicCount * 1;
-    const awakening = arcaneAwakeningPercent(state.awakeningLevel);
-    return crown + brirehe + mulias + awakening;
 }
 
 // ═══════════════════════════════════════════════════════
@@ -619,7 +589,7 @@ export function calculateTalentSkillTargetDamage(input: TalentSkillTargetDamageI
 }
 
 export interface TalentSkillDamageInput extends TalentSkillTargetDamageInput {
-    /** (1+通用額外傷害) 的完整倍率，見 calculateGeneralExtraDamageMultiplier */
+    /** (1+通用額外傷害) 的完整倍率（含武器額外傷害） */
     generalExtraDamageMultiplier: number;
     /**
      * 才能額外傷害是併入「額外傷害那一桶」(1+一般額外+才能額外)，所以加進去的 % 要乘上桶外的倍率（(1+武器額外)×其他桶外乘區）；

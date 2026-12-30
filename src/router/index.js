@@ -245,9 +245,9 @@ const routes = [
             component: TradeCalculator,
         },
         {
+            // 物價頁暫時隱藏，恢復時改回 name: '物價', component: PriceCheck
             path: '/price-check',
-            name: '物價',
-            component: PriceCheck,
+            redirect: '/',
         },
         {
             path: '/settings',

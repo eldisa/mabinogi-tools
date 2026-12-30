@@ -95,6 +95,7 @@ function onPointer(event: PointerEvent) {
             <div class="sc-muted">
                 縱軸是比「沒穿套裝」多的總輸出，其他設定維持目前值，和目前穿哪套無關。日月假設開場沒有任何狀態，之後依設定的攻擊間隔觸發；副本越短，日蝕覆蓋率越低。{{ model.setNote ?? "只切換套裝本身，其他裝備效果（暴擊傷害套裝、整套暮光 +10% 等）都沿用目前設定，實際換裝會一起變動時請另外調整。" }}
             </div>
+            <div v-if="model.withoutVitalPierce(settings)" class="sc-muted">要害貫通以開場發動計算：持續 3 分鐘，冷卻 10 分鐘後再發動；沒有生效的時間，有勾選狀態支援就改算狀態支援。</div>
         </template>
     </div>
 </template>

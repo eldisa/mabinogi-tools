@@ -16,6 +16,15 @@ export function getOAuthLoginUrl(provider: OAuthProvider): string {
     return `${API_BASE}/auth/${provider}?redirect=${redirect}`;
 }
 
+/** 刪除帳號與所有雲端資料（無法復原） */
+export async function deleteAccount(token: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/me`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+}
+
 /** 用 token 換取目前使用者資料，401 回傳 null（視為未登入） */
 export async function fetchMe(token: string): Promise<AuthUser | null> {
     const res = await fetch(`${API_BASE}/auth/me`, {

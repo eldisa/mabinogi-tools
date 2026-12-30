@@ -92,6 +92,12 @@ function logout() {
                     >
                         使用 Discord 登入
                     </button>
+                    <button
+                        @click="router.push('/settings'); closeMenu()"
+                        class="w-full text-left px-4 py-2 text-xs text-gray-400 hover:bg-gray-700 transition-colors border-t border-gray-700"
+                    >
+                        隱私說明
+                    </button>
                 </template>
                 <template v-else>
                     <button

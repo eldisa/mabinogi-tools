@@ -9,6 +9,7 @@ import { oghamReforgeEquiv } from "../data/oghamReforgeEquiv";
 import OghamRuneLookup from "../components/OghamRuneLookup.vue";
 import RuneLangSelect from "../components/RuneLangSelect.vue";
 import { runeLangs, runeNamesOf } from "../composables/useRuneLang";
+import { useAccountSync } from "../composables/useAccountSync";
 
 const baseUrl = import.meta.env.BASE_URL;
 const imgUrl = (p?: string | null) => (p ? baseUrl + p : "");
@@ -29,13 +30,20 @@ const savedId = (() => {
     }
 })();
 const selectedId = ref(oghamArcanas.some((a) => a.id === savedId) ? savedId : oghamArcanas[0].id);
-const arcana = computed(() => oghamArcanas.find((a) => a.id === selectedId.value)!);
-watch(selectedId, (id) => {
+const arcana = computed(() => oghamArcanas.find((a) => a.id === selectedId.value) ?? oghamArcanas[0]);
+function saveArcana() {
     try {
-        localStorage.setItem(ARCANA_KEY, String(id));
+        localStorage.setItem(ARCANA_KEY, String(selectedId.value));
     } catch {
         /* 隱私模式等無法儲存時忽略 */
     }
+}
+// 只有一個值、無法合併，登入時以帳號上的為準
+const accountSync = useAccountSync("ogham_arcana", selectedId, (_local, remote) => remote, saveArcana);
+watch(selectedId, () => {
+    onArcanaChange();
+    saveArcana();
+    accountSync.push();
 });
 
 // 目前選中的組合技（預設第一個有說明的）
@@ -104,7 +112,6 @@ const arcanaName = computed({
         const a = oghamArcanas.find((x) => x.name === name);
         if (!a || a.id === selectedId.value) return;
         selectedId.value = a.id;
-        onArcanaChange();
     },
 });
 
@@ -176,7 +183,7 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
 
             <el-card v-else class="bg-gray-800 border-2 border-accent/30 shadow-lg rounded-xl p-4 sm:p-6">
                 <!-- 祕法選擇 -->
-                <el-select v-model="selectedId" size="large" style="width: 240px" @change="onArcanaChange">
+                <el-select v-model="selectedId" size="large" style="width: 240px">
                     <el-option v-for="a in oghamArcanas" :key="a.id" :label="a.name" :value="a.id">
                         <span class="flex items-center gap-2">
                             <img v-if="a.icon" :src="imgUrl(a.icon)" alt="" class="h-5 w-5 object-contain" />

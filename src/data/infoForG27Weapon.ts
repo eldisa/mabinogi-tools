@@ -1316,23 +1316,23 @@ export const infoForG27Weapon = [
         status: [
             {
                 id: "defense",
-                min: 4,
-                max: 6,
+                min: 1,
+                max: 2,
             },
             {
                 id: "protection",
-                min: 4,
-                max: 6,
+                min: 1,
+                max: 2,
             },
             {
                 id: "magic_defense",
-                min: 4,
-                max: 6,
+                min: 1,
+                max: 2,
             },
             {
                 id: "magic_protection",
-                min: 4,
-                max: 6,
+                min: 1,
+                max: 2,
             },
             {
                 id: "durability_max",
@@ -1346,8 +1346,8 @@ export const infoForG27Weapon = [
             },
             {
                 id: "immune_magic",
-                min: 10,
-                max: 10,
+                min: 0.1,
+                max: 0.1,
             },
             {
                 id: "MP",
@@ -1358,16 +1358,6 @@ export const infoForG27Weapon = [
                 id: "mana_regen",
                 min: 400,
                 max: 450,
-            },
-            {
-                id: "manause_revised",
-                min: 50,
-                max: 50,
-            },
-            {
-                id: "immune_magic",
-                min: 10,
-                max: 10,
             },
         ],
     },
