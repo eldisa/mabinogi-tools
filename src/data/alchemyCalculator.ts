@@ -1,17 +1,9 @@
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
+import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, type CombatBonuses } from "./combatBonus";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
-import {
-    calculateFinalMaxDamage,
-    calculateSunMoonBonus,
-    comboStrikeStats,
-    CRITICAL_DAMAGE_SET_BONUS,
-    EQUIP_SETS,
-    TWILIGHT_EXTRA_PERCENT,
-    type CriticalDamageSetTier,
-    type EquipSet,
-} from "./mabinogiCombat";
+import { calculateFinalMaxDamage, EQUIP_SETS } from "./mabinogiCombat";
 
 /**
  * 鍊金術傷害計算器（2026-10-23～25 實測＋韓服計算器對照，見 docs/alchemy-calculator-notes.md、damage-formula-common.md）
@@ -215,12 +207,8 @@ export const CYLINDER_REFORM_R_STAGES = CYLINDER_REFORM_R_CRIT_PERCENT.length;
 export const cylinderReformRCrit = (stage: number) => (stage > 0 ? (CYLINDER_REFORM_R_CRIT_PERCENT[stage - 1] ?? 0) : 0);
 /** 武器額外傷害常見值（主手／副手各自選，或自訂） */
 export const WEAPON_EXTRA_OPTIONS = [56, 42, 28, 14];
-/** 要害貫通：獨立加成 15%，套裝「要害貫通強化」提高為 18% */
-export const VITAL_PIERCE_PERCENT = 15;
-export const VITAL_PIERCE_ENHANCED_PERCENT = 18;
 /** 火焰噴射固定 5 集氣 */
 export const FLAMER_CHARGE = 5;
-export { CRITICAL_DAMAGE_SET_BONUS };
 
 export const SKILL_META = [
     { id: "waterCannon", label: "水炮（5 集氣）", imageId: 35004, arcane: false },
@@ -238,18 +226,6 @@ interface ComboSettings {
     mandrake: boolean; // 曼德拉草 +5%
 }
 
-export interface CritDamageSettings {
-    grade: boolean; // 戰鬥系一代宗師全取得 +10%
-    spiritWeapon: boolean; // 精靈武器 +15%（也給 4 屬 +30 常數）
-    reformR: number; // 鋼瓶特殊改造 R 階段 0~8
-    setTier: CriticalDamageSetTier;
-    totem: boolean; // 艾爾班訓練所圖騰 +5%
-    dollBag: number;
-    farm: number;
-    title: number;
-    coin: number; // 布里萊赫的硬幣 暴擊傷害 1~10%
-    other: number;
-}
 
 export const ALCHEMY_EVENT_BUFF_STATS = [
     { id: "alchDamage", label: "鍊金術傷害", unit: "" },
@@ -269,7 +245,7 @@ export const SECONDARY_TITLE_OPTIONS = [
 ] as const;
 export type SecondaryTitleId = (typeof SECONDARY_TITLE_OPTIONS)[number]["id"];
 
-export interface AlchemySettings {
+export interface AlchemySettings extends CombatBonuses {
     eventBuffs: EventBuff<AlchemyEventBuffStat>[];
     alchDamage: Record<Element, number>; // 角色資訊的鍊金術傷害
     tempAlch: { hamster: boolean; banquet: number }; // 面板沒有的四屬性鍊金術傷害：寵物倉鼠 +40、辦桌（活動走 eventBuffs）
@@ -278,7 +254,6 @@ export interface AlchemySettings {
     attackBuff: { battlefieldPercent: number; statusSupport: boolean; strengthGather: boolean; potion: boolean; arcanePassive: boolean; grandmaster: boolean };
     resonance: boolean; // 屬性共鳴：攻擊係數 ×1.03（buff% 也吃），且有完整造雨加成
     secondaryTitle: SecondaryTitleId;
-    hymn: boolean; // 聖詠演奏：活潑板 % 的 10% 加進通用額外（鍊金術傷害的增幅和魔攻相同）
     catalyst: boolean; // 觸媒效應（4 火＋全藥草）：通用額外 + 8% × (1 + 15% + 火效率) + floor(平均 ÷ 500)%
     cylinderPercent: number;
     masteryReforge: Record<Element, number>;
@@ -290,25 +265,16 @@ export interface AlchemySettings {
     oghamCombo: { id: OghamComboId; level: number; impacts: number }; // 符文組合、等級 5~9、凝聚的衝擊次數 1~5
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
     darkCondensation: number; // 黑暗聚能等級 0～50，每級「鍊金術才能技能傷害增加」+0.12%，獨立乘算
-    sets: { waterCannon: boolean; flamer: boolean; vitalPierce: boolean }; // 克萊希達套裝 +15%；要害貫通強化 15% → 18%
+    sets: { waterCannon: boolean; flamer: boolean }; // 克萊希達套裝 +15%
     nightmareEnergy: number; // 召喚噩夢消耗的屬性能量 0~4
     chemicalEnergy: number; // 化學狂歡消耗的屬性能量 0~4
     rain: boolean;
     elementWave: boolean; // 元素波動：高壓火爆 +25%（化學狂歡不吃）
     combo: Record<ArcaneId, ComboSettings>;
     relic: Record<ArcaneId, number>;
-    crit: { panelRatePercent: number };
-    critDamage: CritDamageSettings;
     // 武器額外 = 主手 + 副手；talent／arcane 為下列來源以外的其他值
-    extra: { weaponMain: number; weaponOff: number; general: number; talent: number };
-    spiritWeakness: boolean; // 精靈武器弱點分析 5 等：目標有出血／暈眩／防保減少時才能額外 +10%
-    talentSources: { radica: boolean; spiritBerserk: boolean; spiritTransform: boolean; spiritTransformEnhance: boolean };
+    extra: { weaponMain: number; weaponOff: number };
     arcaneExtraDamage: ArcaneExtraDamageState;
-    independent: { battleService: boolean; glow: boolean; sensePotion: boolean; vitalPierce: boolean; otherPercent: number };
-    equipSet: EquipSet; // 裝備套裝擇一。日月只有日蝕的通用額外 +5% 影響鍊金（太陽加最大傷害、月亮加魔攻）
-    sunMoonTriggerSeconds: number;
-    sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
-    comboStrike: { active: boolean; chanceSet: boolean }; // 特性：連續攻擊；套裝效果發動機率 6%
     protectionMode: ProtectionMode;
     pierceLevel: number;
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
@@ -335,25 +301,17 @@ export function createDefaultSettings(): AlchemySettings {
         oghamCombo: { id: "none", level: 9, impacts: SPIRAL_CONDENSE_MAX_IMPACTS },
         heatBusterWeaponPercent: 300,
         darkCondensation: 30,
-        sets: { waterCannon: true, flamer: true, vitalPierce: false },
+        sets: { waterCannon: true, flamer: true },
         nightmareEnergy: 4,
         chemicalEnergy: 4,
         rain: true,
         elementWave: true,
         combo: { spiral: defaultCombo(), chemical: defaultCombo(), nightmare: defaultCombo() },
         relic: { spiral: 0, chemical: 0, nightmare: 0 },
-        crit: { panelRatePercent: 50 },
-        critDamage: { grade: true, spiritWeapon: true, reformR: 0, setTier: "none", totem: false, dollBag: 0, farm: 0, title: 0, coin: 0, other: 0 },
+        ...createCombatBonuses(),
         secondaryTitle: "none",
-        hymn: false,
-        extra: { weaponMain: 56, weaponOff: 56, general: 0, talent: 0 },
-        spiritWeakness: false,
-        talentSources: { radica: false, spiritBerserk: false, spiritTransform: false, spiritTransformEnhance: false },
+        extra: { weaponMain: 56, weaponOff: 56 },
         arcaneExtraDamage: createArcaneExtraDamage(),
-        independent: { battleService: true, glow: false, sensePotion: false, vitalPierce: false, otherPercent: 0 },
-        equipSet: "none",
-        sunMoonTriggerSeconds: 1,
-        comboStrike: { active: true, chanceSet: false },
         protectionMode: "reference",
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
@@ -380,9 +338,8 @@ export function mergeSettings(data: unknown): AlchemySettings {
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as AlchemySettings;
     merged.arcaneExtraDamage = readArcaneExtraDamage(data);
+    Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
-    if (!(merged.critDamage.setTier in CRITICAL_DAMAGE_SET_BONUS)) merged.critDamage.setTier = "none";
-    if (!EQUIP_SETS.some((o) => o.id === merged.equipSet)) merged.equipSet = "none";
     if (!SECONDARY_TITLE_OPTIONS.some((o) => o.id === merged.secondaryTitle)) merged.secondaryTitle = "none";
     if (!OGHAM_COMBOS.some((o) => o.id === merged.oghamCombo.id)) merged.oghamCombo.id = "none";
     if (!OGHAM_COMBO_LEVELS.includes(merged.oghamCombo.level)) merged.oghamCombo.level = 9;
@@ -431,7 +388,7 @@ export interface SkillResult {
 }
 
 /** 實際銳利（穿刺）等級 = 輸入值 + 要害貫通 1 */
-export const alchemyPierceLevel = (s: AlchemySettings) => sharpWithVitalPierce(s.pierceLevel, s.independent.vitalPierce);
+export const alchemyPierceLevel = (s: AlchemySettings) => sharpWithVitalPierce(s.pierceLevel, s.finalIncreaseDamage.fatalPierceActive);
 
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
@@ -453,7 +410,7 @@ export function calculateArmor(s: AlchemySettings) {
 /** 鍊金常數攻擊力（各屬性） */
 export function calculateAlchConstant(s: AlchemySettings, el: Element): number {
     const b = s.attackBuff;
-    return (b.arcanePassive ? ARCANE_PASSIVE_CONSTANT : 0) + (s.critDamage.spiritWeapon ? SPIRIT_WEAPON_ALCH_CONSTANT : 0) + (b.grandmaster ? GRANDMASTER_CONSTANT[el] : 0);
+    return (b.arcanePassive ? ARCANE_PASSIVE_CONSTANT : 0) + (s.criticalDamage.spiritWeaponCritActive ? SPIRIT_WEAPON_ALCH_CONSTANT : 0) + (b.grandmaster ? GRANDMASTER_CONSTANT[el] : 0);
 }
 
 export function calculateAlchDamage(s: AlchemySettings, spent = false) {
@@ -462,7 +419,7 @@ export function calculateAlchDamage(s: AlchemySettings, spent = false) {
         physicalPotionActive: b.potion,
         tripleEnchantActive: false,
         // 要害貫通無法與狀態支援的增加效果同時套用
-        statusSupportActive: b.statusSupport && !s.independent.vitalPierce,
+        statusSupportActive: b.statusSupport && !s.finalIncreaseDamage.fatalPierceActive,
         strengthGatherActive: b.strengthGather,
         battlefieldActive: b.battlefieldPercent > 0,
         battlefieldPercent: b.battlefieldPercent,
@@ -498,54 +455,19 @@ export function calculateMasteryZone(s: AlchemySettings, el: Element): number {
     return (MASTERY_BASE + s.masteryReforge[el] * MASTERY_REFORGE_STEP[el]) * (1 + s.cylinderPercent / 100);
 }
 
-/** 暴擊傷害％（含基礎 100%）= 250（100 + 暴擊 150）+ 一代宗師 10 + 精靈武器 15 + 鋼瓶 R + 套裝 + 圖騰 5 + 娃娃背包 + 農場 + 稱號 + 硬幣 + 其他（10/30 385% 實測） */
-export function calculateCritDamagePercent(s: AlchemySettings): number {
-    const cd = s.critDamage;
-    return (
-        250 +
-        (cd.grade ? 10 : 0) +
-        (cd.spiritWeapon ? 15 : 0) +
-        cylinderReformRCrit(cd.reformR) +
-        CRITICAL_DAMAGE_SET_BONUS[cd.setTier] +
-        (cd.totem ? 5 : 0) +
-        cd.dollBag +
-        cd.farm +
-        cd.title +
-        cd.coin +
-        cd.other +
-        sumEventBuffs(s.eventBuffs, "criticalDamage")
-    );
-}
+/** 暴擊傷害％（含基礎 100% 與活動 Buff；10/30 385% 實測） */
+export const calculateCritDamagePercent = (s: AlchemySettings) => critDamagePercent(s, cylinderReformRCrit(s.criticalDamage.weaponSpecialReforgeTier)) + sumEventBuffs(s.eventBuffs, "criticalDamage");
 
-/** 才能額外％ = 拉狄卡的氣息 5 + 弱點分析 10 + 狂暴化 10 + 實體化 10（強化再 +15）+ 其他 */
-export function calculateTalentExtraPercent(s: AlchemySettings): number {
-    const t = s.talentSources;
-    return (
-        s.extra.talent +
-        sumEventBuffs(s.eventBuffs, "talentExtraDamage") +
-        (t.radica ? 5 : 0) +
-        (s.spiritWeakness ? 10 : 0) +
-        (t.spiritBerserk ? 10 : 0) +
-        (t.spiritTransform ? 10 + (t.spiritTransformEnhance ? 15 : 0) : 0)
-    );
-}
+/** 才能額外％（含活動 Buff） */
+export const calculateTalentExtraPercent = (s: AlchemySettings) => calculateTalentExtraDamagePercent(s.extraDamage) + sumEventBuffs(s.eventBuffs, "talentExtraDamage");
 
 /** 秘法額外 %（含活動 Buff） */
 export function calculateArcaneExtraPercent(s: AlchemySettings): number {
     return calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + sumEventBuffs(s.eventBuffs, "arcaneExtraDamage");
 }
 
-/** 套裝帶來的通用額外%：暮光 +5%、日月的日蝕平均 */
-export function calculateAlchemySetExtraPercent(s: AlchemySettings): number {
-    if (s.equipSet === "twilight") return TWILIGHT_EXTRA_PERCENT;
-    return calculateSunMoonBonus({ sunMoonActive: s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds, sunMoonFightSeconds: s.sunMoonFightSeconds }).extraDamagePercent;
-}
-
-/** 要害貫通%：套裝「要害貫通強化」或戶外套裝為 18% */
-export const alchemyVitalPiercePercent = (s: AlchemySettings) => (s.sets.vitalPierce || s.equipSet === "outdoor" ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT);
-
 export function calculateCritRatePercent(s: AlchemySettings): number {
-    return Math.min(100, Math.max(0, s.crit.panelRatePercent + sumEventBuffs(s.eventBuffs, "criticalRate")));
+    return Math.min(100, Math.max(0, critRatePercent(s) + sumEventBuffs(s.eventBuffs, "criticalRate")));
 }
 
 /** 火焰噴射段數 = 5 + 0.2 × 持續時間細工：火焰噴射本身無條件捨去，召喚噩夢保留小數（8.6 段實測） */
@@ -563,14 +485,10 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const sharpEye = isCrit ? armor.critExtra : 0;
     const W = (s.extra.weaponMain + s.extra.weaponOff) / 100;
     const catalyst = calculateCatalyst(s, alch.average);
-    const setExtra = calculateAlchemySetExtraPercent(s) / 100;
-    const G = (s.extra.general + (s.hymn ? s.attackBuff.battlefieldPercent * 0.1 : 0) + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + setExtra + catalyst + sharpEye;
+    const G = (generalExtraPercent(s, s.attackBuff.battlefieldPercent) + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + catalyst + sharpEye;
     const T = calculateTalentExtraPercent(s) / 100;
     const A = calculateArcaneExtraPercent(s) / 100;
-    const vitalPierce = s.independent.vitalPierce ? alchemyVitalPiercePercent(s) / 100 : 0;
-    // 連續攻擊以期望值計：機率 × 追加傷害
-    const comboStrike = s.comboStrike.active ? comboStrikeStats(s.comboStrike.chanceSet, s.equipSet === "outdoor").percent / 100 : 0;
-    const N = (s.independent.battleService ? 1.01 : 1) * (s.independent.glow ? 1.05 : 1) * (s.independent.sensePotion ? 1.03 : 1) * (1 + vitalPierce) * (1 + comboStrike) * (1 + s.independent.otherPercent / 100) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
+    const N = finalIncreaseMultiplier(s) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
     const gNote = (catalyst ? `（含觸媒效應 ${pct(catalyst)}）` : "") + (sharpEye ? `（含暴擊時通用額外 ${pct(sharpEye)}）` : "");
     const fWeapon: Factor = { label: "武器額外（主手＋副手）", value: 1 + W };
     const fTalentExtra: Factor[] = [fWeapon, { label: "通用額外＋才能額外", value: 1 + G + T, note: `${pct(G)}${gNote} + ${pct(T)}` }];
@@ -721,6 +639,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
         skills,
         alch,
         masteryZone: Object.fromEntries(ELEMENTS.map((e) => [e, zone(e)])) as Record<Element, number>,
+        generalExtra: G,
         talentExtra: (1 + W) * (1 + G + T),
         arcaneExtra: (1 + W) * (1 + G + A),
         independent: N,
@@ -805,19 +724,19 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
     const gain = (tweak: Tweak) => outputGain(s, base, tweak);
     const unitGain = alchUnitGain(s, base);
     const toggle = (id: string, group: string, label: string, on: boolean, tweak: Tweak) => ({ id, group, label, unit: EFFICIENCY_TOGGLE_UNIT, can: !on, tweak });
-    const t = s.talentSources;
+    const { criticalDamage: crit, extraDamage: extra, finalIncreaseDamage: final } = s;
     const items: { id: string; group: string; label: string; unit: string; can: boolean; tweak: Tweak; delta?: number }[] = [
         { id: "alchAll", group: "鍊金術傷害", label: "四屬性鍊金術傷害", unit: "+1", can: true, tweak: () => {}, delta: unitGain },
         ...ELEMENTS.map((e) => ({ id: `alch-${e}`, group: "鍊金術傷害", label: `${ELEMENT_LABELS[e]}鍊金術傷害`, unit: "+1", can: true, tweak: () => {}, delta: alchUnitGain(s, base, [e]) })),
-        { id: "critRate", group: "暴擊", label: "暴擊率上限", unit: "+1%", can: calculateCritRatePercent(s) < 100, tweak: (c) => (c.crit.panelRatePercent += 1) },
-        { id: "critDamage", group: "暴擊", label: "暴擊傷害", unit: "+1%", can: true, tweak: (c) => (c.critDamage.other += 1) },
-        { id: "reformR", group: "暴擊", label: "武器特殊改造 R", unit: "+1 階", can: s.critDamage.reformR < CYLINDER_REFORM_R_STAGES, tweak: (c) => (c.critDamage.reformR += 1) },
+        { id: "critRate", group: "暴擊", label: "暴擊率上限", unit: "+1%", can: calculateCritRatePercent(s) < 100, tweak: (c) => (c.criticalRate.baseCriticalRatePercent += 1) },
+        { id: "critDamage", group: "暴擊", label: "暴擊傷害", unit: "+1%", can: true, tweak: (c) => (c.criticalDamage.otherPercent += 1) },
+        { id: "reformR", group: "暴擊", label: "武器特殊改造 R", unit: "+1 階", can: crit.weaponSpecialReforgeTier < COMBAT_BONUS_LIMITS.criticalDamage.weaponSpecialReforgeTier, tweak: (c) => (c.criticalDamage.weaponSpecialReforgeTier += 1) },
         { id: "weapon", group: "額外傷害", label: "武器額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.weaponMain += 1) },
-        { id: "general", group: "額外傷害", label: "通用額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.general += 1) },
-        { id: "talent", group: "額外傷害", label: "才能額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.talent += 1) },
+        { id: "general", group: "額外傷害", label: "通用額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extraDamage.otherPercent += 1) },
+        { id: "talent", group: "額外傷害", label: "才能額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extraDamage.talentOtherPercent += 1) },
         { id: "arcane", group: "額外傷害", label: "秘法額外傷害", unit: "+1%", can: true, tweak: (c) => (c.arcaneExtraDamage.otherPercent += 1) },
         { id: "awakening", group: "額外傷害", label: "秘法覺醒", unit: "+1 級", can: s.arcaneExtraDamage.awakeningLevel < ARCANE_EXTRA_LIMITS.awakeningLevel, tweak: (c) => (c.arcaneExtraDamage.awakeningLevel += 1) },
-        { id: "independent", group: "額外傷害", label: "獨立加成", unit: "+1%", can: true, tweak: (c) => (c.independent.otherPercent += 1) },
+        { id: "independent", group: "額外傷害", label: "獨立加成", unit: "+1%", can: true, tweak: (c) => (c.finalIncreaseDamage.otherPercent += 1) },
         { id: "dark", group: "裝備", label: "黑暗聚能", unit: "+1 級", can: s.darkCondensation < DARK_CONDENSATION_MAX_LEVEL, tweak: (c) => (c.darkCondensation += 1) },
         { id: "pierce", group: "裝備", label: "銳利等級（需套用破防）", unit: "+1 級", can: s.pierceLevel < SHARP_LEVEL_MAX, tweak: (c) => (c.pierceLevel += 1) },
         toggle("s50", "裝備", "聚能 S50 高壓火爆傷害 +300%", s.heatBusterWeaponPercent > 0, (c) => (c.heatBusterWeaponPercent = 300)),
@@ -854,31 +773,31 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
             }),
         ),
         ...SECONDARY_TITLE_OPTIONS.filter((o) => o.id !== "none").map((o) => toggle(`title2-${o.id}`, "第二稱號", o.label, s.secondaryTitle === o.id, (c) => (c.secondaryTitle = o.id))),
-        ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, s.equipSet === o.id, (c) => (c.equipSet = o.id))),
+        ...EQUIP_SETS.filter((o) => o.id !== "none").map((o) => toggle(`set-${o.id}`, "套裝效果", `${o.label}套裝（取代目前套裝）`, getEquipSet(extra) === o.id, (c) => (c.extraDamage = withEquipSet(c.extraDamage, o.id)))),
         toggle("set-water", "套裝效果", "水炮強化 +15%", s.sets.waterCannon, (c) => (c.sets.waterCannon = true)),
         toggle("set-flamer", "套裝效果", "火焰噴射強化 +15%", s.sets.flamer, (c) => (c.sets.flamer = true)),
-        toggle("set-vital", "套裝效果", "要害貫通強化（15% → 18%）", s.sets.vitalPierce, (c) => (c.sets.vitalPierce = true)),
-        toggle("set-combo", "套裝效果", "連續攻擊發動機率 6%", s.comboStrike.chanceSet, (c) => (c.comboStrike.chanceSet = true)),
+        toggle("set-vital", "套裝效果", "要害貫通強化（15% → 18%）", final.fatalPierceEnhancedActive, (c) => (c.finalIncreaseDamage.fatalPierceEnhancedActive = true)),
+        toggle("set-combo", "套裝效果", "連續攻擊發動機率 6%", final.comboStrikeChanceSetActive, (c) => (c.finalIncreaseDamage.comboStrikeChanceSetActive = true)),
         { id: "battlefield", group: "鍊金術傷害 buff", label: "活潑板（鍊金術傷害增加）", unit: "+1%", can: true, tweak: (c) => (c.attackBuff.battlefieldPercent += 1) },
         toggle("status", "鍊金術傷害 buff", "狀態支援（+12%）", s.attackBuff.statusSupport, (c) => (c.attackBuff.statusSupport = true)),
         toggle("gather", "鍊金術傷害 buff", "力量團聚（+15%）", s.attackBuff.strengthGather, (c) => (c.attackBuff.strengthGather = true)),
         toggle("potion", "鍊金術傷害 buff", "攻擊力藥水（×1.2）", s.attackBuff.potion, (c) => (c.attackBuff.potion = true)),
         toggle("resonance", "鍊金術傷害 buff", "屬性共鳴（×1.03）", s.resonance, (c) => (c.resonance = true)),
         toggle("hamster", "鍊金術傷害 buff", `寵物加成：倉鼠（+${HAMSTER_ALCH_DAMAGE}）`, s.tempAlch.hamster, (c) => (c.tempAlch.hamster = true)),
-        toggle("hymn", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.hymn, (c) => (c.hymn = true)),
+        toggle("hymn", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", extra.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true)),
         toggle("catalyst", "其他開關", "觸媒效應", s.catalyst, (c) => (c.catalyst = true)),
         toggle("wave", "其他開關", "元素波動（高壓火爆 +25%）", s.elementWave, (c) => (c.elementWave = true)),
         toggle("rain", "其他開關", "造雨", s.rain, (c) => (c.rain = true)),
-        toggle("vital", "其他開關", `要害貫通（+${alchemyVitalPiercePercent(s)}%、銳利 +1，狀態支援失效）`, s.independent.vitalPierce, (c) => (c.independent.vitalPierce = true)),
-        toggle("comboStrike", "其他開關", "特性：連續攻擊", s.comboStrike.active, (c) => (c.comboStrike.active = true)),
-        toggle("service", "其他開關", "戰鬥服務（VIP 已包含，+1%）", s.independent.battleService, (c) => (c.independent.battleService = true)),
-        toggle("glow", "其他開關", "達可達的強力威光（+5%）", s.independent.glow, (c) => (c.independent.glow = true)),
-        toggle("sense", "其他開關", "名匠的感應藥水（+3%）", s.independent.sensePotion, (c) => (c.independent.sensePotion = true)),
-        toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", t.radica, (c) => (c.talentSources.radica = true)),
-        toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", s.spiritWeakness, (c) => (c.spiritWeakness = true)),
-        toggle("berserk", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", t.spiritBerserk, (c) => (c.talentSources.spiritBerserk = true)),
-        toggle("transform", "其他開關", "精靈武器 實體化（才能額外 +10%）", t.spiritTransform, (c) => (c.talentSources.spiritTransform = true)),
-        toggle("transformPlus", "其他開關", "實體化增益效果強化（才能額外再 +15%）", t.spiritTransformEnhance, (c) => (c.talentSources.spiritTransformEnhance = true)),
+        toggle("vital", "其他開關", `要害貫通（+${fatalPiercePercent(s)}%、銳利 +1，狀態支援失效）`, final.fatalPierceActive, (c) => (c.finalIncreaseDamage.fatalPierceActive = true)),
+        toggle("comboStrike", "其他開關", "特性：連續攻擊", final.comboStrikeActive, (c) => (c.finalIncreaseDamage.comboStrikeActive = true)),
+        toggle("service", "其他開關", "戰鬥服務（VIP 已包含，+1%）", final.combatServiceBuffActive, (c) => (c.finalIncreaseDamage.combatServiceBuffActive = true)),
+        toggle("glow", "其他開關", "達可達的強力威光（+5%）", final.dakotaGlowActive, (c) => (c.finalIncreaseDamage.dakotaGlowActive = true)),
+        toggle("sense", "其他開關", "名匠的感應藥水（+3%）", final.masterAbrasiveActive, (c) => (c.finalIncreaseDamage.masterAbrasiveActive = true)),
+        toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", extra.radicaActive, (c) => (c.extraDamage.radicaActive = true)),
+        toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", extra.spiritWeaknessActive, (c) => (c.extraDamage.spiritWeaknessActive = true)),
+        toggle("berserk", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", extra.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true)),
+        toggle("transform", "其他開關", "精靈武器 實體化（才能額外 +10%）", extra.spiritTransformActive, (c) => (c.extraDamage.spiritTransformActive = true)),
+        toggle("transformPlus", "其他開關", "實體化增益效果強化（才能額外再 +15%）", extra.spiritTransformEnhanceActive, (c) => (c.extraDamage.spiritTransformEnhanceActive = true)),
         toggle("crown", "其他開關", "不完美的空想王冠（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
     ];
     return items
@@ -952,8 +871,8 @@ export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
         if (reforge) return { ...s, reforge: { ...s.reforge, [reforge.key]: s.reforge[reforge.key] + amount } };
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as AlchemyEventBuffStat, value: amount, active: true }] };
     },
-    withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
-    withoutVitalPierce: (s) => (s.independent.vitalPierce ? { ...s, independent: { ...s.independent, vitalPierce: false } } : null),
+    withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
+    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
     total: calculateTotalOutput,
     ready: (s) => ELEMENTS.some((e) => s.alchDamage[e] > 0),
     emptyHint: "請先在「技能使用次數」分頁填次數。",

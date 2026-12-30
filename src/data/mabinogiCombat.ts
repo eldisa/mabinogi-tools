@@ -257,6 +257,8 @@ export interface CriticalDamageState {
     /** 聖水暴擊傷害加總%（8 部位），由呼叫端從裝備資料算好傳入 */
     holyWaterPercent: number;
     assassinOutfitActive: boolean;
+    /** 其他合計 */
+    otherPercent: number;
 }
 
 export function calculateCriticalDamagePercent(state: CriticalDamageState): number {
@@ -282,7 +284,8 @@ export function calculateCriticalDamagePercent(state: CriticalDamageState): numb
         state.brireheCoinPercent +
         state.classBonusPercent +
         state.holyWaterPercent +
-        assassinOutfit
+        assassinOutfit +
+        state.otherPercent
     );
 }
 
@@ -439,11 +442,13 @@ export function calculateSunMoonBonus(state: SunMoonState): {
 // ═══════════════════════════════════════════════════════
 
 export interface ExtraDamageState {
-    /** 武器額外傷害% + 盾牌單手武器額外傷害%，由呼叫端算好傳入 */
-    weaponExtraDamagePercent: number;
     titlePercent: number;
     totemPercent: number;
     farmModelPercent: number;
+    starBloomPercent: number;
+    masterCookingPercent: number;
+    /** 其他合計 */
+    otherPercent: number;
     /** 套裝效果（暮光套被動）0% 或 5% */
     setEffectActive: boolean;
     /** 其他算進額外傷害那一桶的來源%（例如武器特殊改造 S 的追加傷害），由呼叫端算好傳入 */
@@ -452,12 +457,7 @@ export interface ExtraDamageState {
 
 /** 額外傷害那一桶的加總%（稱號＋圖騰＋農場模型＋套裝效果＋其他來源，不含武器額外傷害） */
 export function calculateGeneralExtraPercent(state: ExtraDamageState): number {
-    return state.titlePercent + state.totemPercent + state.farmModelPercent + (state.setEffectActive ? 5 : 0) + (state.generalBonusPercent ?? 0);
-}
-
-/** 通用額外傷害 = (1+武器額外傷害) × (1+額外傷害)，回傳完整倍率（例如 1.61） */
-export function calculateGeneralExtraDamageMultiplier(state: ExtraDamageState): number {
-    return (1 + state.weaponExtraDamagePercent / 100) * (1 + calculateGeneralExtraPercent(state) / 100);
+    return state.titlePercent + state.totemPercent + state.farmModelPercent + state.starBloomPercent + state.masterCookingPercent + state.otherPercent + (state.setEffectActive ? TWILIGHT_EXTRA_PERCENT : 0) + (state.generalBonusPercent ?? 0);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -589,7 +589,7 @@ export function calculateTalentSkillTargetDamage(input: TalentSkillTargetDamageI
 }
 
 export interface TalentSkillDamageInput extends TalentSkillTargetDamageInput {
-    /** (1+通用額外傷害) 的完整倍率，見 calculateGeneralExtraDamageMultiplier */
+    /** (1+通用額外傷害) 的完整倍率（含武器額外傷害） */
     generalExtraDamageMultiplier: number;
     /**
      * 才能額外傷害是併入「額外傷害那一桶」(1+一般額外+才能額外)，所以加進去的 % 要乘上桶外的倍率（(1+武器額外)×其他桶外乘區）；

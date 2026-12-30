@@ -4,7 +4,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
-    DAKOTA_PERCENT,
     EFFICIENCY_TOGGLE_UNIT,
     EVENT_BUFF_STATS,
     HANDLES,
@@ -34,19 +33,14 @@ import {
     createDefaultSettings,
     effectivePierce,
     handleOf,
-    marionetteComboStrike,
     mergeSettings,
     raceSkillInfo,
-    vitalPiercePercent,
     type EfficiencyRow,
     type MarionetteSettings,
     type SkillResult,
 } from "../data/marionetteCalculator";
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
 import {
-    CRITICAL_DAMAGE_SET_BONUS,
-    CRITICAL_RATE_ITEM_BONUS,
-    EQUIP_SETS,
     PET_BONUS_OPTIONS,
     TRANSFORMATION_OPTIONS,
     calculateSunMoonBonus,
@@ -55,7 +49,7 @@ import { CHARACTER_BUILDS, SPECIAL_REFORM_STAGE_COUNT, TRANSFORMATION_REFORGE_LE
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
-import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
+import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
@@ -155,15 +149,14 @@ const OGHAM_COMBO_HINTS = {
 };
 const race = computed(() => raceSkillInfo(settings));
 const dirty = computed(() => calculateDirty(settings));
-const comboStrike = computed(() => marionetteComboStrike(settings));
-const sunMoon = computed(() => calculateSunMoonBonus({ sunMoonActive: settings.equipSet === "sunMoon", sunMoonTriggerSeconds: settings.sunMoonTriggerSeconds }));
+const sunMoon = computed(() => calculateSunMoonBonus(settings.extraDamage));
 // 特殊改造 R 與 S 只能擇一，切換種類時把另一種歸零
 const reformKind = computed({
-    get: () => (settings.crit.reformS > 0 ? "S" : settings.crit.reformR > 0 ? "R" : "none"),
+    get: () => (settings.weaponSpecialReformSStage > 0 ? "S" : settings.criticalDamage.weaponSpecialReforgeTier > 0 ? "R" : "none"),
     set: (kind: "none" | "R" | "S") => {
-        const stage = settings.crit.reformS || settings.crit.reformR || 7;
-        settings.crit.reformR = kind === "R" ? stage : 0;
-        settings.crit.reformS = kind === "S" ? stage : 0;
+        const stage = settings.weaponSpecialReformSStage || settings.criticalDamage.weaponSpecialReforgeTier || 7;
+        settings.criticalDamage.weaponSpecialReforgeTier = kind === "R" ? stage : 0;
+        settings.weaponSpecialReformSStage = kind === "S" ? stage : 0;
     },
 });
 const result = computed(() => calculateMarionette(settings));
@@ -294,7 +287,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
 
                         <h2 class="section">攻擊係數</h2>
                         <el-checkbox v-model="settings.buffs.potion">物理攻擊力增加藥水（×1.2，也會放大下列加成）</el-checkbox>
-                        <el-checkbox v-model="settings.buffs.statusSupport">狀態支援（+{{ STATUS_SUPPORT_PERCENT }}%）{{ settings.final.vitalPierce ? "：要害貫通生效期間無效" : "" }}</el-checkbox>
+                        <el-checkbox v-model="settings.buffs.statusSupport">狀態支援（+{{ STATUS_SUPPORT_PERCENT }}%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</el-checkbox>
                         <el-checkbox v-model="settings.buffs.strengthGather">力量團聚（+{{ STRENGTH_GATHER_PERCENT }}%）</el-checkbox>
                         <label class="row">
                             <span class="label">戰場的序曲 %</span>
@@ -359,139 +352,57 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                     </el-tab-pane>
 
                     <el-tab-pane label="暴擊與額外傷害" name="extra">
-                        <h2 class="section">暴擊率</h2>
-                        <label class="row">
-                            <span class="label">暴擊率基準值 %</span>
-                            <el-input-number v-model="settings.critRatePercent" :min="0" :max="100" :value-on-clear="0" size="small" aria-label="暴擊率基準值 %" />
-                            <span class="hint">對目標的實際暴擊率</span>
-                        </label>
-                        <el-checkbox v-model="settings.critRateItem">浪漫農場卡莉亞赫的結界模型（暴擊率上限 +{{ CRITICAL_RATE_ITEM_BONUS }}%）</el-checkbox>
-                        <p class="hint">暴擊率合計 {{ round2(calculateCritRate(settings)) }}%，只影響總輸出、裝備比較與傷害效益。</p>
-
-                        <h2 class="section">暴擊傷害</h2>
-                        <el-checkbox v-model="settings.crit.skillR1">暴擊技能 R1（+150%）</el-checkbox>
-                        <div class="row">
-                            <span class="label">手把特殊改造</span>
-                            <el-radio-group v-model="reformKind" size="small" aria-label="手把特殊改造種類">
-                                <el-radio-button value="none">無</el-radio-button>
-                                <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
-                                <el-radio-button value="S">S（追加傷害）</el-radio-button>
-                            </el-radio-group>
-                            <el-select v-if="reformKind === 'R'" v-model="settings.crit.reformR" size="small" style="width: 150px" aria-label="特殊改造 R 階段">
-                                <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（+${cylinderReformRCrit(n)}%）`" />
-                            </el-select>
-                            <el-select v-if="reformKind === 'S'" v-model="settings.crit.reformS" size="small" style="width: 150px" aria-label="特殊改造 S 階段">
-                                <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`S${n}（+${specialReformSExtra(n)}%）`" />
-                            </el-select>
-                        </div>
-                        <p class="hint">R 與 S 只能擇一。S 的最大傷害已含在面板裡，這裡只算追加傷害（加進額外傷害）。</p>
-                        <label class="row">
-                            <span class="label">暴擊傷害套裝</span>
-                            <el-select v-model="settings.crit.setTier" size="small" style="width: 180px" aria-label="暴擊傷害套裝">
-                                <el-option v-for="(v, k) in CRITICAL_DAMAGE_SET_BONUS" :key="k" :value="k" :label="v ? `+${v}%` : '無'" />
-                            </el-select>
-                        </label>
-                        <el-checkbox v-model="settings.crit.grade">戰鬥系一代宗師全取得（+10%）</el-checkbox>
-                        <el-checkbox v-model="settings.crit.spirit" :disabled="!handle.spirit">精靈武器 精靈打磨（+15%）</el-checkbox>
-                        <el-checkbox v-model="settings.crit.totem">艾爾班訓練所圖騰（+5%）</el-checkbox>
-                        <label class="row">
-                            <span class="label">娃娃背包 %</span>
-                            <el-input-number v-model="settings.crit.dollBag" :min="0" :max="5" :value-on-clear="0" size="small" aria-label="娃娃背包 %" />
-                        </label>
-                        <label class="row">
-                            <span class="label">農場模型 %</span>
-                            <el-input-number v-model="settings.crit.farm" :min="0" :max="17" :value-on-clear="0" size="small" aria-label="農場模型 %" />
-                        </label>
-                        <label class="row">
-                            <span class="label">稱號 %</span>
-                            <el-input-number v-model="settings.crit.title" :min="0" :max="3" :value-on-clear="0" size="small" aria-label="稱號 %" />
-                        </label>
-                        <label class="row">
-                            <span class="label">聖水暴擊傷害合計 %</span>
-                            <el-input-number v-model="settings.crit.holyWater" :min="0" :max="32" :value-on-clear="0" size="small" aria-label="聖水暴擊傷害合計 %" />
-                            <span class="hint">8 個部位相加，每個最多 4%</span>
-                        </label>
-                        <label class="row">
-                            <span class="label">布里萊赫的硬幣 %</span>
-                            <el-input-number v-model="settings.crit.coin" :min="0" :max="10" :value-on-clear="0" size="small" aria-label="布里萊赫的硬幣 %" />
-                            <span class="hint">1～10%</span>
-                        </label>
-                        <el-checkbox v-model="settings.crit.assassin">刺客服裝效果發動中（+12%，20 秒）</el-checkbox>
-                        <label class="row">
-                            <span class="label">其他合計 %</span>
-                            <el-input-number v-model="settings.crit.other" :min="0" :max="500" :value-on-clear="0" size="small" aria-label="其他暴擊傷害合計 %" />
-                        </label>
-                        <p class="hint">上面沒有列出的來源。之前把農場、稱號、硬幣等合計填在這裡的，不用再填上面的欄位。</p>
-                        <label class="row">
-                            <span class="label">人偶暴擊傷害增加 %</span>
-                            <el-input-number v-model="settings.crit.puppet" :min="0" :max="500" :value-on-clear="0" size="small" aria-label="人偶暴擊傷害增加 %" />
-                        </label>
-                        <p class="hint">套裝效果，弦音編織不吃，其他技能都吃。合計：角色 {{ round2(result.crit.character) }}%、人偶 {{ round2(result.crit.puppet) }}%（含基礎 100%）。</p>
-
-                        <h2 class="section">額外傷害</h2>
-                        <label v-for="w in [{ key: 'weaponMain', label: '武器額外 主手 %' }, { key: 'weaponOff', label: '武器額外 副手 %' }] as const" :key="w.key" class="row">
-                            <span class="label">{{ w.label }}</span>
-                            <el-input-number v-model="settings.extra[w.key]" :min="0" :max="200" :value-on-clear="0" size="small" :aria-label="w.label" />
-                            <el-button v-for="v in WEAPON_EXTRA_OPTIONS" :key="v" size="small" text @click.prevent="settings.extra[w.key] = v">{{ v }}</el-button>
-                        </label>
-                        <label class="row">
-                            <span class="label">稱號 %</span>
-                            <el-input-number v-model="settings.extra.title" :min="0" :max="1" :step="0.1" :value-on-clear="0" size="small" aria-label="額外傷害 稱號 %" />
-                        </label>
-                        <label class="row">
-                            <span class="label">圖騰 %</span>
-                            <el-input-number v-model="settings.extra.totem" :min="0" :max="1" :step="0.1" :value-on-clear="0" size="small" aria-label="額外傷害 圖騰 %" />
-                        </label>
-                        <label class="row">
-                            <span class="label">農場模型 %</span>
-                            <el-input-number v-model="settings.extra.farm" :min="0" :max="5" :value-on-clear="0" size="small" aria-label="額外傷害 農場模型 %" />
-                        </label>
-                        <div class="row">
-                            <span class="label">裝備套裝（擇一）</span>
-                            <el-radio-group v-model="settings.equipSet" size="small" aria-label="裝備套裝">
-                                <el-radio-button v-for="e in EQUIP_SETS" :key="e.id" :value="e.id">{{ e.label }}</el-radio-button>
-                            </el-radio-group>
-                        </div>
-                        <p class="hint">暮光：額外傷害 +5%；日月：隨機發動，以平均值計入總輸出；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</p>
-                        <template v-if="settings.equipSet === 'sunMoon'">
-                        <label class="row">
-                            <span class="label">平均幾秒攻擊一次</span>
-                            <el-input-number v-model="settings.sunMoonTriggerSeconds" :min="1" :max="60" :value-on-clear="1" size="small" aria-label="平均幾秒攻擊一次" />
-                        </label>
-                            <p class="hint">平均加成：最大傷害 +{{ round2(sunMoon.maxDamage) }}、額外傷害 +{{ round2(sunMoon.extraDamagePercent) }}%。技能最大傷害不含這項平均加成。</p>
-                        </template>
-                        <el-checkbox v-model="settings.extra.hymn">聖詠演奏（戰場的序曲 % 的 10% 加進額外傷害）</el-checkbox>
-                        <label class="row">
-                            <span class="label">其他合計 %</span>
-                            <el-input-number v-model="settings.extra.general" :min="0" :max="200" :value-on-clear="0" size="small" aria-label="額外傷害 其他合計 %" />
-                        </label>
-                        <p class="hint">額外傷害合計 {{ round2(result.general) }}%（不含武器額外與甦醒的生命）。之前填的通用額外保留在「其他合計」，不用再填上面的欄位。</p>
-
-                        <h2 class="section">秘法額外傷害（只影響秘法技能）</h2>
-                        <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="result.arcaneExtra" />
-
-                        <h2 class="section">才能額外傷害（弦音編織不吃）</h2>
-                        <el-checkbox v-model="settings.weakness" :disabled="!handle.spirit">弱點分析（+10%）</el-checkbox>
-                        <el-checkbox v-model="settings.berserk" :disabled="!handle.spirit">狂暴化（+10%，目標生命值 30% 以下）</el-checkbox>
-                        <label class="row">
-                            <span class="label">精靈武器實體化 %</span>
-                            <el-input-number v-model="settings.materializePercent" :min="0" :max="25" :value-on-clear="0" size="small" aria-label="精靈武器實體化 %" />
-                        </label>
-                        <p class="hint">基本 10%，沒開填 0。施放後再換手把，效果仍在。</p>
-                        <label class="row">
-                            <span class="label">其他才能額外 %</span>
-                            <el-input-number v-model="settings.extra.talentOther" :min="0" :max="200" :value-on-clear="0" size="small" aria-label="其他才能額外 %" />
-                        </label>
-
-                        <h2 class="section">最終增加傷害（乘算）</h2>
-                        <el-checkbox v-model="settings.vip">戰鬥服務（VIP 已包含，+1%）</el-checkbox>
-                        <el-checkbox v-model="settings.final.dakota">達可達的強力威光（+{{ DAKOTA_PERCENT }}%，只有弦音編織和間奏斬擊吃得到）</el-checkbox>
-                        <el-checkbox v-model="settings.craftsman">名匠的研磨劑（+3%）</el-checkbox>
-                        <el-checkbox v-model="settings.final.vitalPierce">要害貫通（+{{ vitalPiercePercent(settings) }}%，銳利等級 +1；無法與狀態支援並用）</el-checkbox>
-                        <el-checkbox v-model="settings.final.comboStrike">特性：連續攻擊（被動，{{ comboStrike.chance }}% 機率追加 {{ comboStrike.damage }}% 傷害，期望值 +{{ round2(comboStrike.percent) }}%）</el-checkbox>
-                        <el-checkbox v-if="settings.final.comboStrike" v-model="settings.final.comboStrikeChance">連續攻擊發動機率套裝效果（5% → 6%）</el-checkbox>
-                        <p class="hint">最終增加傷害倍率 ×{{ calculateFinalIncrease(settings).toFixed(4) }}（不含威光）。連續攻擊只計入總輸出，不含在技能最大傷害裡。要害貫通、連續攻擊依通用公式計算，對人偶尚未實測。</p>
-                        <el-checkbox v-model="settings.wireDebuff">目標有弦音編織減益（人偶打的招 +{{ WIRE_DEBUFF_PERCENT }}%）</el-checkbox>
+                        <CombatBonusFields
+                            :settings="settings"
+                            :totals="{
+                                critRate: calculateCritRate(settings),
+                                critDamage: result.crit.character,
+                                general: result.general,
+                                talent: result.talentExtra,
+                                arcane: result.arcaneExtra,
+                                final: calculateFinalIncrease(settings),
+                            }"
+                            :titles="{ talent: '才能額外傷害（弦音編織不吃）' }"
+                            :hymn="{ label: '戰場的序曲', percent: settings.buffs.battlefieldPercent }"
+                            abrasive-label="名匠的研磨劑"
+                            glow-note="，只有弦音編織和間奏斬擊吃得到"
+                            :has-spirit="handle.spirit"
+                            :sun-moon-note="`平均最大傷害 +${round2(sunMoon.maxDamage)}。技能最大傷害與下面的合計不含這項平均加成，只計入總輸出。`"
+                        >
+                            <template #crit>
+                                <div class="row">
+                                    <span class="label">手把特殊改造</span>
+                                    <el-radio-group v-model="reformKind" size="small" aria-label="手把特殊改造種類">
+                                        <el-radio-button value="none">無</el-radio-button>
+                                        <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
+                                        <el-radio-button value="S">S（追加傷害）</el-radio-button>
+                                    </el-radio-group>
+                                    <el-select v-if="reformKind === 'R'" v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" style="width: 150px" aria-label="特殊改造 R 階段">
+                                        <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（+${cylinderReformRCrit(n)}%）`" />
+                                    </el-select>
+                                    <el-select v-if="reformKind === 'S'" v-model="settings.weaponSpecialReformSStage" size="small" style="width: 150px" aria-label="特殊改造 S 階段">
+                                        <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`S${n}（+${specialReformSExtra(n)}%）`" />
+                                    </el-select>
+                                </div>
+                                <p class="hint">R 與 S 只能擇一。S 的最大傷害已含在面板裡，這裡只算追加傷害（加進通用額外）。</p>
+                                <label class="row">
+                                    <span class="label">人偶暴擊傷害增加 %</span>
+                                    <el-input-number v-model="settings.puppetCritPercent" :min="0" :max="500" :value-on-clear="0" size="small" aria-label="人偶暴擊傷害增加 %" />
+                                </label>
+                                <p class="hint">套裝效果，弦音編織不吃，其他技能都吃。人偶暴擊傷害合計 {{ round2(result.crit.puppet) }}%，下面的合計是角色的。</p>
+                            </template>
+                            <template #general>
+                                <label v-for="w in [{ key: 'weaponMain', label: '武器額外 主手 %' }, { key: 'weaponOff', label: '武器額外 副手 %' }] as const" :key="w.key" class="row">
+                                    <span class="label">{{ w.label }}</span>
+                                    <el-input-number v-model="settings.extra[w.key]" :min="0" :max="200" :value-on-clear="0" size="small" :aria-label="w.label" />
+                                    <el-button v-for="v in WEAPON_EXTRA_OPTIONS" :key="v" size="small" text @click.prevent="settings.extra[w.key] = v">{{ v }}</el-button>
+                                </label>
+                            </template>
+                            <template #final>
+                                <el-checkbox v-model="settings.wireDebuff">目標有弦音編織減益（人偶打的招 +{{ WIRE_DEBUFF_PERCENT }}%）</el-checkbox>
+                                <p class="hint">下面的倍率不含威光、連續攻擊與弦音編織減益。連續攻擊只計入總輸出，不含在技能最大傷害裡。要害貫通、連續攻擊依通用公式計算，對人偶尚未實測。</p>
+                            </template>
+                        </CombatBonusFields>
                     </el-tab-pane>
 
                     <el-tab-pane label="技能加成" name="skill">
@@ -547,7 +458,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("zh-Hant");
                             <span class="label">身上的銳利等級</span>
                             <el-input-number v-model="settings.pierceLevel" :min="0" :max="SHARP_LEVEL_MAX" :precision="0" :value-on-clear="0" size="small" aria-label="銳利等級" />
                         </label>
-                        <p class="hint">每級 −5 保護，扣除怪物銳利抵抗後最多採計 9 級。人偶打的招也吃；秘法技能採計的部分算兩次（實測）。{{ settings.final.vitalPierce ? "要害貫通的 +1 會自動加上，不用另外填。" : "" }}</p>
+                        <p class="hint">每級 −5 保護，扣除怪物銳利抵抗後最多採計 9 級。人偶打的招也吃；秘法技能採計的部分算兩次（實測）。{{ settings.finalIncreaseDamage.fatalPierceActive ? "要害貫通的 +1 會自動加上，不用另外填。" : "" }}</p>
                         <el-checkbox v-model="settings.armorBreak.enabled">把下方的目標保護與破防套用到傷害</el-checkbox>
                         <p v-if="settings.armorBreak.enabled" class="hint">
                             保護減傷 {{ ((1 - result.armor.single) * 100).toFixed(2) }}%，秘法採計部分 {{ ((1 - result.armor.double) * 100).toFixed(2) }}%，所受傷害 +{{ settings.armorBreak.damageTakenPercent }}%，暴擊時通用額外 +{{ settings.armorBreak.critExtraPercent }}%。

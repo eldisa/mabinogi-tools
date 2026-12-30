@@ -22,11 +22,8 @@ import {
     MAGIC_CIRCLE_OPTIONS,
     MAGIC_CIRCLE_LIMIT,
     createDefaultSettings,
-    comboStrikeStats,
-    fatalPiercePercent,
-    getEquipSet,
-    withEquipSet,
-    type EquipSet,
+    activeBattlefieldPercent,
+    sumHolyWater,
     SHARP_LEVEL_MAX,
     getNetPierceLevel,
     calculateOghamTotals,
@@ -50,8 +47,6 @@ import {
     specialReformSExtra,
     calculateSpecialReformTable,
     calculateOghamEfficiency,
-    CRITICAL_DAMAGE_SET_BONUS,
-    CRITICAL_RATE_ITEM_BONUS,
     MULIAS_RELIC_LEVEL_OPTIONS,
     MULIAS_RELIC_SACRIFICE_REGEN_PER_LEVEL,
     MULIAS_RELIC_REFLECTION_TRACE_PER_LEVEL,
@@ -83,13 +78,13 @@ import {
     type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
-import { calculateSunMoonBonus, calculateSunMoonCoverage } from "../data/mabinogiCombat";
+import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import SlotComparison from "../components/SlotComparison.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
-import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
+import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import ShareSettings from "../components/ShareSettings.vue";
@@ -278,7 +273,6 @@ function toggleTalentExpanded(id: string) {
     if (i >= 0) expandedTalentIds.value.splice(i, 1);
     else expandedTalentIds.value.push(id);
 }
-const sunMoonCoverage = computed(() => calculateSunMoonCoverage(settings.extraDamage.sunMoonTriggerSeconds));
 const sunMoonBonus = computed(() => calculateSunMoonBonus(settings.extraDamage));
 const totalOutput = computed(() => calculateTotalOutput(settings, settings.skillUsageCounts));
 const hasAnyUsageCount = computed(() => ALL_SKILL_META.some((s) => settings.skillUsageCounts[s.id] > 0));
@@ -332,7 +326,7 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "buff 覆蓋率", ids: ["rageCoverage", "reflectionCoverage"] },
     {
         label: "聚能／種族技能／變身／套裝／其他開關",
-        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "twilightSet", "sunMoon", "outdoorSet", "comboStrikeChance", "spiritWeakness", "spiritTransform"],
+        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "twilightSet", "sunMoon", "outdoorSet", "comboStrikeChance", "spiritWeakness", "spiritBerserk", "spiritTransform", "radica"],
     },
 ];
 /** 傷害效益畫面不顯示：已經開啟的開關（再開沒有意義）、等同大傷為 0 的項目 */
@@ -401,13 +395,6 @@ const oghamLoadoutText = computed(() => {
     const options = OGHAM_OPTIONS.filter((o) => totals[o.id]).map((o) => `${o.label.split("（")[0]} +${fmtRatio(totals[o.id])}${o.id === "axemastery" ? "" : "%"}`);
     return `${names[synergy]}${synergy === "none" ? "" : `（${synergyScore} 點）`}｜${options.length ? options.join("、") : "未選詞條"}`;
 });
-/** 暮光／日月／戶外套裝擇一 */
-const equipSet = computed({
-    get: () => getEquipSet(settings.extraDamage),
-    set: (v: EquipSet) => {
-        settings.extraDamage = withEquipSet(settings.extraDamage, v);
-    },
-});
 const oghamSpecialCount = computed(() => settings.ogham.slots.filter((sl) => sl.type === "special").length);
 const oghamLimit = computed(() => oghamSpecialLimit(settings.ogham.synergy));
 /** 該欄位該列可選的詞條：一般歐甘不能選特殊詞條，同一顆不可重複選 */
@@ -466,7 +453,6 @@ const oghamSynergyText = computed(() => {
 const reformMaxStage = computed(() => specialReformMaxStage(settings.weaponId));
 const reformStageList = computed(() => Array.from({ length: SPECIAL_REFORM_STAGE_COUNT }, (_, i) => i + 1).filter((n) => n <= reformMaxStage.value));
 const reformResolved = computed(() => resolveSpecialReform(settings));
-const reformRStage = computed(() => reformResolved.value.rStage);
 // 特殊改造 R／S 只能擇一：用「種類 + 階段」兩個控制項，寫回原本的兩個欄位（另一個歸零）
 const reformKind = computed<"none" | "R" | "S">({
     get: () => (reformResolved.value.sStage > 0 ? "S" : reformResolved.value.rStage > 0 ? "R" : "none"),
@@ -1269,7 +1255,7 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">套裝效果（猛擊/突擊套裝與武器專屬增傷由武器／盾牌自動帶出，風車套裝請自行勾選）</div>
-                            <div class="field-hint">憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定。</div>
+                            <div class="field-hint">憤怒衝擊套裝（近戰技能傷害 +2%）在「破防」分頁設定；暮光／日月／戶外、連續攻擊發動機率的套裝在「暴擊與額外傷害」分頁。</div>
                             <div class="field-row">
                                 <label class="field-label">風車最終傷害套裝</label>
                                 <el-radio-group v-model="settings.windmillFinalSet" size="small" aria-label="風車最終傷害套裝">
@@ -1290,10 +1276,6 @@ onMounted(() => {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.manualSmashEnhanceActive" />
                                 <span class="switch-label">重擊套裝 +15%</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.comboStrikeChanceSetActive" />
-                                <span class="switch-label">連續攻擊發動機率 5% → 6%</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.chargeMasterTitleActive" />
@@ -1328,172 +1310,57 @@ onMounted(() => {
                     <!-- 暴擊與額外傷害 -->
                     <el-tab-pane label="暴擊與額外傷害" name="critextra">
                         <div class="tab-body">
-                            <div class="field-section-label">暴擊率</div>
-                            <div class="field-row">
-                                <label class="field-label">暴擊率基準值</label>
-                                <el-input-number v-model="settings.criticalRate.baseCriticalRatePercent" :min="0" :max="100" :step="0.1" :precision="1" size="small" class="field-select" />
-                                <span class="switch-label">%（依角色屬性/裝備而定，自行輸入；活動提高暴擊率上限請用「角色與攻擊力」分頁的活動 Buff）</span>
-                            </div>
-                            <div class="field-hint">
-                                暴擊率合計：{{ fmtRatio(calcResult.criticalRatePercent) }}%（含「很貴的項目」分頁的結界模型 +{{ CRITICAL_RATE_ITEM_BONUS }}%，若有勾選）；暴擊傷害期望值＝100 + 暴擊率% × (暴擊傷害% − 100) / 100 ＝
-                                {{ fmtRatio(calcResult.criticalDamageExpected) }}%，才能/秘法技能公式實際套用這個值。
-                            </div>
-
-                            <div class="field-section-label">暴擊傷害（基礎 100% 起跳）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.criticalDamage.skillR1Active" />
-                                <span class="switch-label">暴擊技能 R1（+150%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.criticalDamage.fullGradeActive" />
-                                <span class="switch-label">評價滿（+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.criticalDamage.spiritWeaponCritActive" />
-                                <span class="switch-label">精靈武器（+15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">武器特殊改造</label>
-                                <el-radio-group v-model="reformKind" size="small">
-                                    <el-radio-button value="none">無</el-radio-button>
-                                    <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
-                                    <el-radio-button value="S">S（追加傷害）</el-radio-button>
-                                </el-radio-group>
-                            </div>
-                            <div class="field-row" v-if="reformKind !== 'none'">
-                                <label class="field-label">階段</label>
-                                <el-select v-model="reformStage" size="small" class="field-select">
-                                    <el-option
-                                        v-for="n in reformStageList"
-                                        :key="n"
-                                        :value="n"
-                                        :label="reformKind === 'S' ? `S${n}（追加傷害 +${specialReformSExtra(n)}%）` : `R${n}（暴擊傷害 +${specialReformRCrit(n)}%）`"
-                                    />
-                                </el-select>
-                            </div>
-                            <div class="field-hint">
-                                R 與 S 只能擇一。單手斧在 9/17 上修後與雙手劍數值相同，第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化。S 的最大傷害已含在面板最大傷害，這裡只計追加傷害 %，算進通用額外傷害的「額外傷害」那一桶（和武器本身的額外傷害不同）。
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">暴擊傷害套裝</label>
-                                <el-select v-model="settings.criticalDamage.setTier" size="small" class="field-select">
-                                    <el-option value="none" label="無" />
-                                    <el-option value="tier4" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier4}%`" />
-                                    <el-option value="tier7" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier7}%`" />
-                                    <el-option value="tier10" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier10}%（整套暮光）`" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">艾爾班訓練所圖騰</label>
-                                <el-radio-group v-model="settings.criticalDamage.totemChoice" size="small">
-                                    <el-radio-button value="none">無</el-radio-button>
-                                    <el-radio-button value="critical_damage">+5% 暴擊傷害</el-radio-button>
-                                </el-radio-group>
-                                <span class="switch-label">（+25 大傷選項已移除：填面板最大傷害時這個永久加成通常已經算進去了，避免重複計算）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">娃娃背包</label>
-                                <el-input-number v-model="settings.criticalDamage.dollBagPercent" :min="0" :max="5" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">農場模型</label>
-                                <el-input-number v-model="settings.criticalDamage.farmModelPercent" :min="0" :max="17" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">稱號</label>
-                                <el-input-number v-model="settings.criticalDamage.titlePercent" :min="0" :max="3" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <span class="switch-label">聖水暴擊傷害（自動讀取裝備分頁）：+{{ fmtRatio(calcResult.criticalDamagePercent - 100 - (settings.criticalDamage.skillR1Active ? 150 : 0) - (settings.criticalDamage.fullGradeActive ? 10 : 0) - (settings.criticalDamage.spiritWeaponCritActive ? 15 : 0) - specialReformRCrit(reformRStage) - CRITICAL_DAMAGE_SET_BONUS[settings.criticalDamage.setTier] - (settings.criticalDamage.totemChoice === 'critical_damage' ? 5 : 0) - settings.criticalDamage.dollBagPercent - settings.criticalDamage.farmModelPercent - settings.criticalDamage.titlePercent - settings.criticalDamage.brireheCoinPercent - (settings.criticalDamage.assassinOutfitActive ? 12 : 0)) }}%</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.criticalDamage.assassinOutfitActive" />
-                                <span class="switch-label">刺客服裝效果發動中（+12%，20 秒）</span>
-                            </div>
-                            <div class="field-hint">暴擊傷害總計：{{ fmtRatio(calcResult.criticalDamagePercent) }}%</div>
-
-                            <div class="field-section-label">額外傷害（通用額外傷害 = (1+武器額外傷害) × (1+以下加總)）</div>
-                            <div class="field-row">
-                                <label class="field-label">稱號</label>
-                                <el-input-number v-model="settings.extraDamage.titlePercent" :min="0" :max="1" :step="0.1" :precision="1" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">圖騰</label>
-                                <el-input-number v-model="settings.extraDamage.totemPercent" :min="0" :max="1" :step="0.1" :precision="1" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">農場模型</label>
-                                <el-input-number v-model="settings.extraDamage.farmModelPercent" :min="0" :max="5" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">裝備套裝（擇一）</label>
-                                <el-radio-group v-model="equipSet" size="small" aria-label="裝備套裝">
-                                    <el-radio-button value="none">無</el-radio-button>
-                                    <el-radio-button value="twilight">暮光</el-radio-button>
-                                    <el-radio-button value="sunMoon">日月</el-radio-button>
-                                    <el-radio-button value="outdoor">戶外</el-radio-button>
-                                </el-radio-group>
-                            </div>
-                            <div class="field-hint">暮光：額外傷害 +5%；日月：隨機發動，依覆蓋率算平均；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
-                            <template v-if="settings.extraDamage.sunMoonActive">
-                                <div class="field-row">
-                                    <label class="field-label">平均幾秒攻擊一次</label>
-                                    <el-input-number v-model="settings.extraDamage.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select" aria-label="日月效果平均幾秒攻擊一次" />
-                                    <span class="switch-label">秒（每秒最多觸發 1 次，所以最低 1 秒）</span>
-                                </div>
-                                <div class="field-hint">
-                                    覆蓋率：太陽 {{ fmtRatio(sunMoonCoverage.sun * 100) }}%、月亮 {{ fmtRatio(sunMoonCoverage.moon * 100) }}%、日蝕 {{ fmtRatio(sunMoonCoverage.eclipse * 100) }}%。
-                                    平均加成：最大傷害 +{{ fmtRatio(sunMoonBonus.maxDamage) }}、最大生命 +{{ fmtRatio(sunMoonBonus.maxHp) }}、額外傷害 +{{ fmtRatio(sunMoonBonus.extraDamagePercent) }}%。
-                                    面板最大傷害請填沒有太陽／日蝕時的數值；結果區的「最終最大傷害」是遊戲面板值，不含這項平均加成。
-                                </div>
-                            </template>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.extraDamage.hymnBattlefieldBonusActive" />
-                                <span class="switch-label">聖詠演奏（戰場序曲 % 的 10% 再加進額外傷害；需有發動戰場的序曲）</span>
-                            </div>
-                            <div class="field-hint">通用額外傷害倍率：{{ fmtMultiplier(calcResult.generalExtraDamageMultiplier) }}</div>
-
-                            <div class="field-section-label">才能額外傷害（精靈武器，只算才能技能與秘法技能借用的才能部分）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.extraDamage.spiritWeaknessActive" />
-                                <span class="switch-label">弱點分析（+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.extraDamage.spiritTransformActive" />
-                                <span class="switch-label">實體化（+10%）</span>
-                                <el-checkbox v-model="settings.extraDamage.spiritTransformEnhanceActive" :disabled="!settings.extraDamage.spiritTransformActive" />
-                                <span class="switch-label">實體化強化（再 +15%，合計 +25%）</span>
-                            </div>
-                            <div class="field-hint">才能額外傷害合計：+{{ fmtRatio(calcResult.talentExtraDamagePercent) }}%</div>
-
-                            <div class="field-section-label">秘法額外傷害（只影響 7 個秘法技能）</div>
-                            <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="calcResult.arcaneExtraDamagePercent" />
-
-                            <div class="field-section-label">最終增加傷害（乘算）</div>
-                            <div class="field-hint">
-                                死神烙印、憤怒衝擊、命運編織．倒吊人、洞察之眼、幸運草標記等增傷已由「破防」分頁提供（所受傷害增加、近戰技能傷害），這裡只保留戰鬥服務與強力威光；穆利亞斯遺物（省察的痕跡）在「很貴的項目」分頁。
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.combatServiceBuffActive" />
-                                <span class="switch-label">戰鬥服務（VIP 已包含，+1%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.dakotaGlowActive" />
-                                <span class="switch-label">達可達的強力威光（+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.masterAbrasiveActive" />
-                                <span class="switch-label">名匠的研磨劑（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.fatalPierceActive" />
-                                <span class="switch-label">要害貫通（+{{ fatalPiercePercent(settings) }}%，同時穿刺／銳利等級 +1（合計上限 {{ SHARP_LEVEL_MAX }}），銳利欄位不用再加；無法與狀態支援並用）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.finalIncreaseDamage.comboStrikeActive" />
-                                <span class="switch-label">特性：連續攻擊（被動，{{ comboStrikeStats(settings).chance }}% 機率追加 {{ comboStrikeStats(settings).damage }}% 傷害，以期望值 +{{ fmtRatio((comboStrikeStats(settings).chance * comboStrikeStats(settings).damage) / 100) }}% 計）</span>
-                            </div>
-                            <div class="field-hint">最終增加傷害倍率：{{ fmtMultiplier(calcResult.finalIncreaseDamageMultiplier) }}</div>
+                            <CombatBonusFields
+                                :settings="settings"
+                                :totals="{
+                                    critRate: calcResult.criticalRatePercent,
+                                    critDamage: calcResult.criticalDamagePercent,
+                                    general: calcResult.generalExtraPercent,
+                                    talent: calcResult.talentExtraDamagePercent,
+                                    arcane: calcResult.arcaneExtraDamagePercent,
+                                    final: calcResult.finalIncreaseDamageMultiplier,
+                                }"
+                                :hymn="{ label: '戰場的序曲', percent: activeBattlefieldPercent(settings) }"
+                                abrasive-label="名匠的研磨劑"
+                                :holy-water-total="sumHolyWater(settings.holyWater, 'criticalDamage')"
+                                :sun-moon-note="`平均最大傷害 +${fmtRatio(sunMoonBonus.maxDamage)}、最大生命 +${fmtRatio(sunMoonBonus.maxHp)}。面板最大傷害請填沒有太陽／日蝕時的數值；結果區的「最終最大傷害」是遊戲面板值，不含這項平均加成。`"
+                            >
+                                <template #crit>
+                                    <div class="field-hint">
+                                        暴擊傷害期望值＝100 + 暴擊率% × (暴擊傷害% − 100) / 100 ＝ {{ fmtRatio(calcResult.criticalDamageExpected) }}%，才能/秘法技能公式實際套用這個值。布里萊赫的硬幣的大傷（1~20）已含在「面板最大傷害」裡，不用另外填。
+                                    </div>
+                                    <div class="field-row">
+                                        <label class="field-label">武器特殊改造</label>
+                                        <el-radio-group v-model="reformKind" size="small">
+                                            <el-radio-button value="none">無</el-radio-button>
+                                            <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
+                                            <el-radio-button value="S">S（追加傷害）</el-radio-button>
+                                        </el-radio-group>
+                                    </div>
+                                    <div class="field-row" v-if="reformKind !== 'none'">
+                                        <label class="field-label">階段</label>
+                                        <el-select v-model="reformStage" aria-label="武器特殊改造階段" size="small" class="field-select">
+                                            <el-option
+                                                v-for="n in reformStageList"
+                                                :key="n"
+                                                :value="n"
+                                                :label="reformKind === 'S' ? `S${n}（追加傷害 +${specialReformSExtra(n)}%）` : `R${n}（暴擊傷害 +${specialReformRCrit(n)}%）`"
+                                            />
+                                        </el-select>
+                                    </div>
+                                    <div class="field-hint">
+                                        R 與 S 只能擇一。單手斧在 9/17 上修後與雙手劍數值相同，第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化。S 的最大傷害已含在面板最大傷害，這裡只計追加傷害 %，算進通用額外傷害的「額外傷害」那一桶（和武器本身的額外傷害不同）。
+                                    </div>
+                                </template>
+                                <template #general>
+                                    <div class="field-hint">通用額外傷害倍率 = (1+武器額外傷害) × (1+以下加總) = {{ fmtMultiplier(calcResult.generalExtraDamageMultiplier) }}；武器額外由「裝備」分頁的武器／盾牌帶出。</div>
+                                </template>
+                                <template #final>
+                                    <div class="field-hint">
+                                        死神烙印、憤怒衝擊、命運編織．倒吊人、洞察之眼、幸運草標記等增傷由「破防」分頁提供（所受傷害增加、近戰技能傷害），有套用時已含在下面的倍率；穆利亞斯遺物（省察的痕跡）在「很貴的項目」分頁。
+                                    </div>
+                                </template>
+                            </CombatBonusFields>
                         </div>
                     </el-tab-pane>
 
@@ -1632,25 +1499,7 @@ onMounted(() => {
                     <!-- 很貴的項目 -->
                     <el-tab-pane label="很貴的項目" name="expensive">
                         <div class="tab-body">
-                            <div class="field-hint">
-                                價格高、多數人沒有的項目放這裡，沒有就整頁不用填。除了硬幣的暴擊傷害、結界模型的暴擊率會影響所有技能，其餘項目只影響 7 個秘法技能，重擊／風車／猛擊不吃。
-                            </div>
-
-                            <div class="field-section-label">布里萊赫的硬幣（3 個詞條，素質隨機）</div>
-                            <div class="field-hint">
-                                大傷（1~20）已含在「面板最大傷害」裡，不用另外填；想知道擲到的詞條值不值，可到「傷害效益」分頁比較大傷、暴擊傷害、秘法額外傷害的每單位效益。硬幣的秘法額外傷害與空想王冠光環，請到「暴擊與額外傷害」分頁填。
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">暴擊傷害</label>
-                                <el-input-number v-model="settings.criticalDamage.brireheCoinPercent" :min="0" :max="10" :step="1" size="small" class="field-select" />
-                                <span class="switch-label">% （1~10，每格 1；影響所有技能）</span>
-                            </div>
-
-                            <div class="field-section-label">浪漫農場卡莉亞赫的結界模型</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.criticalRate.itemBonusActive" />
-                                <span class="switch-label">暴擊率上限 +{{ CRITICAL_RATE_ITEM_BONUS }}%（影響所有技能）</span>
-                            </div>
+                            <div class="field-hint">沒有的話整頁不用填，只影響 7 個秘法技能，重擊／風車／猛擊不吃。布里萊赫的硬幣、結界模型、空想王冠光環在「暴擊與額外傷害」分頁。</div>
 
                             <div class="field-section-label">穆利亞斯的遺物（3 件，各自獨立 Lv0~10）</div>
                             <div class="field-row">

@@ -1,19 +1,14 @@
-import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, VITAL_PIERCE_ENHANCED_PERCENT, VITAL_PIERCE_PERCENT } from "./alchemyCalculator";
+import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES } from "./alchemyCalculator";
+import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
 import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { ergWeapons, ERG_MAX_LEVEL, type ErgGrade } from "./erg";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import {
-    CRITICAL_DAMAGE_SET_BONUS,
-    CRITICAL_RATE_ITEM_BONUS,
     EQUIP_SETS,
     PET_BONUS_OPTIONS,
     RACE_SKILL_OPTIONS,
-    TWILIGHT_EXTRA_PERCENT,
     calculateDirtyMaxDamage,
     calculateSunMoonBonus,
-    comboStrikeStats,
-    type CriticalDamageSetTier,
-    type EquipSet,
 } from "./mabinogiCombat";
 import { CHARACTER_BUILDS, HOLY_WATER_ABILITIES, SPECIAL_REFORM_STAGE_COUNT, specialReformSExtra } from "./shieldKnightCalculator";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
@@ -39,9 +34,6 @@ export const STATUS_SUPPORT_PERCENT = 12;
 export const ROAR_BASE_PERCENT = 31.2;
 export const ROAR_REFORGE_STEP = 0.2;
 export const WIRE_DEBUFF_PERCENT = 15;
-export const WEAKNESS_PERCENT = 10;
-export const BERSERK_PERCENT = 10;
-const CRIT_SKILL_PERCENT = 150;
 
 export const HANDLES = [
     { id: "soul", label: "靈魂解放者手把（人偶大傷 +200）", damage: 200, act2: 20, setAct2: 0, setAct7: 10, spirit: true },
@@ -133,7 +125,7 @@ export const EVENT_BUFF_STATS = [
 ] as const;
 export type MarionetteEventBuffStat = (typeof EVENT_BUFF_STATS)[number]["id"];
 
-export interface MarionetteSettings {
+export interface MarionetteSettings extends CombatBonuses {
     panelMaxDamage: number; // 秘法狀態、拿手把的角色最大傷害，不含下列髒髒加成與攻擊係數
     characterBuildId: string; // 種族與變身，選項同聖盾
     raceSkill: boolean; // 種族特殊技能（主動），人偶術只有人類的適用
@@ -149,47 +141,20 @@ export interface MarionetteSettings {
     puppetEnchant: number;
     puppetOther: number;
     spiritAttack: number; // 精靈武器人偶攻擊力 0～70，面板不顯示
-    crit: {
-        skillR1: boolean;
-        reformR: number; // 特殊改造 R 與 S 只能擇一，兩者都有時以 S 為準
-        reformS: number;
-        grade: boolean;
-        spirit: boolean;
-        setTier: CriticalDamageSetTier;
-        totem: boolean;
-        dollBag: number;
-        farm: number;
-        title: number;
-        holyWater: number;
-        coin: number; // 布里萊赫的硬幣
-        assassin: boolean;
-        other: number;
-        puppet: number;
-    };
+    weaponSpecialReformSStage: number; // 手把特殊改造 S（R 在 criticalDamage），只能擇一，兩者都有時以 S 為準
+    puppetCritPercent: number; // 人偶暴擊傷害增加
     acts: Record<ActKey, { reforge: number; echo: number; circle: number }>;
     act4Rank18: boolean;
     act6Rank18: boolean;
     relic: Record<RelicKey, number>;
     ogham: Record<OghamKey, number>;
     oghamCombo: { id: OghamComboId; level: OghamComboLevel }; // 符文組合，只能擇一
-    /** general、arcane、talentOther 為沒有列出的其他來源合計 */
-    extra: { weaponMain: number; weaponOff: number; title: number; totem: number; farm: number; hymn: boolean; general: number; talentOther: number };
+    extra: { weaponMain: number; weaponOff: number };
     arcaneExtraDamage: ArcaneExtraDamageState;
-    equipSet: EquipSet; // 暮光／日月／戶外擇一
-    sunMoonTriggerSeconds: number;
-    sunMoonFightSeconds?: number; // 只給套裝比較圖用，不存檔
-    weakness: boolean;
-    berserk: boolean;
-    materializePercent: number; // 實體化是增益，施放後換手把仍在，不綁手把
     wireDebuff: boolean;
-    vip: boolean;
-    craftsman: boolean;
-    final: { dakota: boolean; vitalPierce: boolean; comboStrike: boolean; comboStrikeChance: boolean };
     pierceLevel: number; // 身上的銳利等級，人偶打的招也吃
     /** 破防面板的結果；enabled 為 false 時當作沒有防保的目標 */
     armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
-    critRatePercent: number; // 暴擊率基準值，只用在期望值（總輸出、裝備比較、傷害效益）
-    critRateItem: boolean; // 卡莉亞赫的結界模型
     usage: Record<SkillId, number>;
     /** 間奏斬擊施放時場上有 1／2／3 具人偶的比例 %（每具各打 1 下，合計不是 100 時按比例換算） */
     interludePuppets: { one: number; two: number; three: number };
@@ -212,28 +177,21 @@ export function createDefaultSettings(): MarionetteSettings {
         puppetEnchant: 0,
         puppetOther: 0,
         spiritAttack: 70,
-        crit: { skillR1: true, reformR: 7, reformS: 0, grade: true, spirit: true, setTier: "none", totem: false, dollBag: 0, farm: 0, title: 0, holyWater: 0, coin: 0, assassin: false, other: 0, puppet: 80 },
+        // 暴擊率只用在期望值（總輸出、裝備比較、傷害效益）
+        ...createCombatBonuses({ criticalRate: { baseCriticalRatePercent: 100 }, criticalDamage: { weaponSpecialReforgeTier: 7 } }),
+        weaponSpecialReformSStage: 0,
+        puppetCritPercent: 80,
         acts: { act1: act(), act2: act(), act4: act(), act7: act() },
         act4Rank18: true,
         act6Rank18: true,
         relic: { interlude: 0, downbeat: 0, finale: 0 },
         ogham: { act1: 0, act2: 0, act4: 0, act7: 0, interlude: 0, tracking: 0, downbeat: 0, finale: 0, wire: 0 },
         oghamCombo: { id: "none", level: 9 },
-        extra: { weaponMain: 56, weaponOff: 56, title: 0, totem: 0, farm: 0, hymn: false, general: 0, talentOther: 0 },
+        extra: { weaponMain: 56, weaponOff: 56 },
         arcaneExtraDamage: createArcaneExtraDamage(),
-        equipSet: "none",
-        sunMoonTriggerSeconds: 1,
-        weakness: false,
-        berserk: false,
-        materializePercent: 0,
         wireDebuff: false,
-        vip: true,
-        craftsman: false,
-        final: { dakota: false, vitalPierce: false, comboStrike: true, comboStrikeChance: false },
         pierceLevel: 0,
         armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
-        critRatePercent: 100,
-        critRateItem: false,
         usage: Object.fromEntries(SKILL_IDS.map((id) => [id, 1])) as Record<SkillId, number>,
         interludePuppets: { one: 100, two: 0, three: 0 },
     };
@@ -255,19 +213,22 @@ export function mergeSettings(data: unknown): MarionetteSettings {
     };
     const s = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MarionetteSettings;
     const level = (v: number, max: number) => Math.min(max, Math.round(v));
-    const raw = (data && typeof data === "object" ? data : {}) as { eventBuffs?: unknown; dirty?: { petIds?: unknown }; buffs?: { hamster?: unknown }; oghamCombo?: unknown; crescendoLevel?: unknown; ensembleLevel?: unknown };
+    const raw = (data && typeof data === "object" ? data : {}) as { eventBuffs?: unknown; dirty?: { petIds?: unknown }; buffs?: { hamster?: unknown }; oghamCombo?: unknown; crescendoLevel?: unknown; ensembleLevel?: unknown; crit?: { reformS?: unknown; puppet?: unknown } };
     // 舊存檔只有倉鼠一個勾選
     const petIds = raw.dirty?.petIds ?? (raw.buffs?.hamster === true ? ["hamster"] : []);
     s.dirty.petIds = PET_BONUS_OPTIONS.map((p) => p.id).filter((id) => Array.isArray(petIds) && petIds.includes(id));
     s.eventBuffs = sanitizeEventBuffs(raw.eventBuffs, EVENT_BUFF_STATS);
     if (!CHARACTER_BUILDS.some((b) => b.id === s.characterBuildId)) s.characterBuildId = CHARACTER_BUILDS[0].id;
-    if (!EQUIP_SETS.some((e) => e.id === s.equipSet)) s.equipSet = "none";
     s.arcaneExtraDamage = readArcaneExtraDamage(data);
+    Object.assign(s, readCombatBonuses(data, createDefaultSettings()));
+    // 舊存檔的特殊改造 S、人偶暴擊傷害放在 crit 裡
+    const legacyNumber = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : fallback);
+    s.weaponSpecialReformSStage = legacyNumber(raw.crit?.reformS, s.weaponSpecialReformSStage);
+    s.puppetCritPercent = legacyNumber(raw.crit?.puppet, s.puppetCritPercent);
     s.dirty.transformationReforge = level(s.dirty.transformationReforge, 33);
-    s.crit.reformS = level(s.crit.reformS, SPECIAL_REFORM_STAGE_COUNT);
+    s.weaponSpecialReformSStage = level(s.weaponSpecialReformSStage, SPECIAL_REFORM_STAGE_COUNT);
     if (!HANDLES.some((h) => h.id === s.handle)) s.handle = "other";
     if (!["B", "A", "S", "dark"].includes(s.erg.grade)) s.erg.grade = "S";
-    if (!Object.prototype.hasOwnProperty.call(CRITICAL_DAMAGE_SET_BONUS, s.crit.setTier)) s.crit.setTier = "none";
     // 舊存檔的漸強、合奏是兩個等級欄位；兩個都有填時留合奏
     if (!raw.oghamCombo) {
         const old = ([["ensemble", raw.ensembleLevel], ["crescendo", raw.crescendoLevel]] as const).find(([, lv]) => OGHAM_COMBO_LEVELS.some((n) => n === lv));
@@ -276,10 +237,8 @@ export function mergeSettings(data: unknown): MarionetteSettings {
     if (!OGHAM_COMBOS.some((c) => c.id === s.oghamCombo.id)) s.oghamCombo.id = "none";
     if (!OGHAM_COMBO_LEVELS.includes(s.oghamCombo.level)) s.oghamCombo.level = 9;
     s.erg.level = level(s.erg.level, ERG_MAX_LEVEL);
-    s.critRatePercent = Math.min(100, s.critRatePercent);
     s.pierceLevel = level(s.pierceLevel, SHARP_LEVEL_MAX);
     s.spiritAttack = level(s.spiritAttack, 70);
-    s.crit.reformR = level(s.crit.reformR, 8);
     for (const f of ACT_FIELDS) {
         const a = s.acts[f.key];
         a.reforge = level(a.reforge, REFORGE_MAX_LEVEL);
@@ -319,10 +278,10 @@ export function calculateDirty(s: MarionetteSettings) {
 
 /** 日月的長期平均；隨機發動，所以只計入總輸出，不計入單次最大傷害 */
 const sunMoonBonus = (s: MarionetteSettings, average: boolean) =>
-    calculateSunMoonBonus({ sunMoonActive: average && s.equipSet === "sunMoon", sunMoonTriggerSeconds: s.sunMoonTriggerSeconds, sunMoonFightSeconds: s.sunMoonFightSeconds });
+    calculateSunMoonBonus({ ...s.extraDamage, sunMoonActive: average && s.extraDamage.sunMoonActive });
 
 /** 要害貫通與狀態支援的最大傷害增加不能並用 */
-export const statusSupportActive = (s: MarionetteSettings) => s.buffs.statusSupport && !s.final.vitalPierce;
+export const statusSupportActive = (s: MarionetteSettings) => s.buffs.statusSupport && !s.finalIncreaseDamage.fatalPierceActive;
 
 export function calculateAttack(s: MarionetteSettings, average = false) {
     const { potion, battlefieldPercent, strengthGather, roar, roarReforge } = s.buffs;
@@ -347,58 +306,29 @@ export function calculateAttack(s: MarionetteSettings, average = false) {
 
 /** 暴擊倍率 %（含基礎 100%） */
 export function calculateCrit(s: MarionetteSettings): { character: number; puppet: number } {
-    const c = s.crit;
-    const character =
-        100 +
-        (c.skillR1 ? CRIT_SKILL_PERCENT : 0) +
-        (c.reformS > 0 ? 0 : cylinderReformRCrit(c.reformR)) +
-        (c.grade ? 10 : 0) +
-        (c.spirit && handleOf(s.handle).spirit ? 15 : 0) +
-        CRITICAL_DAMAGE_SET_BONUS[c.setTier] +
-        (c.totem ? 5 : 0) +
-        c.dollBag +
-        c.farm +
-        c.title +
-        c.holyWater +
-        c.coin +
-        (c.assassin ? 12 : 0) +
-        c.other +
-        eventBuff(s, "criticalDamage");
-    return { character, puppet: character + c.puppet };
+    const spirit = s.criticalDamage.spiritWeaponCritActive && handleOf(s.handle).spirit;
+    const reform = s.weaponSpecialReformSStage > 0 ? 0 : cylinderReformRCrit(s.criticalDamage.weaponSpecialReforgeTier);
+    const character = critDamagePercent({ ...s, criticalDamage: { ...s.criticalDamage, spiritWeaponCritActive: spirit } }, reform) + eventBuff(s, "criticalDamage");
+    return { character, puppet: character + s.puppetCritPercent };
 }
 
-export const calculateCritRate = (s: MarionetteSettings) => Math.min(100, s.critRatePercent + (s.critRateItem ? CRITICAL_RATE_ITEM_BONUS : 0) + eventBuff(s, "criticalRate"));
+export const calculateCritRate = (s: MarionetteSettings) => Math.min(100, critRatePercent(s) + eventBuff(s, "criticalRate"));
 
 const calculateArcaneExtra = (s: MarionetteSettings) => calculateArcaneExtraDamagePercent(s.arcaneExtraDamage) + eventBuff(s, "arcaneExtraDamage");
 
 /** 通用額外 %（不含武器額外與甦醒的生命） */
-export function calculateGeneralExtra(s: MarionetteSettings, average = false): number {
-    const e = s.extra;
-    return (
-        e.title +
-        e.totem +
-        e.farm +
-        e.general +
-        (e.hymn ? s.buffs.battlefieldPercent * 0.1 : 0) +
-        (s.equipSet === "twilight" ? TWILIGHT_EXTRA_PERCENT : 0) +
-        specialReformSExtra(s.crit.reformS) +
-        sunMoonBonus(s, average).extraDamagePercent +
-        eventBuff(s, "extraDamage")
-    );
-}
+export const calculateGeneralExtra = (s: MarionetteSettings, average = false) =>
+    generalExtraPercent({ ...s, extraDamage: { ...s.extraDamage, sunMoonActive: average && s.extraDamage.sunMoonActive } }, s.buffs.battlefieldPercent) +
+    specialReformSExtra(s.weaponSpecialReformSStage) +
+    eventBuff(s, "extraDamage");
 
-export const vitalPiercePercent = (s: MarionetteSettings) => (s.equipSet === "outdoor" ? VITAL_PIERCE_ENHANCED_PERCENT : VITAL_PIERCE_PERCENT);
-export const marionetteComboStrike = (s: MarionetteSettings) => comboStrikeStats(s.final.comboStrikeChance, s.equipSet === "outdoor");
-export const effectivePierce = (s: MarionetteSettings) => sharpWithVitalPierce(s.pierceLevel, s.final.vitalPierce);
+export const effectivePierce = (s: MarionetteSettings) => sharpWithVitalPierce(s.pierceLevel, s.finalIncreaseDamage.fatalPierceActive);
 
 /** 達可達的強力威光：只有角色施放的弦音編織與間奏斬擊吃得到 */
-export const DAKOTA_PERCENT = 5;
 
 /** 最終增加傷害（各項相乘），不含只對部分技能有效的威光；連續攻擊是機率追加，只計入總輸出 */
 export const calculateFinalIncrease = (s: MarionetteSettings) =>
-    (s.vip ? 1.01 : 1) *
-    (s.craftsman ? 1.03 : 1) *
-    (s.final.vitalPierce ? 1 + vitalPiercePercent(s) / 100 : 1) *
+    finalIncreaseMultiplier({ ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, dakotaGlowActive: false, comboStrikeActive: false } }) *
     (1 + eventBuff(s, "finalDamage") / 100);
 
 /** 種族特殊技能：只有「所有才能技能」的適用（人類）；弓術、近戰／鎖鏈的不適用 */
@@ -463,12 +393,12 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
     const handle = handleOf(s.handle);
 
     const talentExtra =
-        (handle.spirit && s.weakness ? WEAKNESS_PERCENT : 0) + (handle.spirit && s.berserk ? BERSERK_PERCENT : 0) + s.materializePercent + s.extra.talentOther;
+        calculateTalentExtraDamagePercent(s.extraDamage, handle.spirit);
     const general = calculateGeneralExtra(s, average);
     const arcaneExtra = calculateArcaneExtra(s);
     const puppetGeneral = general + (attack.awakened ? AWAKENED_LIFE_EXTRA_PERCENT : 0);
     const final = (1 + (s.extra.weaponMain + s.extra.weaponOff) / 100) * calculateFinalIncrease(s);
-    const dakota = s.final.dakota ? 1 + DAKOTA_PERCENT / 100 : 1;
+    const dakota = s.finalIncreaseDamage.dakotaGlowActive ? 1 + DAKOTA_PERCENT / 100 : 1;
     const race = 1 + (s.raceSkill ? raceSkillInfo(s).percent : 0) / 100;
     const debuff = s.wireDebuff ? 1 + WIRE_DEBUFF_PERCENT / 100 : 1;
     const act2Increase = 1 + (handle.act2 + (s.handleSet ? handle.setAct2 : 0)) / 100;
@@ -617,7 +547,7 @@ export function expectedDamage(skill: SkillResult, critRatePercent: number): num
 export function calculateOutput(s: MarionetteSettings, usage = s.usage) {
     const result = calculateMarionette(s, true);
     const critRate = calculateCritRate(s);
-    const comboStrike = s.final.comboStrike ? 1 + marionetteComboStrike(s).percent / 100 : 1;
+    const comboStrike = s.finalIncreaseDamage.comboStrikeActive ? 1 + comboStrikeStats(s).percent / 100 : 1;
     const skills = result.skills.map((skill) => {
         const damage = expectedDamage(skill, critRate) * comboStrike;
         return { id: skill.id, label: skill.label, imageId: skill.imageId, damage, subtotal: damage * usage[skill.id] };
@@ -665,15 +595,15 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     const attack = "攻擊力／暴擊";
     add(attack, "面板最大傷害", "1 點", (c) => (c.panelMaxDamage += FLAT), undefined, FLAT);
     add(attack, "人偶最大傷害", "1 點", (c) => (c.puppetOther += FLAT), "賦予、聖水、細工、歐甘等人偶專屬的最大傷害，弦音編織吃不到。", FLAT);
-    add(attack, "暴擊傷害", "1%", (c) => (c.crit.other += 1));
-    add(attack, "人偶暴擊傷害增加", "1%", (c) => (c.crit.puppet += 1), "弦音編織吃不到。");
-    if (calculateCritRate(s) < 100) add(attack, "暴擊率上限", "1%", (c) => (c.critRatePercent += 1));
-    if (!s.crit.reformS && s.crit.reformR < CYLINDER_REFORM_R_STAGES) add(attack, "武器特殊改造 R", "1 階", (c) => c.crit.reformR++);
+    add(attack, "暴擊傷害", "1%", (c) => (c.criticalDamage.otherPercent += 1));
+    add(attack, "人偶暴擊傷害增加", "1%", (c) => (c.puppetCritPercent += 1), "弦音編織吃不到。");
+    if (calculateCritRate(s) < 100) add(attack, "暴擊率上限", "1%", (c) => (c.criticalRate.baseCriticalRatePercent += 1));
+    if (!s.weaponSpecialReformSStage && s.criticalDamage.weaponSpecialReforgeTier < CYLINDER_REFORM_R_STAGES) add(attack, "武器特殊改造 R", "1 階", (c) => c.criticalDamage.weaponSpecialReforgeTier++);
 
     const extra = "額外傷害／增傷倍率";
     add(extra, "武器額外傷害", "1%", (c) => (c.extra.weaponMain += 1));
-    add(extra, "額外傷害", "1%", (c) => (c.extra.general += 1), "稱號、圖騰、農場模型、套裝等相加的通用額外傷害。");
-    add(extra, "才能額外傷害", "1%", (c) => (c.extra.talentOther += 1), "秘法技能只有採計各幕的部分吃得到，弦音編織不吃。");
+    add(extra, "額外傷害", "1%", (c) => (c.extraDamage.otherPercent += 1), "稱號、圖騰、農場模型、套裝等相加的通用額外傷害。");
+    add(extra, "才能額外傷害", "1%", (c) => (c.extraDamage.talentOtherPercent += 1), "秘法技能只有採計各幕的部分吃得到，弦音編織不吃。");
     add(extra, "秘法額外傷害", "1%", (c) => (c.arcaneExtraDamage.otherPercent += 1), "只影響秘法技能，各幕不吃。");
     add(extra, "最終增加傷害", "1%", (c) => c.eventBuffs.push({ stat: "finalDamage", value: 1, active: true }), "再多一個 +1% 的乘算來源。");
 
@@ -693,7 +623,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     for (const f of OGHAM_FIELDS) add("歐甘詞條（一條滿級）", f.label, `+${f.max}%`, (c) => (c.ogham[f.key] += f.max));
     for (const a of HOLY_WATER_ABILITIES) {
         if (a.id === "maxDamage") add("聖水（一格填滿）", "最大傷害", `+${a.max}`, (c) => (c.panelMaxDamage += a.max));
-        if (a.id === "criticalDamage") add("聖水（一格填滿）", "暴擊傷害", `+${a.max}%`, (c) => (c.crit.holyWater += a.max));
+        if (a.id === "criticalDamage") add("聖水（一格填滿）", "暴擊傷害", `+${a.max}%`, (c) => (c.criticalDamage.holyWaterPercent += a.max));
     }
 
     const buff = "攻擊係數";
@@ -706,19 +636,20 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     const other = "種族技能／變身／套裝／其他開關";
     toggle(other, "種族特殊技能", s.raceSkill, (c) => (c.raceSkill = true), "只有人類的適用（才能增加 5%）。");
     toggle(other, "變身", s.dirty.transformation, (c) => (c.dirty.transformation = true));
-    for (const e of EQUIP_SETS) if (e.id !== "none") toggle(other, `${e.label}套裝`, s.equipSet === e.id, (c) => (c.equipSet = e.id), "會取代目前的套裝，所以可能是負的。");
+    for (const e of EQUIP_SETS) if (e.id !== "none") toggle(other, `${e.label}套裝`, getEquipSet(s.extraDamage) === e.id, (c) => (c.extraDamage = withEquipSet(c.extraDamage, e.id)), "會取代目前的套裝，所以可能是負的。");
     toggle(other, "秘法同步 10", s.sync10, (c) => (c.sync10 = true));
-    toggle(other, "聖詠演奏", s.extra.hymn, (c) => (c.extra.hymn = true));
-    if (spirit) toggle(other, "精靈武器 弱點分析", s.weakness, (c) => (c.weakness = true));
-    if (spirit) toggle(other, "精靈武器 狂暴化", s.berserk, (c) => (c.berserk = true));
-    toggle(other, "精靈武器 實體化 10%", s.materializePercent > 0, (c) => (c.materializePercent = 10));
+    toggle(other, "聖詠演奏", s.extraDamage.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true));
+    if (spirit) toggle(other, "精靈武器 弱點分析", s.extraDamage.spiritWeaknessActive, (c) => (c.extraDamage.spiritWeaknessActive = true));
+    toggle(other, "拉狄卡的氣息（人類藍月亮）", s.extraDamage.radicaActive, (c) => (c.extraDamage.radicaActive = true));
+    if (spirit) toggle(other, "精靈武器 狂暴化", s.extraDamage.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true));
+    toggle(other, "精靈武器 實體化 10%", s.extraDamage.spiritTransformActive, (c) => (c.extraDamage.spiritTransformActive = true));
     toggle(other, "弦音編織減益", s.wireDebuff, (c) => (c.wireDebuff = true));
     toggle(other, "不完美的空想王冠光環", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true));
-    toggle(other, "戰鬥服務（VIP 已包含，+1%）", s.vip, (c) => (c.vip = true));
-    toggle(other, "達可達的強力威光", s.final.dakota, (c) => (c.final.dakota = true), "只有弦音編織和間奏斬擊吃得到。");
-    toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.craftsman, (c) => (c.craftsman = true));
-    toggle(other, `要害貫通（+${vitalPiercePercent(s)}%）`, s.final.vitalPierce, (c) => (c.final.vitalPierce = true), "銳利 +1，但狀態支援會失效，所以可能是負的。");
-    toggle(other, "連續攻擊發動機率 6%", s.final.comboStrikeChance || !s.final.comboStrike, (c) => (c.final.comboStrikeChance = true));
+    toggle(other, "戰鬥服務（VIP 已包含，+1%）", s.finalIncreaseDamage.combatServiceBuffActive, (c) => (c.finalIncreaseDamage.combatServiceBuffActive = true));
+    toggle(other, "達可達的強力威光", s.finalIncreaseDamage.dakotaGlowActive, (c) => (c.finalIncreaseDamage.dakotaGlowActive = true), "只有弦音編織和間奏斬擊吃得到。");
+    toggle(other, "名匠的研磨劑（最終傷害 +3%）", s.finalIncreaseDamage.masterAbrasiveActive, (c) => (c.finalIncreaseDamage.masterAbrasiveActive = true));
+    toggle(other, `要害貫通（+${fatalPiercePercent(s)}%）`, s.finalIncreaseDamage.fatalPierceActive, (c) => (c.finalIncreaseDamage.fatalPierceActive = true), "銳利 +1，但狀態支援會失效，所以可能是負的。");
+    toggle(other, "連續攻擊發動機率 6%", s.finalIncreaseDamage.comboStrikeChanceSetActive || !s.finalIncreaseDamage.comboStrikeActive, (c) => (c.finalIncreaseDamage.comboStrikeChanceSetActive = true));
     return rows;
 }
 
@@ -742,8 +673,8 @@ export const MARIONETTE_TRADEOFF: TradeoffModel<MarionetteSettings> = {
         if (act) return { ...s, acts: { ...s.acts, [act.key]: { ...s.acts[act.key], reforge: s.acts[act.key].reforge + amount } } };
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as MarionetteEventBuffStat, value: amount, active: true }] };
     },
-    withSet: (s, equipSet, sunMoonFightSeconds) => ({ ...s, equipSet, sunMoonFightSeconds }),
-    withoutVitalPierce: (s) => (s.final.vitalPierce ? { ...s, final: { ...s.final, vitalPierce: false } } : null),
+    withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
+    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
     total: (s) => calculateOutput(s).total,
     ready: (s) => s.panelMaxDamage > 0,
     emptyHint: "請先填面板最大傷害和技能使用次數。",

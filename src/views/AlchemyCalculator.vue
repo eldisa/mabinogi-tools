@@ -28,7 +28,6 @@ import {
     HAMSTER_ALCH_DAMAGE,
     CYLINDER_REFORM_R_STAGES,
     SECONDARY_TITLE_OPTIONS,
-    CRITICAL_DAMAGE_SET_BONUS,
     cylinderReformRCrit,
     calculateTalentExtraPercent,
     calculateArcaneExtraPercent,
@@ -38,8 +37,6 @@ import {
     createDefaultSettings,
     ALCHEMY_EVENT_BUFF_STATS,
     ALCHEMY_TRADEOFF,
-    calculateAlchemySetExtraPercent,
-    alchemyVitalPiercePercent,
     alchemyPierceLevel,
     mergeSettings,
     calculateAlchemy,
@@ -55,24 +52,20 @@ import {
     DARK_CONDENSATION_MAX_LEVEL,
     DARK_CONDENSATION_PER_LEVEL,
     WEAPON_EXTRA_OPTIONS,
-    VITAL_PIERCE_PERCENT,
-    VITAL_PIERCE_ENHANCED_PERCENT,
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
-import { comboStrikeStats, EQUIP_SETS } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
-import ArcaneExtraFields from "../components/ArcaneExtraFields.vue";
+import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
 const settings = reactive<AlchemySettings>(createDefaultSettings());
-const comboStats = computed(() => comboStrikeStats(settings.comboStrike.chanceSet, settings.equipSet === "outdoor"));
 const ARCANE_IDS: ArcaneId[] = ["spiral", "chemical", "nightmare"];
 const ARCANE_LABELS: Record<ArcaneId, string> = { spiral: "地裂螺旋", chemical: "化學狂歡", nightmare: "召喚噩夢" };
 const RELIC_NOTES: Record<ArcaneId, string> = {
@@ -332,7 +325,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.statusSupport" aria-label="狀態支援" />
-                                <span class="switch-label">狀態支援（+12%）{{ settings.independent.vitalPierce ? "：要害貫通生效期間無效" : "" }}</span>
+                                <span class="switch-label">狀態支援（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.strengthGather" aria-label="力量團聚" />
@@ -429,20 +422,10 @@ const RESULT_DETAILS: Record<string, string> = {
                                     <el-option v-for="o in SECONDARY_TITLE_OPTIONS" :key="o.id" :value="o.id" :label="o.label" />
                                 </el-select>
                             </div>
-                            <div class="field-hint">這裡只計算水炮最大傷害（加進水炮倍率）。稱號的四屬性鍊金術傷害已含在面板；額外傷害 +1% 請自行加進「通用額外傷害」。</div>
+                            <div class="field-hint">這裡只計算水炮最大傷害（加進水炮倍率）。稱號的四屬性鍊金術傷害已含在面板；額外傷害 +1% 請填在「暴擊與額外傷害」分頁通用額外的「稱號」。</div>
 
                             <div class="field-section-label">套裝效果</div>
-                            <div class="field-row">
-                                <label class="field-label">裝備套裝（擇一）</label>
-                                <el-radio-group v-model="settings.equipSet" size="small" aria-label="裝備套裝">
-                                    <el-radio-button v-for="o in EQUIP_SETS" :key="o.id" :value="o.id">{{ o.label }}</el-radio-button>
-                                </el-radio-group>
-                            </div>
-                            <div v-if="settings.equipSet === 'sunMoon'" class="field-row">
-                                <label class="field-label">平均幾秒攻擊一次</label>
-                                <el-input-number v-model="settings.sunMoonTriggerSeconds" :min="1" :max="60" :step="1" size="small" class="field-select-sm" aria-label="日月效果平均幾秒攻擊一次" />
-                            </div>
-                            <div class="field-hint">暮光：通用額外 +5%；日月：只有日蝕的通用額外 +5% 影響鍊金（目前平均 +{{ fmtRatio(settings.equipSet === "sunMoon" ? calculateAlchemySetExtraPercent(settings) : 0) }}%）；戶外：連續攻擊 200% → 230%、要害貫通 15% → 18%。</div>
+                            <div class="field-hint">暮光／日月／戶外、要害貫通與連續攻擊的套裝效果在「暴擊與額外傷害」分頁。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.sets.waterCannon" aria-label="水炮強化" />
                                 <span class="switch-label">水炮強化（克萊希達套裝，水炮 +15%）</span>
@@ -450,10 +433,6 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.sets.flamer" aria-label="火焰噴射強化" />
                                 <span class="switch-label">火焰噴射強化（克萊希達套裝，火焰噴射 +15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.sets.vitalPierce" aria-label="要害貫通強化" />
-                                <span class="switch-label">要害貫通強化（要害貫通 {{ VITAL_PIERCE_PERCENT }}% → {{ VITAL_PIERCE_ENHANCED_PERCENT }}%）</span>
                             </div>
 
                             <div class="field-section-label">精通效率細工（加進精通區）</div>
@@ -511,139 +490,38 @@ const RESULT_DETAILS: Record<string, string> = {
                     <!-- 暴擊與額外傷害 -->
                     <el-tab-pane label="暴擊與額外傷害" name="critextra">
                         <div class="tab-body">
-                            <div class="field-section-label">暴擊率</div>
-                            <div class="field-row">
-                                <label class="field-label">面板暴擊率 %</label>
-                                <el-input-number v-model="settings.crit.panelRatePercent" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" />
-                            </div>
-
-                            <div class="field-section-label">暴擊傷害（基礎 250%）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.grade" aria-label="戰鬥系一代宗師全取得" />
-                                <span class="switch-label">戰鬥系一代宗師全取得（+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.spiritWeapon" aria-label="精靈武器" />
-                                <span class="switch-label">精靈武器（+15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">武器特殊改造 R</label>
-                                <el-select v-model="settings.critDamage.reformR" size="small" class="field-select" aria-label="武器特殊改造 R">
-                                    <el-option :value="0" label="無" />
-                                    <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${cylinderReformRCrit(n)}%）`" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">暴擊傷害套裝</label>
-                                <el-select v-model="settings.critDamage.setTier" size="small" class="field-select" aria-label="暴擊傷害套裝">
-                                    <el-option value="none" label="無" />
-                                    <el-option value="tier4" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier4}%`" />
-                                    <el-option value="tier7" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier7}%`" />
-                                    <el-option value="tier10" :label="`+${CRITICAL_DAMAGE_SET_BONUS.tier10}%（整套暮光）`" />
-                                </el-select>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.critDamage.totem" aria-label="艾爾班訓練所圖騰" />
-                                <span class="switch-label">艾爾班訓練所圖騰（+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">娃娃背包</label>
-                                <el-input-number v-model="settings.critDamage.dollBag" :min="0" :max="5" :precision="0" size="small" class="field-select-sm" aria-label="娃娃背包 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">農場模型</label>
-                                <el-input-number v-model="settings.critDamage.farm" :min="0" :max="17" :precision="0" size="small" class="field-select-sm" aria-label="農場模型 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">稱號</label>
-                                <el-input-number v-model="settings.critDamage.title" :min="0" :max="3" :precision="0" size="small" class="field-select-sm" aria-label="稱號 暴擊傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">布里萊赫的硬幣</label>
-                                <el-input-number v-model="settings.critDamage.coin" :min="0" :max="10" :precision="0" size="small" class="field-select-sm" aria-label="布里萊赫的硬幣 暴擊傷害 %" />
-                                <span class="switch-label">暴擊傷害 1～10%，沒有填 0</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.critDamage.other" :min="0" :max="300" :precision="0" size="small" class="field-select-sm" aria-label="其他 暴擊傷害 %" />
-                            </div>
-                            <div class="field-hint">暴擊傷害合計：{{ fmtRatio(calcResult.critDamagePercent) }}%（基礎 250% 含暴擊 R1）</div>
-
-                            <div class="field-section-label">額外傷害 %</div>
-                            <div class="field-hint">武器額外（主手＋副手）在「裝備」分頁。</div>
-                            <div class="field-row">
-                                <label class="field-label">通用額外傷害</label>
-                                <el-input-number v-model="settings.extra.general" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="通用額外傷害 %" />
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.hymn" aria-label="聖詠演奏" />
-                                <span class="switch-label">聖詠演奏（活潑板 % 的 10% 加進通用額外，目前 +{{ fmtRatio(settings.attackBuff.battlefieldPercent * 0.1) }}%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.catalyst" aria-label="觸媒效應" />
-                                <span class="switch-label">觸媒效應（自動加進通用額外：{{ catalystPercent }}%）</span>
-                            </div>
-                            <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。通用額外請填不含觸媒與聖詠演奏的值。</div>
-
-                            <div class="field-section-label">才能額外傷害（只算才能技能與秘法借用的才能部分）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.radica" aria-label="拉狄卡的氣息" />
-                                <span class="switch-label">拉狄卡的氣息（僅人類，+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.spiritWeakness" aria-label="精靈武器 弱點分析" />
-                                <span class="switch-label">精靈武器 弱點分析 5 級（目標有出血／暈眩／防保減少時，+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.spiritBerserk" aria-label="精靈武器 狂暴化" />
-                                <span class="switch-label">精靈武器 狂暴化 5 級（目標生命值 30% 以下時，+10%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.talentSources.spiritTransform" aria-label="精靈武器 實體化" />
-                                <span class="switch-label">精靈武器 實體化（+10%）</span>
-                                <el-checkbox v-model="settings.talentSources.spiritTransformEnhance" :disabled="!settings.talentSources.spiritTransform" aria-label="實體化增益效果強化" />
-                                <span class="switch-label">增益效果強化 5 級（再 +15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.extra.talent" :min="0" :max="300" :step="0.1" :precision="1" size="small" class="field-select-sm" aria-label="其他 才能額外傷害 %" />
-                            </div>
-                            <div class="field-hint">才能額外合計：+{{ fmtRatio(calculateTalentExtraPercent(settings)) }}%，和通用額外相加。</div>
-
-                            <div class="field-section-label">秘法額外傷害（只算秘法技能）</div>
-                            <ArcaneExtraFields v-model="settings.arcaneExtraDamage" :total="calculateArcaneExtraPercent(settings)" />
-                            <div class="field-hint">整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
-
-                            <div class="field-section-label">獨立加成（各自獨立相乘）</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.comboStrike.active" aria-label="特性：連續攻擊" />
-                                <span class="switch-label">特性：連續攻擊（{{ comboStats.chance }}% 追加 {{ comboStats.damage }}%，+{{ comboStats.percent }}%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.comboStrike.chanceSet" aria-label="套裝效果：連續攻擊發動機率 6%" />
-                                <span class="switch-label">套裝效果：連續攻擊發動機率 5% → 6%</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.battleService" aria-label="戰鬥服務（VIP 已包含）" />
-                                <span class="switch-label">戰鬥服務（VIP 已包含，+1%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.glow" aria-label="達可達的強力威光" />
-                                <span class="switch-label">達可達的強力威光（+5%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.sensePotion" aria-label="名匠的感應藥水" />
-                                <span class="switch-label">名匠的感應藥水（+3%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.independent.vitalPierce" aria-label="要害貫通" />
-                                <span class="switch-label">要害貫通（+{{ alchemyVitalPiercePercent(settings) }}%{{ alchemyVitalPiercePercent(settings) === VITAL_PIERCE_ENHANCED_PERCENT ? "，含套裝強化" : "" }}，銳利等級 +1；無法與狀態支援並用）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">其他 %</label>
-                                <el-input-number v-model="settings.independent.otherPercent" :min="0" :max="100" :step="0.5" :precision="1" size="small" class="field-select-sm" aria-label="其他 獨立加成 %" />
-                                <span class="switch-label">活動道具 1% 等</span>
-                            </div>
+                            <CombatBonusFields
+                                :settings="settings"
+                                :totals="{
+                                    critRate: calcResult.critRatePercent,
+                                    critDamage: calcResult.critDamagePercent,
+                                    general: calcResult.generalExtra * 100,
+                                    talent: calculateTalentExtraPercent(settings),
+                                    arcane: calculateArcaneExtraPercent(settings),
+                                    final: calcResult.independent,
+                                }"
+                                :hymn="{ label: '活潑板', percent: settings.attackBuff.battlefieldPercent }"
+                                abrasive-label="名匠的感應藥水"
+                                sun-moon-note="日月只有日蝕的通用額外影響鍊金。"
+                            >
+                                <template #crit>
+                                    <div class="field-row">
+                                        <label class="field-label">武器特殊改造 R</label>
+                                        <el-select v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" class="field-select" aria-label="武器特殊改造 R">
+                                            <el-option :value="0" label="無" />
+                                            <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${cylinderReformRCrit(n)}%）`" />
+                                        </el-select>
+                                    </div>
+                                </template>
+                                <template #general>
+                                    <div class="field-hint">武器額外（主手＋副手）在「裝備」分頁。整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
+                                    <div class="field-row">
+                                        <el-checkbox v-model="settings.catalyst" aria-label="觸媒效應" />
+                                        <span class="switch-label">觸媒效應（自動加進通用額外：{{ catalystPercent }}%）</span>
+                                    </div>
+                                    <div class="field-hint">觸媒效應（配方 4 火＋生命藥草＋曼德拉草）= 8% × (1 + 藥草 15% + 火效率) + 4 屬平均每 500 +1%（無條件捨去）。下面請填不含觸媒的值。</div>
+                                </template>
+                            </CombatBonusFields>
                         </div>
                     </el-tab-pane>
 

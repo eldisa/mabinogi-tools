@@ -47,9 +47,8 @@ export function applyPartDeltas(settings: ShieldKnightSettings, deltas: PartDelt
         const d = deltas[part.key];
         if (!d) continue;
         next.panelMaxDamage += d.maxDamage;
-        // 賦予的暴擊傷害／額外傷害只是加進對應的加總，借用稱號欄位當作加總載體
-        next.criticalDamage.titlePercent += d.criticalDamage;
-        next.extraDamage.titlePercent += d.extraDamage;
+        next.criticalDamage.otherPercent += d.criticalDamage;
+        next.extraDamage.otherPercent += d.extraDamage;
         if (isReforgeSlot(part.key)) {
             const max = getReforgeLevelMax(part.key, next.weaponType);
             for (const type of REFORGE_TYPES) next.reforge[part.key][type] = Math.min(max, Math.max(0, next.reforge[part.key][type] + d[type]));
