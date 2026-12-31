@@ -54,7 +54,7 @@ export type ReforgeKey = (typeof REFORGE_FIELDS)[number]["key"];
 
 /**
  * 符文（歐甘）詞條：每級數值 = offset + step × 等級，滿級值同台服 ogham.ts。特殊詞條（秘法）只能放特殊符文。
- * 才能詞條和細工同區，直接加進技能倍率；秘法詞條加進元素組合的結晶效果。
+ * 才能詞條和細工同區，直接加進技能倍率；秘法詞條加在每顆結晶的效果上（地裂螺旋 2026-12-31 實測，化學狂歡、召喚噩夢類推）。
  * 火／水／風／土屬性鍊金術傷害詞條（各自只加該屬性，滿級 +10）已含在面板，不放進選單，只在傷害效益列出價值。
  */
 export const OGHAM_OPTIONS = [
@@ -267,6 +267,7 @@ export interface AlchemySettings extends CombatBonuses {
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
     darkCondensation: number; // 黑暗聚能等級 0～50，每級「鍊金術才能技能傷害增加」+0.12%，獨立乘算
     sets: { waterCannon: boolean; flamer: boolean }; // 克萊希達套裝 +15%
+    comboCardPercent: number; // 連續技能傷害卡一輪 6 發的平均加成 %，獨立乘算；只套用水炮（其他才能技能未測，秘法技能不吃）
     nightmareEnergy: number; // 召喚噩夢消耗的屬性能量 0~4
     chemicalEnergy: number; // 化學狂歡消耗的屬性能量 0~4
     rain: boolean;
@@ -303,6 +304,7 @@ export function createDefaultSettings(): AlchemySettings {
         heatBusterWeaponPercent: 300,
         darkCondensation: 30,
         sets: { waterCannon: true, flamer: true },
+        comboCardPercent: 0,
         nightmareEnergy: 4,
         chemicalEnergy: 4,
         rain: true,
@@ -323,6 +325,7 @@ export function createDefaultSettings(): AlchemySettings {
 /** 讀檔用：只收預設設定裡存在、且型別相同的欄位（巢狀物件遞迴），其餘丟掉 */
 export const DARK_CONDENSATION_MAX_LEVEL = 50;
 export const DARK_CONDENSATION_PER_LEVEL = 0.12;
+export const COMBO_CARD_MAX_PERCENT = 200;
 
 export function mergeSettings(data: unknown): AlchemySettings {
     const merge = (base: Record<string, unknown>, src: unknown): Record<string, unknown> => {
@@ -352,6 +355,7 @@ export function mergeSettings(data: unknown): AlchemySettings {
               merged.oghamCombo.id,
           );
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
+    merged.comboCardPercent = Math.min(COMBO_CARD_MAX_PERCENT, Math.max(0, merged.comboCardPercent));
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
     const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: { event?: unknown }; eventBuffs?: unknown } | null;
     merged.eventBuffs = sanitizeEventBuffs(old?.eventBuffs, ALCHEMY_EVENT_BUFF_STATS);
@@ -553,7 +557,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const combo = (id: ArcaneId): Factor => {
         const c = s.combo[id];
         const meta = COMBO_META[id];
-        const effect = Math.min(Math.max(c.crystals, 0), COMBO_MAX_CRYSTALS) * meta.perCrystal + ogham[id] / 100;
+        const effect = Math.min(Math.max(c.crystals, 0), COMBO_MAX_CRYSTALS) * (meta.perCrystal + ogham[id] / 100);
         const herb = (c.elementHerb ? 0.1 : 0) + (c.mandrake ? 0.05 : 0);
         // 1 + 藥草 + 效率（10% + 細工），水火土結晶數、藥草有無、土效率 19 都實測吻合（2026-10-27～29）
         const eff = 0.1 + s.masteryReforge[meta.element] * MASTERY_REFORGE_STEP[meta.element] * 2;
@@ -586,7 +590,9 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
         skills.push({ id, label: m.label, imageId: m.imageId, damage: parts.reduce((sum, p) => sum + p.damage, 0), parts, formula });
     };
 
-    push("waterCannon", [talentSkill("水炮", waterCannonCore)], "水鍊金術傷害·倍率·6.25·精通區·造雨·套裝·暴擊·(1+武器)·(1+通用+才能)");
+    // 連續技能傷害卡：和其他乘區（含黑暗聚能）都相乘（2026-12-29～30 實測）；不放進 waterCannonCore，地裂螺旋借用的水炮不吃
+    const comboCard: Factor[] = s.comboCardPercent ? [{ label: "連續技能傷害卡（平均）", value: 1 + s.comboCardPercent / 100 }] : [];
+    push("waterCannon", [talentSkill("水炮", [...waterCannonCore, ...comboCard])], `水鍊金術傷害·倍率·6.25·精通區·造雨·套裝${comboCard.length ? "·連續技能傷害卡" : ""}·暴擊·(1+武器)·(1+通用+才能)`);
     push("flamer", [talentSkill("火焰噴射", flamerCore(FLAMER_CHARGE, Math.floor(flamerHits(s))))], "火鍊金術傷害·倍率·5 集氣·精通區·套裝·段數（捨去小數）·暴擊·(1+武器)·(1+通用+才能)");
     // 元素波動 +25% 只加在高壓火爆本身，化學狂歡借用的高壓火爆部分不吃（2026-10-25 實測）
     const fElementWave: Factor = { label: "元素波動", value: s.elementWave ? 1.25 : 1 };

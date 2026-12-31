@@ -20,6 +20,7 @@ import {
     chemicalBlazeBonus,
     SPIRAL_CONDENSE_MAX_IMPACTS,
     spiralCondenseMultiplier,
+    COMBO_CARD_MAX_PERCENT,
     COMBO_META,
     COMBO_MAX_CRYSTALS,
     RELIC_MAX_LEVEL,
@@ -406,6 +407,13 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <span class="switch-label">火焰噴射強化（克萊希達套裝，火焰噴射 +15%）</span>
                             </div>
 
+                            <div class="field-section-label">連續技能傷害卡</div>
+                            <div class="field-row">
+                                <label class="field-label">水炮 平均加成 %</label>
+                                <el-input-number v-model="settings.comboCardPercent" :min="0" :max="COMBO_CARD_MAX_PERCENT" :step="0.5" :precision="1" size="small" class="field-select-sm" aria-label="連續技能傷害卡 水炮平均加成 %" />
+                            </div>
+                            <div class="field-hint">填一輪 6 發的平均，例如 0／9／19／29／42／72% 填 28.5；沒有卡片填 0。獨立乘算，只套用水炮（其他才能技能未實測，秘法技能不吃）。</div>
+
                             <div class="field-section-label">精通效率細工（加進精通區）</div>
                             <div v-for="el in ELEMENTS" :key="el" class="field-row">
                                 <label class="field-label">精通{{ ELEMENT_LABELS[el] }}鍊金術 效率</label>
@@ -587,7 +595,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                     </div>
                                 </template>
                             </div>
-                            <div class="field-hint">水炮、火焰噴射、高壓火爆的詞條直接加進技能倍率（秘法借用的才能部分也會增加）；秘法詞條加進元素組合的結晶效果。</div>
+                            <div class="field-hint">水炮、火焰噴射、高壓火爆的詞條直接加進技能倍率（秘法借用的才能部分也會增加）；秘法詞條加在每顆結晶的效果上，4 顆就是 4 倍、沒放結晶則無效（地裂螺旋已實測，化學狂歡、召喚噩夢類推）。</div>
                         </div>
                     </el-tab-pane>
 
