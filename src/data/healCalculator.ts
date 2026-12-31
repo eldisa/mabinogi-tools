@@ -258,8 +258,10 @@ export interface HealCalcSettings {
     holyWaterPercent: number;
 
     // 裝備賦予（접두/접미 인챈트）：治癒效果%
-    accessoryPrefixEnchantPercent: number;
+    accessoryPrefixEnchantPercent: number; // 飾品1（沿用舊存檔的欄位名稱）
     accessorySuffixEnchantPercent: number;
+    accessory2PrefixEnchantPercent: number;
+    accessory2SuffixEnchantPercent: number;
     headPrefixEnchantPercent: number;
     headSuffixEnchantPercent: number;
     bodyPrefixEnchantPercent: number;
@@ -319,6 +321,8 @@ export const DEFAULT_HEAL_CALC_SETTINGS: HealCalcSettings = {
     holyWaterPercent: 0,
     accessoryPrefixEnchantPercent: 0,
     accessorySuffixEnchantPercent: 0,
+    accessory2PrefixEnchantPercent: 0,
+    accessory2SuffixEnchantPercent: 0,
     headPrefixEnchantPercent: 0,
     headSuffixEnchantPercent: 0,
     bodyPrefixEnchantPercent: 0,
@@ -387,6 +391,8 @@ function getMiscFlatPercent(s: HealCalcSettings): number {
         s.holyWaterPercent +
         s.accessoryPrefixEnchantPercent +
         s.accessorySuffixEnchantPercent +
+        s.accessory2PrefixEnchantPercent +
+        s.accessory2SuffixEnchantPercent +
         s.headPrefixEnchantPercent +
         s.headSuffixEnchantPercent +
         s.bodyPrefixEnchantPercent +

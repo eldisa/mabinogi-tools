@@ -242,8 +242,10 @@ const improveItems = computed<ImproveRow[]>(() => {
         { key: "accessory2PartyHealingLevel", label: "飾品2 · 組隊治療細工", max: 4 },
         { key: "accessory2HealingLevel", label: "飾品2 · 治療細工", max: 4 },
         { key: "holyWaterPercent", label: "聖水 治癒效果%（總和）", max: 80 },
-        { key: "accessoryPrefixEnchantPercent", label: "賦予 · 飾品接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
-        { key: "accessorySuffixEnchantPercent", label: "賦予 · 飾品接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessoryPrefixEnchantPercent", label: "賦予 · 飾品1接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessorySuffixEnchantPercent", label: "賦予 · 飾品1接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessory2PrefixEnchantPercent", label: "賦予 · 飾品2接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessory2SuffixEnchantPercent", label: "賦予 · 飾品2接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "headPrefixEnchantPercent", label: "賦予 · 頭接頭（救濟的）", max: Math.max(...HEAD_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "headSuffixEnchantPercent", label: "賦予 · 頭接尾（恩寵）", max: Math.max(...HEAD_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "bodyPrefixEnchantPercent", label: "賦予 · 身接頭（慈悲的/包覆的）", max: Math.max(...BODY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
@@ -464,6 +466,8 @@ function topEquipment() {
     settings.hasHealingEnhanceSet = true;
     settings.accessoryPrefixEnchantPercent = Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.accessorySuffixEnchantPercent = Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
+    settings.accessory2PrefixEnchantPercent = Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
+    settings.accessory2SuffixEnchantPercent = Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.headPrefixEnchantPercent = Math.max(...HEAD_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.headSuffixEnchantPercent = Math.max(...HEAD_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.bodyPrefixEnchantPercent = Math.max(...BODY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
@@ -671,11 +675,20 @@ function topAll() {
                                 <span class="armor-col-label">接尾</span>
                             </div>
                             <div class="acc-grid">
-                                <span class="gear-slot-label">飾品</span>
+                                <span class="gear-slot-label">飾品1</span>
                                 <el-select v-model="settings.accessoryPrefixEnchantPercent" size="small" class="gear-select">
                                     <el-option v-for="o in ACCESSORY_PREFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
                                 </el-select>
                                 <el-select v-model="settings.accessorySuffixEnchantPercent" size="small" class="gear-select">
+                                    <el-option v-for="o in ACCESSORY_SUFFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+                                </el-select>
+                            </div>
+                            <div class="acc-grid">
+                                <span class="gear-slot-label">飾品2</span>
+                                <el-select v-model="settings.accessory2PrefixEnchantPercent" size="small" class="gear-select">
+                                    <el-option v-for="o in ACCESSORY_PREFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+                                </el-select>
+                                <el-select v-model="settings.accessory2SuffixEnchantPercent" size="small" class="gear-select">
                                     <el-option v-for="o in ACCESSORY_SUFFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
                                 </el-select>
                             </div>
