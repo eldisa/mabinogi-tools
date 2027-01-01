@@ -4,6 +4,8 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
 import {
     ACT_FIELDS,
+    COMBO_CARD_LAYOUTS,
+    COMBO_CARD_SKILLS,
     EVENT_BUFF_STATS,
     HANDLES,
     MAGIC_CIRCLE_MAX_LEVEL,
@@ -45,6 +47,7 @@ import { SPECIAL_REFORM_STAGE_COUNT, specialReformSExtra } from "../data/shieldK
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
+import ComboCardFields from "../components/ComboCardFields.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import ShareSettings from "../components/ShareSettings.vue";
@@ -427,6 +430,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                             </el-select>
                         </div>
                         <p v-if="oghamCombo" class="hint">{{ OGHAM_COMBO_HINTS[oghamCombo.id] }}</p>
+
+                        <h2 class="section">連續技卡片（獨立乘算）</h2>
+                        <ComboCardFields v-model="settings.comboCardSlots" :skills="COMBO_CARD_SKILLS" :layouts="COMBO_CARD_LAYOUTS">
+                            只有各幕吃得到，秘法技能不吃。輪到哪一格，就要放那一格的技能才有加成。第四幕一次打出多個傷害時，只有其中一下吃到，這裡顯示的是吃到的那一下。第二、四、七幕已實測。
+                        </ComboCardFields>
                     </el-tab-pane>
 
                     <el-tab-pane label="目標與破防" name="target">

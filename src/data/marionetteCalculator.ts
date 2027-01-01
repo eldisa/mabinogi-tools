@@ -2,6 +2,7 @@ import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES } from "./alchemyCalculator";
 import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
 import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
+import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSkillOption, type ComboCardSlot } from "./comboCard";
 import { ergWeapons, ERG_MAX_LEVEL, type ErgGrade } from "./erg";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import {
@@ -80,6 +81,17 @@ export type OghamKey = (typeof OGHAM_FIELDS)[number]["key"];
 export const SKILL_IDS = ["act1", "act2", "act4", "act6", "act7", "tracking", "downbeat", "interlude", "finale", "wire"] as const;
 export type SkillId = (typeof SKILL_IDS)[number];
 
+/** 連續技卡片可選的技能；第二、四、七幕已實測，秘法技能（含採計的部分）不吃 */
+export type ComboCardSkill = ActKey | "act6";
+export const COMBO_CARD_SKILLS: readonly ComboCardSkillOption<ComboCardSkill>[] = [
+    { id: "act1", label: "第一幕" },
+    { id: "act2", label: "第二幕" },
+    { id: "act4", label: "第四幕" },
+    { id: "act6", label: "第六幕" },
+    { id: "act7", label: "第七幕" },
+];
+export const COMBO_CARD_LAYOUTS: readonly ComboCardLayout<ComboCardSkill>[] = [{ label: "四→二→七", skills: ["act4", "act2", "act7"] }];
+
 /** 技能使用次數樣本：使用者實戰紀錄，依歐甘符文組合分兩組 */
 export const USAGE_SAMPLES: { id: string; label: string; comboId: OghamComboId; counts: Record<SkillId, number> }[] = [
     {
@@ -150,6 +162,7 @@ export interface MarionetteSettings extends CombatBonuses {
     relic: Record<RelicKey, number>;
     ogham: Record<OghamKey, number>;
     oghamCombo: { id: OghamComboId; level: OghamComboLevel }; // 符文組合，只能擇一
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[]; // 連續技卡片，用平均加成獨立乘算
     extra: { weaponMain: number; weaponOff: number };
     arcaneExtraDamage: ArcaneExtraDamageState;
     wireDebuff: boolean;
@@ -188,6 +201,7 @@ export function createDefaultSettings(): MarionetteSettings {
         relic: { interlude: 0, downbeat: 0, finale: 0 },
         ogham: { act1: 0, act2: 0, act4: 0, act7: 0, interlude: 0, tracking: 0, downbeat: 0, finale: 0, wire: 0 },
         oghamCombo: { id: "none", level: 9 },
+        comboCardSlots: createComboCard(),
         extra: { weaponMain: 56, weaponOff: 56 },
         arcaneExtraDamage: createArcaneExtraDamage(),
         wireDebuff: false,
@@ -214,12 +228,13 @@ export function mergeSettings(data: unknown): MarionetteSettings {
     };
     const s = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MarionetteSettings;
     const level = (v: number, max: number) => Math.min(max, Math.round(v));
-    const raw = (data && typeof data === "object" ? data : {}) as { eventBuffs?: unknown; dirty?: { petIds?: unknown }; buffs?: { hamster?: unknown }; oghamCombo?: unknown; crescendoLevel?: unknown; ensembleLevel?: unknown; crit?: { reformS?: unknown; puppet?: unknown } };
+    const raw = (data && typeof data === "object" ? data : {}) as { eventBuffs?: unknown; dirty?: { petIds?: unknown }; buffs?: { hamster?: unknown }; oghamCombo?: unknown; comboCardSlots?: unknown; crescendoLevel?: unknown; ensembleLevel?: unknown; crit?: { reformS?: unknown; puppet?: unknown } };
     // 舊存檔只有倉鼠一個勾選
     const petIds = raw.dirty?.petIds ?? (raw.buffs?.hamster === true ? ["hamster"] : []);
     s.dirty.petIds = PET_BONUS_OPTIONS.map((p) => p.id).filter((id) => Array.isArray(petIds) && petIds.includes(id));
     s.eventBuffs = sanitizeEventBuffs(raw.eventBuffs, EVENT_BUFF_STATS);
     if (!CHARACTER_BUILDS.some((b) => b.id === s.characterBuildId)) s.characterBuildId = CHARACTER_BUILDS[0].id;
+    s.comboCardSlots = readComboCardSlots(raw.comboCardSlots, COMBO_CARD_SKILLS) ?? createComboCard();
     s.arcaneExtraDamage = readArcaneExtraDamage(data);
     Object.assign(s, readCombatBonuses(data, createDefaultSettings()));
     // 舊存檔的特殊改造 S、人偶暴擊傷害放在 crit 裡
@@ -425,17 +440,19 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
         ...(armor.critExtra ? [{ label: "暴擊時通用額外", text: `+${pct(armor.critExtra)}` }] : []),
     ];
 
-    const talentHit = (label: string, percent: number, increase = 1): HitResult => ({
+    const comboCard = (id: ComboCardSkill) => 1 + comboCardAverage(s.comboCardSlots, id) / 100;
+    const talentHit = (id: ComboCardSkill, label: string, percent: number, increase = 1): HitResult => ({
         label,
-        ...both((c) => target(attack.puppet, percent, c ? crit.puppet : null) * armor.single * (1 + (puppetGeneral + talentExtra + (c ? armor.critExtra : 0)) / 100) * increase * race * final * debuff * armor.taken),
+        ...both((c) => target(attack.puppet, percent, c ? crit.puppet : null) * armor.single * (1 + (puppetGeneral + talentExtra + (c ? armor.critExtra : 0)) / 100) * increase * race * final * comboCard(id) * debuff * armor.taken),
     });
-    const talentFactors = (percents: number[], increase = 1): Factor[] => [
+    const talentFactors = (id: ComboCardSkill, percents: number[], increase = 1): Factor[] => [
         { label: "人偶攻擊力", text: String(attack.puppet) },
         { label: "技能倍率", text: percents.map(pct).join("、") },
         { label: "人偶暴擊倍率", text: pct(crit.puppet) },
         { label: "1 + 通用額外 + 才能額外", text: mul(1 + (puppetGeneral + talentExtra) / 100) },
         { label: "才能增加（手把、種族技能）", text: mul(increase * race) },
         { label: "武器額外 × 最終增加", text: mul(final) },
+        ...(comboCard(id) === 1 ? [] : [{ label: "連續技卡片（平均）", text: mul(comboCard(id)) }]),
         { label: "弦音編織減益", text: mul(debuff) },
         ...(s.armorBreak.enabled ? [{ label: "目標保護", text: mul(armor.single) }] : []),
         ...targetFactors,
@@ -509,18 +526,18 @@ export function calculateMarionette(s: MarionetteSettings, average = false) {
     const finaleEcho: ArcaneInput = { ...finaleBase, percent: s.ogham.finale + (s.sync10 ? 500 : 0) + s.relic.finale * 150 };
 
     const skills: SkillResult[] = [
-        { id: "act1", label: "第一幕：偶然的衝突", imageId: 54102, arcane: false, sum: false, hits: [talentHit("單次", act1[0])], factors: talentFactors(act1) },
+        { id: "act1", label: "第一幕：偶然的衝突", imageId: 54102, arcane: false, sum: false, hits: [talentHit("act1", "單次", act1[0])], factors: talentFactors("act1", act1) },
         {
             id: "act2", label: "第二幕：激增的憤怒", imageId: 54101, arcane: false, sum: true,
-            hits: act2.map((p, i) => talentHit(`第 ${i + 1} 段`, p, act2Increase)),
-            factors: talentFactors(act2, act2Increase),
+            hits: act2.map((p, i) => talentHit("act2", `第 ${i + 1} 段`, p, act2Increase)),
+            factors: talentFactors("act2", act2, act2Increase),
         },
-        { id: "act4", label: "第四幕：嫉妒的化身", imageId: 54103, arcane: false, sum: false, hits: [talentHit("單次", act4[0])], factors: talentFactors(act4) },
-        { id: "act6", label: "第六幕：誘惑的圈套", imageId: 54104, arcane: false, sum: false, hits: [talentHit("單次", act6)], factors: talentFactors([act6]) },
+        { id: "act4", label: "第四幕：嫉妒的化身", imageId: 54103, arcane: false, sum: false, hits: [talentHit("act4", "單次", act4[0])], factors: talentFactors("act4", act4) },
+        { id: "act6", label: "第六幕：誘惑的圈套", imageId: 54104, arcane: false, sum: false, hits: [talentHit("act6", "單次", act6)], factors: talentFactors("act6", [act6]) },
         {
             id: "act7", label: "第七幕：狂亂的奔走", imageId: 54105, arcane: false, sum: false,
-            hits: [talentHit("首次被擊", act7[0], act7Increase), talentHit("後續被擊", 100, act7Increase)],
-            factors: talentFactors([act7[0], 100], act7Increase),
+            hits: [talentHit("act7", "首次被擊", act7[0], act7Increase), talentHit("act7", "後續被擊", 100, act7Increase)],
+            factors: talentFactors("act7", [act7[0], 100], act7Increase),
         },
         { ...arcaneSkill("tracking", "律動步伐", 59162, "第一幕", { borrowed: act1, percent: 300 + s.ogham.tracking, by: "puppet" }), repeat: TRACKING_HITS },
         tripleHit(downbeat, "ensemble", "合奏"),
