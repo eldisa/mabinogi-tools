@@ -22,10 +22,13 @@ export function createComboCard<S extends string>(skill: S | "none" = "none"): C
     return COMBO_CARD_FULL_PERCENTS.map((percent) => ({ skill, percent }));
 }
 
-/** 單獨施放某技能的平均加成 %：只算它自己的格子 */
-export function comboCardAverage<S extends string>(slots: readonly ComboCardSlot<S>[], skill: S): number {
+/** 單獨施放某技能的平均加成 %：只算它自己的格子。有給次數時從第一格開始輪流分配，不足一輪就少算後面的格子 */
+export function comboCardAverage<S extends string>(slots: readonly ComboCardSlot<S>[], skill: S, count = 0): number {
     const own = slots.filter((x) => x.skill === skill);
-    return own.length ? own.reduce((sum, x) => sum + x.percent, 0) / own.length : 0;
+    if (!own.length) return 0;
+    const casts = count > 0 ? count : own.length;
+    const rounds = Math.floor(casts / own.length);
+    return own.reduce((sum, x, i) => sum + x.percent * (rounds + (i < casts % own.length ? 1 : 0)), 0) / casts;
 }
 
 /** 讀檔用：逐格檢查，不認得的技能當「無」、數值不合法用滿值；存檔沒有 6 格資料時回傳 null，由各計算機轉換舊格式 */

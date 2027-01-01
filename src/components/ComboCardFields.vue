@@ -4,13 +4,13 @@ import { computed } from "vue";
 import { COMBO_CARD_FULL_PERCENTS, COMBO_CARD_MAX_PERCENT, comboCardAverage, type ComboCardLayout, type ComboCardSkillOption, type ComboCardSlot } from "../data/comboCard";
 
 const slots = defineModel<ComboCardSlot<S>[]>({ required: true });
-/** layouts：單一技能以外的常用排列；extraSummary：接在平均加成後面的說明（例如組合魔法） */
-const props = defineProps<{ skills: readonly ComboCardSkillOption<S>[]; layouts?: readonly ComboCardLayout<S>[]; extraSummary?: string }>();
+/** layouts：單一技能以外的常用排列；extraSummary：接在平均加成後面的說明（例如組合魔法）；counts：有給就依使用次數分配到各格 */
+const props = defineProps<{ skills: readonly ComboCardSkillOption<S>[]; layouts?: readonly ComboCardLayout<S>[]; extraSummary?: string; counts?: Partial<Record<S, number>> }>();
 
 const allLayouts = computed<ComboCardLayout<S>[]>(() => [{ label: "清除", skills: ["none"] }, ...props.skills.map((o) => ({ label: o.label, skills: [o.id] })), ...(props.layouts ?? [])]);
 const summary = computed(() =>
     [
-        ...props.skills.filter((o) => slots.value.some((x) => x.skill === o.id)).map((o) => `${o.label} +${Number(comboCardAverage(slots.value, o.id).toFixed(2))}%`),
+        ...props.skills.filter((o) => slots.value.some((x) => x.skill === o.id)).map((o) => `${o.label} +${Number(comboCardAverage(slots.value, o.id, props.counts?.[o.id]).toFixed(2))}%`),
         ...(props.extraSummary ? [props.extraSummary] : []),
     ].join("｜"),
 );

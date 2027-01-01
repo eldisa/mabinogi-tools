@@ -44,6 +44,7 @@ import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePerce
 import type { EquipSet } from "./mabinogiCombat";
 import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
+import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardSkillOption, type ComboCardSlot } from "./comboCard";
 import type { HolyWaterTotals } from "./holyWater";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 
@@ -626,44 +627,20 @@ const BASE_SKILL_RATIOS = {
 };
 
 // ═══════════════════════════════════════════════════════
-//  連續技卡片：只能裝備一張，同一個技能連續使用 6 下，第 1~6 下依序再加成（秘法技能不吃）
+//  連續技卡片：6 格各指定一個技能，照順序施放時依序加成（秘法技能不吃）
 // ═══════════════════════════════════════════════════════
 
-/** 第 1~6 下各自的增傷%，總和 213% */
-export const COMBO_CARD_BONUS_PERCENT: readonly number[] = [0, 10, 22, 37, 57, 87];
+export type ComboCardSkill = "smash-hit" | "meng-ji" | "windmill-hit";
 
-export type ComboCardSkillId = "none" | "smash-hit" | "meng-ji" | "windmill-hit";
-
-export const COMBO_CARD_OPTIONS: { id: ComboCardSkillId; label: string }[] = [
-    { id: "none", label: "不使用" },
+export const COMBO_CARD_SKILLS: readonly ComboCardSkillOption<ComboCardSkill>[] = [
     { id: "smash-hit", label: "重擊" },
     { id: "meng-ji", label: "猛擊" },
     { id: "windmill-hit", label: "風車" },
 ];
 
-/**
- * 使用次數依 1→6→1 循環平均分配到 6 個位置（餘數優先給前面），回傳加權平均增傷%。
- * 次數為 0 時以完整 6 連的平均（213/6）當代表值，這樣沒填次數時卡片/單次傷害預覽也看得到連擊效果。
- */
-export function comboCardAveragePercent(usageCount: number): number {
-    const positions = COMBO_CARD_BONUS_PERCENT.length;
-    if (usageCount <= 0) return COMBO_CARD_BONUS_PERCENT.reduce((s, p) => s + p, 0) / positions;
-    const base = Math.floor(usageCount / positions);
-    const remainder = usageCount % positions;
-    const total = COMBO_CARD_BONUS_PERCENT.reduce((sum, p, i) => sum + p * (base + (i < remainder ? 1 : 0)), 0);
-    return total / usageCount;
-}
-
-/** 目前選的連續技卡片套在 skillId 上，相對於「未含連續技卡片」倍率的放大比例：(1+加成+連續技平均)/(1+加成) */
-function comboCardFactor(
-    settings: { comboCardSkillId: ComboCardSkillId },
-    usageCounts: Record<string, number>,
-    skillId: Exclude<ComboCardSkillId, "none">,
-    additive: number,
-): number {
-    if (settings.comboCardSkillId !== skillId) return 1;
-    const combo = comboCardAveragePercent(usageCounts[skillId] ?? 0) / 100;
-    return (1 + additive + combo) / (1 + additive);
+/** 連續技卡片套在 skillId 上，相對於「未含連續技卡片」倍率的放大比例：(1+加成+連續技平均)/(1+加成)；平均依使用次數分配到各格 */
+function comboCardFactor(settings: Pick<ShieldKnightSettings, "comboCardSlots">, usageCounts: Record<string, number>, skillId: ComboCardSkill, additive: number): number {
+    return (1 + additive + comboCardAverage(settings.comboCardSlots, skillId, usageCounts[skillId]) / 100) / (1 + additive);
 }
 
 /**
@@ -2501,8 +2478,8 @@ export interface ShieldKnightSettings extends CombatBonuses {
     /** 風車基礎倍率 +30%（莊嚴騎士盔甲＋手套，windmill_enhance，等同風車細工 10 級），手動勾選 */
     manualWindmillBase30Active: boolean;
     windmillFinalSet: WindmillFinalSet;
-    /** 連續技卡片（只能裝備一張，6 連擊依序增傷，秘法技能不吃） */
-    comboCardSkillId: ComboCardSkillId;
+    /** 連續技卡片 6 格（秘法技能不吃） */
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[];
     /** 符文版本（歐甘）：勾選才顯示歐甘分頁並套用歐甘效果，預設關閉 */
     oghamEnabled: boolean;
     ogham: OghamSettings;
@@ -2588,7 +2565,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
         windmillFinalSet: "none",
-        comboCardSkillId: "none",
+        comboCardSlots: createComboCard(),
         oghamEnabled: true,
         ogham: createDefaultOghamSettings(),
 
@@ -2667,6 +2644,10 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
     merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };
     merged.holyWater = { ...defaults.holyWater, ...(data.holyWater ?? {}) };
+    // 舊版只能選一個技能 → 6 格都是該技能的滿值卡，傷害不變
+    const legacyCard = (data as { comboCardSkillId?: unknown }).comboCardSkillId;
+    merged.comboCardSlots = readComboCardSlots(data.comboCardSlots, COMBO_CARD_SKILLS) ?? createComboCard(COMBO_CARD_SKILLS.find((o) => o.id === legacyCard)?.id);
+    delete (merged as { comboCardSkillId?: unknown }).comboCardSkillId;
     merged.reforge = Object.fromEntries(
         REFORGE_SLOTS.map((slot) => {
             const saved = (data.reforge as Record<string, Partial<Record<"smash" | "windmill" | "charge", number>>> | undefined)?.[slot.key];

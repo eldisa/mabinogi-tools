@@ -50,14 +50,12 @@ import {
     calculateTotalOutput,
     calculateDamageEfficiency,
     getEffectiveSharpLevel,
-    COMBO_CARD_OPTIONS,
+    COMBO_CARD_SKILLS,
     OGHAM_OPTIONS,
     OGHAM_SYNERGY_SCORES,
     OGHAM_OPTIONS_PER_SLOT,
     oghamSpecialLimit,
     type OghamSlot,
-    COMBO_CARD_BONUS_PERCENT,
-    comboCardAveragePercent,
     MAX_DAMAGE_TO_DEFENSE_POWER_RATE,
     SET_EFFECT_TAG_LABELS,
     type ShieldKnightSettings,
@@ -77,6 +75,8 @@ import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import SlotComparison from "../components/SlotComparison.vue";
 import type { EfficiencyRow } from "../data/efficiency";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
+import ComboCardFields from "../components/ComboCardFields.vue";
+import { comboCardAverage, createComboCard } from "../data/comboCard";
 import HolyWaterCompare from "../components/HolyWaterCompare.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
@@ -210,16 +210,19 @@ type TalentSkillId = (typeof TALENT_SKILL_IDS)[number];
 const TALENT_ADDITIVE_KEY = { "smash-hit": "smash", "windmill-hit": "windmill", "meng-ji": "mengJi" } as const;
 const skills = computed(() => cardSkills.value.filter((skill) => settings[SKILL_VISIBILITY_SETTING_KEYS[skill.skillId]]));
 const arcaneCards = computed(() => skills.value.filter((s) => !(TALENT_SKILL_IDS as readonly string[]).includes(s.skillId)));
+/** 目前卡片的數值，6 格都換成同一個技能 */
+const comboCardOf = (skill: TalentSkillId | "none") => settings.comboCardSlots.map((x) => ({ ...x, skill }));
 /**
- * 才能技能卡片固定以「連續技卡片裝在該技能上」計算（不受「裝備」分頁選的卡片影響，方便比較），
- * 並列出連擊 1~6 各位置的單次傷害：位置傷害 = 無卡片傷害 × (1+加成+位置增傷%) / (1+加成)
+ * 才能技能卡片：「裝備」分頁的連續技卡片有這個技能就照那張算，沒有就以 6 格都是該技能預覽（方便比較），
+ * 並列出卡片各格的單次傷害：位置傷害 = 無卡片傷害 × (1+加成+位置增傷%) / (1+加成)
  */
 const talentCards = computed(() => {
     const additives = calculateAll(settings).abilities.ratioAdditives;
     return TALENT_SKILL_IDS.flatMap((id: TalentSkillId) => {
         if (!settings[SKILL_VISIBILITY_SETTING_KEYS[id]]) return [];
-        const withCard = calculateSkillsForSettings({ ...settings, comboCardSkillId: id }, undefined, critDisplayMode.value).find((s) => s.skillId === id);
-        const noCard = calculateSkillsForSettings({ ...settings, comboCardSkillId: "none" }, undefined, critDisplayMode.value).find((s) => s.skillId === id);
+        const slots = settings.comboCardSlots.some((x) => x.skill === id) ? settings.comboCardSlots : comboCardOf(id);
+        const withCard = calculateSkillsForSettings({ ...settings, comboCardSlots: slots }, undefined, critDisplayMode.value).find((s) => s.skillId === id);
+        const noCard = calculateSkillsForSettings({ ...settings, comboCardSlots: createComboCard() }, undefined, critDisplayMode.value).find((s) => s.skillId === id);
         if (!withCard || !noCard) return [];
         const additive = additives[TALENT_ADDITIVE_KEY[id]];
         return [
@@ -228,11 +231,10 @@ const talentCards = computed(() => {
                 noCardDamage: noCard.finalDamage,
                 noCardRatioPercent: noCard.terms[0]?.ratioPercent ?? 0,
                 usageCount: settings.skillUsageCounts[id] ?? 0,
-                averagePercent: comboCardAveragePercent(settings.skillUsageCounts[id]),
-                positions: COMBO_CARD_BONUS_PERCENT.map((bonus) => ({
-                    bonus,
-                    damage: (noCard.finalDamage * (1 + additive + bonus / 100)) / (1 + additive),
-                })),
+                averagePercent: comboCardAverage(slots, id, settings.skillUsageCounts[id]),
+                positions: slots.flatMap(({ skill, percent }, i) =>
+                    skill === id ? [{ slot: i + 1, bonus: percent, damage: (noCard.finalDamage * (1 + additive + percent / 100)) / (1 + additive) }] : [],
+                ),
             },
         ];
     });
@@ -445,13 +447,16 @@ const standardPowerBattleCry = computed(() =>
     calculateTotalOutput({ ...settings, attackCoefficient: { ...settings.attackCoefficient, battleCryActive: true } }, standardUsageCounts.value),
 );
 
-/** 連續技卡片裝哪張總輸出最高（用目前的技能使用次數、期望值計算） */
+/** 連續技卡片 6 格放哪個技能總輸出最高（用目前的卡片數值、技能使用次數、期望值計算）；混搭時另外列出目前這張 */
 const comboRanking = computed(() => {
-    const base = calculateTotalOutput({ ...settings, comboCardSkillId: "none" }, settings.skillUsageCounts);
-    const rows = COMBO_CARD_OPTIONS.map((o) => {
-        const total = calculateTotalOutput({ ...settings, comboCardSkillId: o.id }, settings.skillUsageCounts);
-        return { id: o.id, label: o.label, total, gainPercent: base !== 0 ? ((total - base) / base) * 100 : null };
-    });
+    const totalOf = (comboCardSlots: typeof settings.comboCardSlots) => calculateTotalOutput({ ...settings, comboCardSlots }, settings.skillUsageCounts);
+    const base = totalOf(createComboCard());
+    const mixed = new Set(settings.comboCardSlots.map((x) => x.skill)).size > 1;
+    const rows = [
+        { id: "none", label: "不使用", total: base },
+        ...COMBO_CARD_SKILLS.map((o) => ({ id: o.id as string, label: `全部${o.label}`, total: totalOf(comboCardOf(o.id)) })),
+        ...(mixed ? [{ id: "mixed", label: "目前混搭", total: totalOf(settings.comboCardSlots) }] : []),
+    ].map((r) => ({ ...r, gainPercent: base !== 0 ? ((r.total - base) / base) * 100 : null }));
     const best = rows.reduce((a, b) => (b.total > a.total ? b : a), rows[0]);
     return { rows, bestId: best.total > base ? best.id : null };
 });
@@ -990,11 +995,9 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">連續技卡片（只能裝備一張，秘法技能不吃加成）</div>
-                            <div class="field-row">
-                                <el-radio-group v-model="settings.comboCardSkillId" size="small">
-                                    <el-radio-button v-for="o in COMBO_CARD_OPTIONS" :key="o.id" :value="o.id">{{ o.label }}</el-radio-button>
-                                </el-radio-group>
-                            </div>
+                            <ComboCardFields v-model="settings.comboCardSlots" :skills="COMBO_CARD_SKILLS" :counts="settings.skillUsageCounts">
+                                平均依「技能使用次數」計算：每個技能從自己的第一格開始輪流分配，不足一輪時後面的格子不算；沒填次數就用各格平均預覽。
+                            </ComboCardFields>
                             <div v-if="hasAnyUsageCount" class="field-hint">
                                 依目前技能使用次數，各卡片的總輸出（期望值）：
                                 <template v-for="(row, i) in comboRanking.rows" :key="row.id">
@@ -1003,9 +1006,6 @@ onMounted(() => {
                                     <template v-if="row.id === comboRanking.bestId">★最佳</template>
                                     <template v-if="i < comboRanking.rows.length - 1">｜</template>
                                 </template>
-                            </div>
-                            <div class="field-hint">
-                                同一技能連續使用 6 下，第 1~6 下依序增傷 0% / 10% / 22% / 37% / 57% / 87%（合計 213%），使用次數依 1→6 循環平均分配，單次傷害顯示分配後的加權平均；未填使用次數時以完整 6 連的平均（{{ fmtRatio(comboCardAveragePercent(0)) }}%）預覽。
                             </div>
                         </div>
                     </el-tab-pane>
@@ -1627,7 +1627,7 @@ onMounted(() => {
                     </div>
                     <template v-if="applyComboCard">
                     <div class="field-hint">
-                        連擊卡：使用 {{ card.usageCount }} 次{{ card.usageCount === 0 ? "（未填，以 6 連平均預覽）" : "" }}，依 1→6 循環分配，平均 +{{ fmtRatio(card.averagePercent) }}%
+                        連擊卡：使用 {{ card.usageCount }} 次{{ card.usageCount === 0 ? "（未填，以各格平均預覽）" : "" }}，依卡片各格輪流分配，平均 +{{ fmtRatio(card.averagePercent) }}%
                     </div>
                     <div class="field-hint">
                         倍率 {{ fmtRatio(card.noCardRatioPercent) }}% → {{ fmtRatio(card.skill.terms[0]?.ratioPercent ?? 0) }}%｜無卡片傷害：{{ fmtInt(card.noCardDamage) }}
@@ -1649,19 +1649,19 @@ onMounted(() => {
                         :aria-expanded="expandedTalentIds.includes(card.skill.skillId)"
                         @click="toggleTalentExpanded(card.skill.skillId)"
                     >
-                        {{ expandedTalentIds.includes(card.skill.skillId) ? "▼" : "▶" }} 連擊 1~6 各位置傷害
+                        {{ expandedTalentIds.includes(card.skill.skillId) ? "▼" : "▶" }} 卡片各格傷害
                     </button>
                     <table v-if="expandedTalentIds.includes(card.skill.skillId)" class="stage-table">
                         <thead>
                             <tr>
-                                <th>連擊</th>
+                                <th>格</th>
                                 <th>增傷</th>
                                 <th>傷害</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="(pos, i) in card.positions" :key="i">
-                                <td>{{ i + 1 }}</td>
+                            <tr v-for="pos in card.positions" :key="pos.slot">
+                                <td>{{ pos.slot }}</td>
                                 <td>+{{ pos.bonus }}%</td>
                                 <td>{{ fmtInt(pos.damage) }}</td>
                             </tr>
