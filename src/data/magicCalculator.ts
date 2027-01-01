@@ -1,3 +1,4 @@
+import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSlot } from "./comboCard";
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
@@ -114,9 +115,8 @@ export type MagicCircleKey = (typeof MAGIC_CIRCLE_OPTIONS)[number]["key"];
 export const MAGIC_CIRCLE_LIMIT = 3;
 export const MAGIC_CIRCLE_MAX_LEVEL = 10;
 
-/** 連續技卡片：6 格各指定一個技能，照順序施放時吃該格的加成（精通區），秘法技能不吃 */
+/** 連續技卡片可選的技能（加在精通區），秘法技能不吃 */
 export const COMBO_CARD_SKILLS = [
-    { id: "none", label: "無" },
     { id: "fireBolt", label: "火焰" },
     { id: "lightningBolt", label: "雷矢" },
     { id: "thunder", label: "雷擊" },
@@ -124,32 +124,16 @@ export const COMBO_CARD_SKILLS = [
     { id: "iceSpear", label: "冰刃" },
 ] as const;
 export type ComboCardSkill = (typeof COMBO_CARD_SKILLS)[number]["id"];
-/** 第 1~6 格的滿值 %（每張卡的數值會浮動） */
-export const COMBO_CARD_FULL_PERCENTS: readonly number[] = [0, 10, 22, 37, 57, 87];
-export const COMBO_CARD_MAX_PERCENT = 100;
-export interface ComboCardSlot {
-    skill: ComboCardSkill;
-    percent: number;
-}
-const fillComboCard = (skills: readonly ComboCardSkill[]): ComboCardSlot[] => COMBO_CARD_FULL_PERCENTS.map((percent, i) => ({ skill: skills[i % skills.length], percent }));
-/** 一鍵套用的技能排列（不足 6 格就重複） */
-export const COMBO_CARD_LAYOUTS: { label: string; skills: readonly ComboCardSkill[] }[] = [
-    ...COMBO_CARD_SKILLS.map((o) => ({ label: o.id === "none" ? "清除" : o.label, skills: [o.id] })),
+export const COMBO_CARD_LAYOUTS: readonly ComboCardLayout<ComboCardSkill>[] = [
     { label: "雷火雷火雷火", skills: ["lightningBolt", "fireBolt"] },
     { label: "雷火雷火火火", skills: ["lightningBolt", "fireBolt", "lightningBolt", "fireBolt", "fireBolt", "fireBolt"] },
 ];
-
-/** 單獨施放某技能的平均加成 %：只算它自己的格子 */
-export function comboCardAverage(slots: readonly ComboCardSlot[], skill: ComboCardSkill): number {
-    const own = slots.filter((x) => x.skill === skill);
-    return own.length ? own.reduce((sum, x) => sum + x.percent, 0) / own.length : 0;
-}
 
 /**
  * 組合魔法的平均加成 %：每發先算雷矢、再算火焰，輪到自己的格子才吃加成並前進一格。
  * 雷火雷火雷火 = 3 發一輪；雷火雷火火火 = 4 發一輪（都是 2027-01-01 台服實測）。
  */
-export function comboCardFusionAverage(slots: readonly ComboCardSlot[]): { fireBolt: number; lightningBolt: number } {
+export function comboCardFusionAverage(slots: readonly ComboCardSlot<ComboCardSkill>[]): { fireBolt: number; lightningBolt: number } {
     const own = slots.filter((x) => x.skill === "fireBolt" || x.skill === "lightningBolt");
     const sum = { fireBolt: 0, lightningBolt: 0 };
     if (!own.length) return sum;
@@ -163,18 +147,6 @@ export function comboCardFusionAverage(slots: readonly ComboCardSlot[]): { fireB
         }
     }
     return { fireBolt: sum.fireBolt / casts, lightningBolt: sum.lightningBolt / casts };
-}
-
-/** 讀檔用：逐格檢查；舊版只存「一個技能＋第幾下」，改成 6 格都是該技能的滿值卡 */
-function readComboCard(data: unknown): ComboCardSlot[] {
-    const src = data as { comboCardSlots?: unknown; comboCard?: { skill?: unknown } | null } | null;
-    const toSkill = (v: unknown): ComboCardSkill => COMBO_CARD_SKILLS.find((o) => o.id === v)?.id ?? "none";
-    const slots = src?.comboCardSlots;
-    if (!Array.isArray(slots)) return fillComboCard([toSkill(src?.comboCard?.skill)]);
-    return COMBO_CARD_FULL_PERCENTS.map((full, i) => {
-        const percent = slots[i]?.percent;
-        return { skill: toSkill(slots[i]?.skill), percent: Number.isFinite(percent) ? Math.min(COMBO_CARD_MAX_PERCENT, Math.max(0, percent)) : full };
-    });
 }
 
 /** 遺物等級 0~10：龍焰 (5000% + 符文)×(1+2%×級)、閃電鏈 (555% + 符文)×(1+3%×級)；只乘基礎部分，不乘火球／雷矢部分 */
@@ -287,7 +259,7 @@ export interface MagicSettings extends CombatBonuses {
     magicCircles: Record<MagicCircleKey, number>; // 0 = 未選
     relic: { dragonfire: number; chainLightning: number; blizzardSeconds: number }; // 寒冰送葬遺物只延長持續時間（秒），不影響傷害
     // 技能設定
-    comboCardSlots: ComboCardSlot[];
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[];
     // 戰鬥狀態
     rain: boolean; // 雷雨 +20%
     chainDebuff: boolean; // 目標身上有閃電鏈
@@ -330,7 +302,7 @@ export function createDefaultSettings(): MagicSettings {
         reforge: Object.fromEntries(REFORGE_FIELDS.map((f) => [f.key, 0])) as Record<ReforgeKey, number>,
         magicCircles: Object.fromEntries(MAGIC_CIRCLE_OPTIONS.map((m) => [m.key, 0])) as Record<MagicCircleKey, number>,
         relic: { dragonfire: 0, chainLightning: 0, blizzardSeconds: 0 },
-        comboCardSlots: fillComboCard(["none"]),
+        comboCardSlots: createComboCard(),
         rain: false,
         chainDebuff: true,
         iceSpearRange20: false,
@@ -360,7 +332,9 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
-    merged.comboCardSlots = readComboCard(data);
+    // 舊版只存「一個技能＋第幾下」→ 6 格都是該技能的滿值卡
+    const combo = data as { comboCardSlots?: unknown; comboCard?: { skill?: unknown } | null } | null;
+    merged.comboCardSlots = readComboCardSlots(combo?.comboCardSlots, COMBO_CARD_SKILLS) ?? createComboCard(COMBO_CARD_SKILLS.find((o) => o.id === combo?.comboCard?.skill)?.id);
     merged.weaponFusionPercent = Math.min(WEAPON_FUSION_MAX_PERCENT, Math.max(0, merged.weaponFusionPercent));
     merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));

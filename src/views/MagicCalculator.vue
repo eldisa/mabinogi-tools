@@ -17,10 +17,7 @@ import {
     MAGIC_CIRCLE_MAX_LEVEL,
     COMBO_CARD_SKILLS,
     COMBO_CARD_LAYOUTS,
-    COMBO_CARD_FULL_PERCENTS,
-    COMBO_CARD_MAX_PERCENT,
     WEAPON_FUSION_MAX_PERCENT,
-    comboCardAverage,
     comboCardFusionAverage,
     RELIC_MAX_LEVEL,
     DARK_ERG_MAX_LEVEL,
@@ -41,10 +38,10 @@ import {
     type Element,
     type MagicSettings,
     type MagicCircleKey,
-    type ComboCardSkill,
 } from "../data/magicCalculator";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
@@ -109,16 +106,11 @@ function toggleCircle(key: MagicCircleKey, on: boolean) {
     settings.magicCircles[key] = on ? MAGIC_CIRCLE_MAX_LEVEL : 0;
 }
 
-// ── 連續技卡片 ──
-function applyComboLayout(skills: readonly ComboCardSkill[]) {
-    settings.comboCardSlots.forEach((slot, i) => (slot.skill = skills[i % skills.length]));
-}
-const comboCardSummary = computed(() => {
-    const slots = settings.comboCardSlots;
-    const parts = COMBO_CARD_SKILLS.filter((o) => o.id !== "none" && slots.some((x) => x.skill === o.id)).map((o) => `${o.label} +${fmtRatio(comboCardAverage(slots, o.id))}%`);
-    const fusion = comboCardFusionAverage(slots);
-    if (settings.weaponType === "wand" && (fusion.fireBolt || fusion.lightningBolt)) parts.push(`組合魔法（火焰 +${fmtRatio(fusion.fireBolt)}%、雷矢 +${fmtRatio(fusion.lightningBolt)}%）`);
-    return parts.join("｜");
+// ── 連續技卡片：組合魔法的平均加成 ──
+const fusionComboSummary = computed(() => {
+    const fusion = comboCardFusionAverage(settings.comboCardSlots);
+    if (settings.weaponType !== "wand" || !(fusion.fireBolt || fusion.lightningBolt)) return "";
+    return `組合魔法（火焰 +${fmtRatio(fusion.fireBolt)}%、雷矢 +${fmtRatio(fusion.lightningBolt)}%）`;
 });
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
@@ -547,27 +539,9 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
 
                             <div class="field-section-label">連續技卡片（精通區，秘法技能不吃）</div>
-                            <div class="field-row">
-                                <label class="field-label">快速設定技能</label>
-                                <el-button v-for="o in COMBO_CARD_LAYOUTS" :key="o.label" size="small" plain class="combo-layout-btn" @click="applyComboLayout(o.skills)">{{ o.label }}</el-button>
-                            </div>
-                            <div class="combo-slots">
-                                <div v-for="(slot, i) in settings.comboCardSlots" :key="i" class="combo-slot">
-                                    <span class="switch-label">第 {{ i + 1 }} 下</span>
-                                    <el-select v-model="slot.skill" size="small" class="combo-slot-skill" :aria-label="`第 ${i + 1} 下的技能`">
-                                        <el-option v-for="o in COMBO_CARD_SKILLS" :key="o.id" :value="o.id" :label="o.label" />
-                                    </el-select>
-                                    <el-input-number v-model="slot.percent" :min="0" :max="COMBO_CARD_MAX_PERCENT" :value-on-clear="0" :controls="false" size="small" class="combo-slot-percent" :aria-label="`第 ${i + 1} 下的加成 %`" />
-                                    <span class="switch-label">%</span>
-                                </div>
-                            </div>
-                            <div class="field-row">
-                                <el-button size="small" plain @click="settings.comboCardSlots.forEach((x, i) => (x.percent = COMBO_CARD_FULL_PERCENTS[i]))">數值填滿值</el-button>
-                                <span v-if="comboCardSummary" class="switch-label">平均加成：{{ comboCardSummary }}</span>
-                            </div>
-                            <div class="field-hint">
-                                卡片數值會浮動，請照自己的卡修改。技能傷害與總輸出都用平均加成計算，前提是照卡片順序施放。組合魔法每發先算雷矢、再算火焰，各吃自己的格子：雷火雷火雷火 3 發一輪、雷火雷火火火 4 發一輪（都已實測）。
-                            </div>
+                            <ComboCardFields v-model="settings.comboCardSlots" :skills="COMBO_CARD_SKILLS" :layouts="COMBO_CARD_LAYOUTS" :extra-summary="fusionComboSummary">
+                                組合魔法每發先算雷矢、再算火焰，各吃自己的格子：雷火雷火雷火 3 發一輪、雷火雷火火火 4 發一輪（都已實測）。
+                            </ComboCardFields>
 
                             <div class="field-section-label">目標／環境</div>
                             <div class="field-row">
@@ -924,31 +898,6 @@ const RESULT_DETAILS: Record<string, string> = {
 }
 .circle-label {
     width: 180px;
-}
-.combo-layout-btn {
-    margin-left: 0;
-}
-.combo-slots {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 0.4rem 1rem;
-}
-.combo-slot {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-.combo-slot > * {
-    flex: none;
-}
-.combo-slot .combo-slot-skill {
-    width: 90px;
-}
-.combo-slot .combo-slot-percent {
-    width: 64px !important; /* 蓋過其他頁面外漏的 !important */
-}
-.combo-slot-percent :deep(.el-input__wrapper) {
-    padding: 0 7px !important;
 }
 .field-hint {
     font-size: 0.72rem;

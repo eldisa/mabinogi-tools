@@ -1,3 +1,4 @@
+import { COMBO_CARD_MAX_PERCENT, comboCardAverage, createComboCard, readComboCardSlots, type ComboCardSlot } from "./comboCard";
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
@@ -267,7 +268,7 @@ export interface AlchemySettings extends CombatBonuses {
     heatBusterWeaponPercent: number; // 聚能 S50「高壓火爆傷害 +300%」
     darkCondensation: number; // 黑暗聚能等級 0～50，每級「鍊金術才能技能傷害增加」+0.12%，獨立乘算
     sets: { waterCannon: boolean; flamer: boolean }; // 克萊希達套裝 +15%
-    comboCardPercent: number; // 連續技能傷害卡一輪 6 發的平均加成 %，獨立乘算；只套用水炮（其他才能技能未測，秘法技能不吃）
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[]; // 連續技能傷害卡，用平均加成獨立乘算
     nightmareEnergy: number; // 召喚噩夢消耗的屬性能量 0~4
     chemicalEnergy: number; // 化學狂歡消耗的屬性能量 0~4
     rain: boolean;
@@ -304,7 +305,7 @@ export function createDefaultSettings(): AlchemySettings {
         heatBusterWeaponPercent: 300,
         darkCondensation: 30,
         sets: { waterCannon: true, flamer: true },
-        comboCardPercent: 0,
+        comboCardSlots: createComboCard(),
         nightmareEnergy: 4,
         chemicalEnergy: 4,
         rain: true,
@@ -325,7 +326,9 @@ export function createDefaultSettings(): AlchemySettings {
 /** 讀檔用：只收預設設定裡存在、且型別相同的欄位（巢狀物件遞迴），其餘丟掉 */
 export const DARK_CONDENSATION_MAX_LEVEL = 50;
 export const DARK_CONDENSATION_PER_LEVEL = 0.12;
-export const COMBO_CARD_MAX_PERCENT = 200;
+/** 連續技能傷害卡可選的技能：只有水炮實測過（其他才能技能未測，秘法技能不吃） */
+export const COMBO_CARD_SKILLS = [{ id: "waterCannon", label: "水炮" }] as const;
+export type ComboCardSkill = (typeof COMBO_CARD_SKILLS)[number]["id"];
 
 export function mergeSettings(data: unknown): AlchemySettings {
     const merge = (base: Record<string, unknown>, src: unknown): Record<string, unknown> => {
@@ -355,7 +358,12 @@ export function mergeSettings(data: unknown): AlchemySettings {
               merged.oghamCombo.id,
           );
     merged.darkCondensation = Math.min(DARK_CONDENSATION_MAX_LEVEL, Math.max(0, Math.round(merged.darkCondensation)));
-    merged.comboCardPercent = Math.min(COMBO_CARD_MAX_PERCENT, Math.max(0, merged.comboCardPercent));
+    // 舊存檔只存水炮的平均加成 % → 6 格都填平均值，傷害不變
+    const card = data as { comboCardSlots?: unknown; comboCardPercent?: unknown } | null;
+    const oldPercent = Number(card?.comboCardPercent) || 0;
+    merged.comboCardSlots =
+        readComboCardSlots(card?.comboCardSlots, COMBO_CARD_SKILLS) ??
+        (oldPercent > 0 ? createComboCard<ComboCardSkill>("waterCannon").map((x) => ({ ...x, percent: Math.min(COMBO_CARD_MAX_PERCENT, oldPercent) })) : createComboCard());
     // 舊存檔：武器額外只有一個欄位、臨時鍊金術傷害只有一個數字 → 分別放進主手、活動
     const old = data as { extra?: Record<string, unknown>; tempAlchDamage?: unknown; tempAlch?: { event?: unknown }; eventBuffs?: unknown } | null;
     merged.eventBuffs = sanitizeEventBuffs(old?.eventBuffs, ALCHEMY_EVENT_BUFF_STATS);
@@ -591,7 +599,8 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     };
 
     // 連續技能傷害卡：和其他乘區（含黑暗聚能）都相乘（2026-12-29～30 實測）；不放進 waterCannonCore，地裂螺旋借用的水炮不吃
-    const comboCard: Factor[] = s.comboCardPercent ? [{ label: "連續技能傷害卡（平均）", value: 1 + s.comboCardPercent / 100 }] : [];
+    const comboPercent = comboCardAverage(s.comboCardSlots, "waterCannon");
+    const comboCard: Factor[] = comboPercent ? [{ label: "連續技能傷害卡（平均）", value: 1 + comboPercent / 100 }] : [];
     push("waterCannon", [talentSkill("水炮", [...waterCannonCore, ...comboCard])], `水鍊金術傷害·倍率·6.25·精通區·造雨·套裝${comboCard.length ? "·連續技能傷害卡" : ""}·暴擊·(1+武器)·(1+通用+才能)`);
     push("flamer", [talentSkill("火焰噴射", flamerCore(FLAMER_CHARGE, Math.floor(flamerHits(s))))], "火鍊金術傷害·倍率·5 集氣·精通區·套裝·段數（捨去小數）·暴擊·(1+武器)·(1+通用+才能)");
     // 元素波動 +25% 只加在高壓火爆本身，化學狂歡借用的高壓火爆部分不吃（2026-10-25 實測）

@@ -20,7 +20,7 @@ import {
     chemicalBlazeBonus,
     SPIRAL_CONDENSE_MAX_IMPACTS,
     spiralCondenseMultiplier,
-    COMBO_CARD_MAX_PERCENT,
+    COMBO_CARD_SKILLS,
     COMBO_META,
     COMBO_MAX_CRYSTALS,
     RELIC_MAX_LEVEL,
@@ -57,6 +57,7 @@ import {
 } from "../data/alchemyCalculator";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
+import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
@@ -408,11 +409,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
 
                             <div class="field-section-label">連續技能傷害卡</div>
-                            <div class="field-row">
-                                <label class="field-label">水炮 平均加成 %</label>
-                                <el-input-number v-model="settings.comboCardPercent" :min="0" :max="COMBO_CARD_MAX_PERCENT" :step="0.5" :precision="1" size="small" class="field-select-sm" aria-label="連續技能傷害卡 水炮平均加成 %" />
-                            </div>
-                            <div class="field-hint">填一輪 6 發的平均，例如 0／9／19／29／42／72% 填 28.5；沒有卡片填 0。獨立乘算，只套用水炮（其他才能技能未實測，秘法技能不吃）。</div>
+                            <ComboCardFields v-model="settings.comboCardSlots" :skills="COMBO_CARD_SKILLS">獨立乘算，只套用水炮（其他才能技能未實測，秘法技能不吃）。</ComboCardFields>
 
                             <div class="field-section-label">精通效率細工（加進精通區）</div>
                             <div v-for="el in ELEMENTS" :key="el" class="field-row">
