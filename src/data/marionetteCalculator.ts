@@ -1,5 +1,5 @@
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
-import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, SPECIAL_REFORM_STAGES, specialReformRCrit, specialReformSMaxDamage, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSkillOption, type ComboCardSlot } from "./comboCard";
 import { ergWeapons, ERG_MAX_LEVEL, type ErgGrade } from "./erg";
@@ -13,7 +13,7 @@ import {
 } from "./mabinogiCombat";
 import { CHARACTER_BUILDS, HOLY_WATER_ABILITIES } from "./shieldKnightCalculator";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
-import { netPierceLevel, protRate, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { armorBreakEffect, createArmorBreak, sharpWithVitalPierce, SHARP_LEVEL_MAX, type ArmorBreakState } from "../utils/protectionCompare";
 
 /**
  * 旋律人偶師傷害計算器（2026-12-27 實測，見 docs/marionette-calculator-notes.md）
@@ -167,7 +167,7 @@ export interface MarionetteSettings extends CombatBonuses {
     wireDebuff: boolean;
     pierceLevel: number; // 身上的銳利等級，人偶打的招也吃
     /** 破防面板的結果；enabled 為 false 時當作沒有防保的目標 */
-    armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
+    armorBreak: ArmorBreakState;
     usage: Record<SkillId, number>;
     /** 間奏斬擊施放時場上有 1／2／3 具人偶的比例 %（每具各打 1 下，合計不是 100 時按比例換算） */
     interludePuppets: { one: number; two: number; three: number };
@@ -205,7 +205,7 @@ export function createDefaultSettings(): MarionetteSettings {
         arcaneExtraDamage: createArcaneExtraDamage(),
         wireDebuff: false,
         pierceLevel: 0,
-        armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
+        armorBreak: createArmorBreak(),
         usage: Object.fromEntries(SKILL_IDS.map((id) => [id, 1])) as Record<SkillId, number>,
         interludePuppets: { one: 100, two: 0, three: 0 },
     };
@@ -359,17 +359,10 @@ export function calculateActPercent(s: MarionetteSettings, key: ActKey, withCirc
     return Math.max(a.reforge, a.echo) * f.step + (withCircle ? a.circle * f.circle : 0) + s.ogham[key];
 }
 
-/** 保護剩餘比例：single = 一般穿刺，double = 秘法採計部分的雙倍穿刺 */
+/** 保護剩餘比例：single = 一般穿刺，double = 秘法採計部分的雙倍穿刺；critExtra 是 % */
 export function calculateArmor(s: MarionetteSettings) {
-    const ab = s.armorBreak;
-    if (!ab.enabled) return { single: 1, double: 1, taken: 1, critExtra: 0 };
-    const pierce = netPierceLevel(effectivePierce(s), ab.pierceResist) * 5;
-    return {
-        single: 1 - protRate(ab.protBeforePierce - pierce),
-        double: 1 - protRate(ab.protBeforePierce - pierce * 2),
-        taken: 1 + ab.damageTakenPercent / 100,
-        critExtra: ab.critExtraPercent,
-    };
+    const a = armorBreakEffect(s.armorBreak, effectivePierce(s));
+    return { single: 1 - a.single, double: 1 - a.double, taken: 1 + a.damageTaken, critExtra: s.armorBreak.enabled ? s.armorBreak.critExtraPercent : 0 };
 }
 
 export interface Factor {
@@ -567,7 +560,7 @@ export function calculateOutput(s: MarionetteSettings, usage = s.usage) {
     const comboStrike = s.finalIncreaseDamage.comboStrikeActive ? 1 + comboStrikeStats(s).percent / 100 : 1;
     const skills = result.skills.map((skill) => {
         const damage = expectedDamage(skill, critRate) * comboStrike;
-        return { id: skill.id, label: skill.label, imageId: skill.imageId, damage, subtotal: damage * usage[skill.id] };
+        return { id: skill.id, label: skill.label, imageId: skill.imageId, damage, subtotal: damage * (usage[skill.id] ?? 0) };
     });
     return { result, skills, total: skills.reduce((sum, x) => sum + x.subtotal, 0) };
 }
@@ -678,7 +671,39 @@ export const MARIONETTE_TRADEOFF: TradeoffModel<MarionetteSettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as MarionetteEventBuffStat, value: amount, active: true }] };
     },
     withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
-    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
+    reform: {
+        stages: () => SPECIAL_REFORM_STAGES,
+        apply: (s, reform) => {
+            const stageS = reform?.kind === "S" ? reform.stage : 0;
+            return {
+                ...s,
+                panelMaxDamage: Math.max(0, s.panelMaxDamage - specialReformSMaxDamage(s.weaponSpecialReformSStage) + specialReformSMaxDamage(stageS)),
+                weaponSpecialReformSStage: stageS,
+                criticalDamage: { ...s.criticalDamage, weaponSpecialReforgeTier: reform?.kind === "R" ? reform.stage : 0 },
+            };
+        },
+        note: "S 另外計入附帶的大傷（S7 +155、S8 +170）；手把沒有實測資料，先套用雙手武器的數值。",
+    },
+    holyWater: {
+        stats: [
+            { id: "attack", label: "大傷", unit: "", max: 30 },
+            { id: "criticalDamage", label: "暴傷", unit: "%", max: 4 },
+        ],
+        current: (s) => ({ attack: s.dirty.holyWater, criticalDamage: s.criticalDamage.holyWaterPercent }),
+        apply: (s, t) => ({
+            ...s,
+            // 面板已計入髒髒時，聖水大傷含在面板裡
+            panelMaxDamage: s.dirty.included ? Math.max(0, s.panelMaxDamage - s.dirty.holyWater + (t.attack ?? 0)) : s.panelMaxDamage,
+            dirty: { ...s.dirty, holyWater: t.attack ?? 0 },
+            criticalDamage: { ...s.criticalDamage, holyWaterPercent: t.criticalDamage ?? 0 },
+        }),
+        note: "不含「武器」分頁的人偶大傷聖水。",
+    },
+    transformation: {
+        available: (s) => !s.dirty.included && CHARACTER_BUILDS.some((b) => b.id === s.characterBuildId && b.transformationId !== "none"),
+        active: (s) => s.dirty.transformation,
+        apply: (s, on) => ({ ...s, dirty: { ...s.dirty, transformation: on } }),
+    },
     total: (s) => calculateOutput(s).total,
     ready: (s) => s.panelMaxDamage > 0,
     emptyHint: "請先填面板最大傷害和技能使用次數。",

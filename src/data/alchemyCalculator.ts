@@ -1,8 +1,8 @@
 import { COMBO_CARD_MAX_PERCENT, comboCardAverage, createComboCard, readComboCardSlots, type ComboCardSlot } from "./comboCard";
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
-import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { armorBreakEffect, createArmorBreak, sharpWithVitalPierce, SHARP_LEVEL_MAX, type ArmorBreakState } from "../utils/protectionCompare";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
-import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, specialReformRCrit, type CombatBonuses } from "./combatBonus";
+import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, SPECIAL_REFORM_STAGES, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { calculateFinalMaxDamage, EQUIP_SETS } from "./mabinogiCombat";
@@ -218,6 +218,11 @@ export const SKILL_META = [
 ] as const;
 export type SkillId = (typeof SKILL_META)[number]["id"];
 
+/** 技能使用次數樣本：使用者實戰紀錄（2027-01-02）；沒列的技能為 0 */
+export const USAGE_SAMPLES: { id: string; label: string; counts: Partial<Record<SkillId, number>> }[] = [
+    { id: "battle", label: "鍊金（實戰）", counts: { waterCannon: 38, spiral: 15, chemical: 6, nightmare: 1 } },
+];
+
 interface ComboSettings {
     crystals: number;
     elementHerb: boolean; // 屬性藥草 +10%
@@ -249,6 +254,9 @@ export interface AlchemySettings extends CombatBonuses {
     tempAlch: { hamster: boolean; banquet: number }; // 面板沒有的四屬性鍊金術傷害：寵物倉鼠 +40、辦桌（活動走 eventBuffs）
     energyBonus: number; // 屬性能量累積觸發的四屬性提升（面板含此值）；化學狂歡、召喚噩夢消耗能量後扣掉
     // 鍊金術傷害 buff：面板填沒開這些 buff 的數值，依「(基礎 × 係數 + 常數) × Π(1 + buff% × 係數)」換算
+    holyWaterAlchDamage: number; // 面板鍊金術傷害裡有多少來自聖水（只用在聖水比較，不影響傷害）
+    specialReformSAlchDamage: number; // 特殊改造 S 附帶的鍊金術傷害（已含在面板，只用在 R／S 比較）
+    weaponSpecialReformSStage: number; // 鋼瓶特殊改造 S（R 在 criticalDamage），只能擇一，兩者都有時以 S 為準
     attackBuff: { battlefieldPercent: number; statusSupport: boolean; strengthGather: boolean; potion: boolean; arcanePassive: boolean; grandmaster: boolean };
     resonance: boolean; // 屬性共鳴：攻擊係數 ×1.03（buff% 也吃），且有完整造雨加成
     secondaryTitle: SecondaryTitleId;
@@ -276,7 +284,7 @@ export interface AlchemySettings extends CombatBonuses {
     arcaneExtraDamage: ArcaneExtraDamageState;
     protectionMode: ProtectionMode;
     pierceLevel: number;
-    armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
+    armorBreak: ArmorBreakState;
     usage: Record<SkillId, number>;
 }
 
@@ -288,6 +296,9 @@ export function createDefaultSettings(): AlchemySettings {
         eventBuffs: [],
         tempAlch: { hamster: false, banquet: 0 },
         energyBonus: 0,
+        holyWaterAlchDamage: 0,
+        specialReformSAlchDamage: 33,
+        weaponSpecialReformSStage: 0,
         attackBuff: { battlefieldPercent: 80, statusSupport: true, strengthGather: false, potion: true, arcanePassive: true, grandmaster: true },
         resonance: true,
         catalyst: true,
@@ -314,7 +325,7 @@ export function createDefaultSettings(): AlchemySettings {
         arcaneExtraDamage: createArcaneExtraDamage(),
         protectionMode: "reference",
         pierceLevel: 0,
-        armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
+        armorBreak: createArmorBreak(),
         usage: Object.fromEntries(SKILL_META.map((s) => [s.id, 0])) as Record<SkillId, number>,
     };
 }
@@ -341,6 +352,7 @@ export function mergeSettings(data: unknown): AlchemySettings {
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as AlchemySettings;
     merged.arcaneExtraDamage = readArcaneExtraDamage(data);
+    merged.weaponSpecialReformSStage = Math.min(SPECIAL_REFORM_STAGE_COUNT, Math.max(0, Math.round(merged.weaponSpecialReformSStage)));
     Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));
     if (!["reference", "twice", "doublePierce"].includes(merged.protectionMode)) merged.protectionMode = "reference";
     if (!SECONDARY_TITLE_OPTIONS.some((o) => o.id === merged.secondaryTitle)) merged.secondaryTitle = "none";
@@ -402,19 +414,7 @@ export const alchemyPierceLevel = (s: AlchemySettings) => sharpWithVitalPierce(s
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
-/** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後換算減傷率 */
-export function calculateArmor(s: AlchemySettings) {
-    const ab = s.armorBreak;
-    const netPierce = netPierceLevel(alchemyPierceLevel(s), ab.pierceResist);
-    const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
-    return {
-        none: ab.enabled ? protRate(ab.protBeforePierce) : 0,
-        single: reduction(1),
-        double: reduction(2),
-        damageTaken: ab.enabled ? ab.damageTakenPercent / 100 : 0,
-        critExtra: ab.enabled ? ab.critExtraPercent / 100 : 0,
-    };
-}
+const calculateArmor = (s: AlchemySettings) => armorBreakEffect(s.armorBreak, alchemyPierceLevel(s));
 
 /** 鍊金常數攻擊力（各屬性） */
 export function calculateAlchConstant(s: AlchemySettings, el: Element): number {
@@ -465,7 +465,7 @@ export function calculateMasteryZone(s: AlchemySettings, el: Element): number {
 }
 
 /** 暴擊傷害％（含基礎 100% 與活動 Buff；10/30 385% 實測） */
-export const calculateCritDamagePercent = (s: AlchemySettings) => critDamagePercent(s, specialReformRCrit(s.criticalDamage.weaponSpecialReforgeTier)) + sumEventBuffs(s.eventBuffs, "criticalDamage");
+export const calculateCritDamagePercent = (s: AlchemySettings) => critDamagePercent(s, s.weaponSpecialReformSStage > 0 ? 0 : specialReformRCrit(s.criticalDamage.weaponSpecialReforgeTier)) + sumEventBuffs(s.eventBuffs, "criticalDamage");
 
 /** 才能額外％（含活動 Buff） */
 export const calculateTalentExtraPercent = (s: AlchemySettings) => calculateTalentExtraDamagePercent(s.extraDamage) + sumEventBuffs(s.eventBuffs, "talentExtraDamage");
@@ -494,7 +494,7 @@ function calculateRun(s: AlchemySettings, isCrit: boolean, critLabel: Factor) {
     const sharpEye = isCrit ? armor.critExtra : 0;
     const W = (s.extra.weaponMain + s.extra.weaponOff) / 100;
     const catalyst = calculateCatalyst(s, alch.average);
-    const G = (generalExtraPercent(s, s.attackBuff.battlefieldPercent) + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + catalyst + sharpEye;
+    const G = (generalExtraPercent(s, s.attackBuff.battlefieldPercent) + specialReformSExtra(s.weaponSpecialReformSStage) + sumEventBuffs(s.eventBuffs, "extraDamage")) / 100 + catalyst + sharpEye;
     const T = calculateTalentExtraPercent(s) / 100;
     const A = calculateArcaneExtraPercent(s) / 100;
     const N = finalIncreaseMultiplier(s) * (1 + sumEventBuffs(s.eventBuffs, "finalDamage") / 100);
@@ -694,9 +694,9 @@ export function calculateTotalOutput(s: AlchemySettings): number {
     return calculateAlchemy(s, "expected").skills.reduce((sum, sk) => sum + sk.damage * (s.usage[sk.id] ?? 0), 0);
 }
 
-/** 依存檔換算，但技能使用次數用指定的（裝備比較用目前分頁的次數） */
-export function calculatePresetOutput(data: unknown, usage: Record<SkillId, number>) {
-    const s = { ...mergeSettings(data), usage };
+/** 依存檔換算，但技能使用次數與破防目標用指定的，裝備比較才有相同基準 */
+export function calculatePresetOutput(data: unknown, current: Pick<AlchemySettings, "usage" | "armorBreak">) {
+    const s = { ...mergeSettings(data), usage: current.usage, armorBreak: current.armorBreak };
     return { skills: calculateAlchemy(s, "expected").skills, total: calculateTotalOutput(s) };
 }
 
@@ -729,7 +729,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         ...ELEMENTS.map((e) => ({ id: `alch-${e}`, group: "鍊金術傷害", label: `${ELEMENT_LABELS[e]}鍊金術傷害`, unit: "+1", can: true, tweak: () => {}, delta: alchUnitGain(s, base, [e]) })),
         { id: "critRate", group: "暴擊", label: "暴擊率上限", unit: "+1%", can: calculateCritRatePercent(s) < 100, tweak: (c) => (c.criticalRate.baseCriticalRatePercent += 1) },
         { id: "critDamage", group: "暴擊", label: "暴擊傷害", unit: "+1%", can: true, tweak: (c) => (c.criticalDamage.otherPercent += 1) },
-        { id: "reformR", group: "暴擊", label: "武器特殊改造 R", unit: "+1 階", can: crit.weaponSpecialReforgeTier < COMBAT_BONUS_LIMITS.criticalDamage.weaponSpecialReforgeTier, tweak: (c) => (c.criticalDamage.weaponSpecialReforgeTier += 1) },
+        { id: "reformR", group: "暴擊", label: "武器特殊改造 R", unit: "+1 階", can: !s.weaponSpecialReformSStage && crit.weaponSpecialReforgeTier < COMBAT_BONUS_LIMITS.criticalDamage.weaponSpecialReforgeTier, tweak: (c) => (c.criticalDamage.weaponSpecialReforgeTier += 1) },
         { id: "weapon", group: "額外傷害", label: "武器額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extra.weaponMain += 1) },
         { id: "general", group: "額外傷害", label: "通用額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extraDamage.otherPercent += 1) },
         { id: "talent", group: "額外傷害", label: "才能額外傷害", unit: "+1%", can: true, tweak: (c) => (c.extraDamage.talentOtherPercent += 1) },
@@ -871,7 +871,31 @@ export const ALCHEMY_TRADEOFF: TradeoffModel<AlchemySettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as AlchemyEventBuffStat, value: amount, active: true }] };
     },
     withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
-    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
+    reform: {
+        stages: () => SPECIAL_REFORM_STAGES,
+        apply: (s, reform) => {
+            const attack = (isS: boolean) => (isS ? s.specialReformSAlchDamage : 0);
+            return {
+                ...shiftAlch(s, attack(reform?.kind === "S") - attack(s.weaponSpecialReformSStage > 0)),
+                weaponSpecialReformSStage: reform?.kind === "S" ? reform.stage : 0,
+                criticalDamage: { ...s.criticalDamage, weaponSpecialReforgeTier: reform?.kind === "R" ? reform.stage : 0 },
+            };
+        },
+        note: "S 另外計入上面填的附帶鍊金術傷害。",
+    },
+    holyWater: {
+        stats: [
+            { id: "attack", label: "鍊金傷", unit: "", max: 50 },
+            { id: "criticalDamage", label: "暴傷", unit: "%", max: 4 },
+        ],
+        current: (s) => ({ attack: s.holyWaterAlchDamage, criticalDamage: s.criticalDamage.holyWaterPercent }),
+        apply: (s, t) => ({
+            ...shiftAlch(s, (t.attack ?? 0) - s.holyWaterAlchDamage),
+            holyWaterAlchDamage: t.attack ?? 0,
+            criticalDamage: { ...s.criticalDamage, holyWaterPercent: t.criticalDamage ?? 0 },
+        }),
+        note: "",
+    },
     total: calculateTotalOutput,
     ready: (s) => ELEMENTS.some((e) => s.alchDamage[e] > 0),
     emptyHint: "請先在「技能使用次數」分頁填次數。",

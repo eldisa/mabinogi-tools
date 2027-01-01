@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch, onMounted, nextTick } from "vue";
 import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
-import { useCalculatorPresets, useNamedPresetList, usePresetPicks } from "../composables/useNamedPresets";
-import { ElMessageBox } from "element-plus";
+import { useCalculatorPresets, useNamedPresetList, usePresetPicks, type PickAxis } from "../composables/useNamedPresets";
 import {
     WEAPON_TYPE_OPTIONS,
     WEAPON_PRESETS,
@@ -50,7 +49,6 @@ import {
     calculateChargeHit,
     calculateTotalOutput,
     calculateDamageEfficiency,
-    calculateHolyWaterComparison,
     getEffectiveSharpLevel,
     COMBO_CARD_OPTIONS,
     OGHAM_OPTIONS,
@@ -70,7 +68,6 @@ import {
     type DamageEfficiencyItem,
 } from "../data/shieldKnightCalculator";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
-import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra } from "../data/combatBonus";
 import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
@@ -80,6 +77,7 @@ import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import SlotComparison from "../components/SlotComparison.vue";
 import type { EfficiencyRow } from "../data/efficiency";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
+import HolyWaterCompare from "../components/HolyWaterCompare.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
 import { fmtInt } from "../utils/calcFormat";
@@ -90,6 +88,12 @@ import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import PresetPanel from "../components/PresetPanel.vue";
 import ResultRow from "../components/ResultRow.vue";
+import AttackBuffFields from "../components/AttackBuffFields.vue";
+import SpecialReformFields from "../components/SpecialReformFields.vue";
+import UsageSamples from "../components/UsageSamples.vue";
+import PresetGroup from "../components/PresetGroup.vue";
+import SetupPicks from "../components/SetupPicks.vue";
+import { buildResultSummary } from "../utils/resultSummary";
 import ShareSettings from "../components/ShareSettings.vue";
 import { copyText } from "../utils/clipboard";
 
@@ -314,22 +318,6 @@ const efficiencyRows = computed<EfficiencyRow[]>(() =>
 // ── 新手引導／自動結論 ──
 const EXAMPLE_PANEL_MAX_DAMAGE = 2000;
 const needsQuickStart = computed(() => settings.panelMaxDamage <= 0 || !hasAnyUsageCount.value);
-const selectedScenarioId = ref("");
-/** 套用次數情境：整組取代目前的次數，已有次數時先確認 */
-async function applyUsageScenario(id: string) {
-    const scenario = USAGE_SCENARIOS.find((x) => x.id === id);
-    if (!scenario) return;
-    if (hasAnyUsageCount.value) {
-        try {
-            await ElMessageBox.confirm(`要用「${scenario.label}」取代目前的技能使用次數嗎？`, "套用情境", { type: "warning" });
-        } catch {
-            selectedScenarioId.value = "";
-            return;
-        }
-    }
-    settings.skillUsageCounts = { ...createDefaultSkillUsageCounts(), ...scenario.counts };
-    selectedScenarioId.value = "";
-}
 /** 只補上還空著的欄位，不蓋掉使用者已填的資料 */
 function loadExample() {
     if (settings.panelMaxDamage <= 0) settings.panelMaxDamage = EXAMPLE_PANEL_MAX_DAMAGE;
@@ -415,24 +403,7 @@ const oghamSynergyText = computed(() => {
 
 // ── 武器特殊改造（R 暴擊傷害／S 追加傷害，第 8 階只有靈魂解放者／日月劍） ──
 const reformMaxStage = computed(() => specialReformMaxStage(settings.weaponId));
-const reformStageList = computed(() => Array.from({ length: SPECIAL_REFORM_STAGE_COUNT }, (_, i) => i + 1).filter((n) => n <= reformMaxStage.value));
 const reformResolved = computed(() => resolveSpecialReform(settings));
-// 特殊改造 R／S 只能擇一：用「種類 + 階段」兩個控制項，寫回原本的兩個欄位（另一個歸零）
-const reformKind = computed<"none" | "R" | "S">({
-    get: () => (reformResolved.value.sStage > 0 ? "S" : reformResolved.value.rStage > 0 ? "R" : "none"),
-    set: (kind) => {
-        const stage = Math.max(reformResolved.value.rStage, reformResolved.value.sStage) || Math.min(7, reformMaxStage.value);
-        settings.criticalDamage.weaponSpecialReforgeTier = kind === "R" ? stage : 0;
-        settings.weaponSpecialReformSStage = kind === "S" ? stage : 0;
-    },
-});
-const reformStage = computed<number>({
-    get: () => Math.max(reformResolved.value.rStage, reformResolved.value.sStage),
-    set: (n) => {
-        if (reformKind.value === "S") settings.weaponSpecialReformSStage = n;
-        else settings.criticalDamage.weaponSpecialReforgeTier = n;
-    },
-});
 // 舊存檔的字串階段（"r7"）、同時填了 R 與 S、或超出該武器上限的階段，統一轉成合法值
 watch(
     [() => settings.weaponId, () => settings.criticalDamage.weaponSpecialReforgeTier, () => settings.weaponSpecialReformSStage],
@@ -499,27 +470,19 @@ const targetSummary = computed(() =>
 /** 貼到 Discord 的純文字結果摘要 */
 function buildSummaryText(): string {
     const c = calcResult.value;
-    const lines = [
-        "【聖盾騎士傷害計算器】",
-        `最大傷害：${fmtInt(c.finalMaxDamageGameValue)}　暴擊率：${fmtRatio(c.criticalRatePercent)}%　暴擊傷害：${fmtRatio(c.criticalDamagePercent)}%`,
-        `通用額外傷害：${fmtMultiplier(c.generalExtraDamageMultiplier)}　秘法額外傷害：+${fmtRatio(c.arcaneExtraDamagePercent)}%`,
-        `才能增加傷害：${fmtMultiplier(c.talentIncreaseDamageMultiplier)}　最終增加傷害：${fmtMultiplier(c.finalIncreaseDamageMultiplier)}`,
-        `總輸出：${fmtInt(totalOutput.value)}　標準戰鬥力：${fmtInt(standardPower.value)}`,
-    ];
-    const used = usageRows.value.filter((r) => r.count > 0).sort((a, b) => b.share - a.share);
-    if (used.length) {
-        lines.push("", "傷害來源比例");
-        used.forEach((r) => lines.push(`${r.label}　${fmtInt(r.subtotal)}　次數 ${r.count}　${fmtDecimal(r.share)}%`));
-    }
-    if (topLevers.value.length) {
-        lines.push("", "提升效益前三（每單位總輸出增幅）");
-        topLevers.value.forEach((i) => lines.push(`${i.label}（每 ${i.unit}）+${fmtDecimal(i.deltaPercent ?? 0)}%`));
-    }
-    return lines.join("\n");
+    return buildResultSummary({
+        title: "聖盾騎士傷害計算器",
+        stats: [
+            `最大傷害：${fmtInt(c.finalMaxDamageGameValue)}　暴擊率：${fmtRatio(c.criticalRatePercent)}%　暴擊傷害：${fmtRatio(c.criticalDamagePercent)}%`,
+            `通用額外傷害：${fmtMultiplier(c.generalExtraDamageMultiplier)}　秘法額外傷害：+${fmtRatio(c.arcaneExtraDamagePercent)}%`,
+            `才能增加傷害：${fmtMultiplier(c.talentIncreaseDamageMultiplier)}　最終增加傷害：${fmtMultiplier(c.finalIncreaseDamageMultiplier)}`,
+            `總輸出：${fmtInt(totalOutput.value)}　標準戰鬥力：${fmtInt(standardPower.value)}`,
+        ],
+        skills: usageRows.value,
+        efficiency: topLevers.value.map((i) => ({ label: i.label, unit: i.unit, gain: (i.deltaPercent ?? 0) / 100 })),
+    });
 }
 const copySummary = () => copyText(buildSummaryText(), "已複製結果摘要");
-const holyWaterComparison = computed(() => calculateHolyWaterComparison(settings));
-const bestHolyWaterId = computed(() => holyWaterComparison.value.reduce((best, x) => (x.deltaOutput > best.deltaOutput ? x : best), holyWaterComparison.value[0])?.id);
 
 const ironWallPreview = computed(() => calculateIronWallSacrifice(settings.ironWallHitCount, settings.currentSacrifice, settings.nobleOathEnabled));
 
@@ -612,19 +575,7 @@ const showDebugPanel = ref(false);
 //  技能次數組合／破防組合（各自可存多組，供「裝備比較」的 3 個 select 任選搭配）
 // ═══════════════════════════════════════════════════════
 const usagePresets = useNamedPresetList<SkillUsageCounts>("shield_knight_calc_usage_presets_v1", "shield_knight_usage_presets");
-const newUsagePresetName = ref("");
-function saveUsagePreset() {
-    usagePresets.saveAsNew(newUsagePresetName.value, settings.skillUsageCounts);
-    newUsagePresetName.value = "";
-}
-
 const armorBreakPresets = useNamedPresetList<ArmorBreakSettings>("shield_knight_calc_armorbreak_presets_v1", "shield_knight_armorbreak_presets");
-const newArmorBreakPresetName = ref("");
-function saveArmorBreakPreset() {
-    armorBreakPresets.saveAsNew(newArmorBreakPresetName.value, settings.armorBreak);
-    newArmorBreakPresetName.value = "";
-}
-
 // 傷害效益快照：存下目前這份「各屬性等同大傷」的結果，供未來「裝備提升幅度」比較功能讀取
 const efficiencySnapshots = useNamedPresetList<DamageEfficiencyItem[]>("shield_knight_calc_efficiency_snapshots_v1", "shield_knight_efficiency_snapshots");
 const newEfficiencySnapshotName = ref("");
@@ -636,7 +587,7 @@ const viewingSnapshotTimestamp = ref<number | null>(null);
 const viewingSnapshot = computed(() => efficiencySnapshots.presets.value.find((p) => p.timestamp === viewingSnapshotTimestamp.value) ?? null);
 
 // 面板在頁面 onMounted 還原自動存檔之前就會發第一次結果，還原後要再套一次，避免被舊存檔蓋掉
-const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings, ({ protBeforePierce, pierceResist, damageTakenPercent, critDamagePercent, meleePercent }) => ({
+const { onArmorBreakResult, applyArmorBreak, reapplyArmorBreak } = useArmorBreakResult(settings, ({ protBeforePierce, pierceResist, damageTakenPercent, critDamagePercent, meleePercent }) => ({
     protBeforePierce,
     pierceResist,
     damageTakenPercent,
@@ -650,6 +601,11 @@ const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings, 
 const equipPicks = usePresetPicks(presets);
 const usagePicks = usePresetPicks(usagePresets.presets);
 const breakPicks = usePresetPicks(armorBreakPresets.presets);
+const pickAxes: PickAxis[] = [
+    { label: "裝備", empty: "未選擇", presets, picks: equipPicks },
+    { label: "技能次數", empty: "目前次數", presets: usagePresets.presets, picks: usagePicks },
+    { label: "破防", empty: "目前破防", presets: armorBreakPresets.presets, picks: breakPicks },
+];
 
 const comparisonColumns = computed(() =>
     equipPicks.value.map((preset, idx) => {
@@ -663,7 +619,7 @@ const comparisonColumns = computed(() =>
         const comparedSettings = { ...buildMergedSettings(preset.data), armorBreak };
         const skills = calculateSkillsForSettings(comparedSettings, usageCounts);
         return {
-            name: preset.name,
+            name: [preset.name, usagePicks.value[idx]?.name, breakPick?.name].filter(Boolean).join("／"),
             damages: ALL_SKILL_META.map((m) => skillDamageOf(skills, m.id)),
             total: calculateTotalOutput(comparedSettings, usageCounts) || null,
         };
@@ -854,35 +810,20 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">攻擊係數</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.physicalPotionActive" />
-                                <span class="switch-label">物理攻擊力增加藥水（×1.2）</span>
-                            </div>
+                            <AttackBuffFields
+                                v-model:potion="settings.attackCoefficient.physicalPotionActive"
+                                v-model:status-support="settings.attackCoefficient.statusSupportActive"
+                                v-model:strength-gather="settings.attackCoefficient.strengthGatherActive"
+                                v-model:hymn-active="settings.attackCoefficient.battlefieldActive"
+                                v-model:hymn-percent="settings.attackCoefficient.battlefieldPercent"
+                                potion-label="物理攻擊力增加藥水（×1.2）"
+                                hymn-label="戰場的序曲"
+                                hymn-note="跟下面的「戰場上的狂吼」是不同的獨立加成"
+                                :fatal-pierce-active="settings.finalIncreaseDamage.fatalPierceActive"
+                            />
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackCoefficient.tripleEnchantActive" disabled />
                                 <span class="switch-label">職業魔劍三項注魔（×1.1，僅魔劍職業適用，聖盾騎士非魔劍職業，暫時停用）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.statusSupportActive" />
-                                <span class="switch-label">[狀態支援]（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.strengthGatherActive" />
-                                <span class="switch-label">[力量團聚]（+15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackCoefficient.battlefieldActive" />
-                                <span class="switch-label">[戰場的序曲]</span>
-                                <el-input-number
-                                    v-model="settings.attackCoefficient.battlefieldPercent"
-                                    :min="0"
-                                    :step="0.01"
-                                    :precision="2"
-                                    size="small"
-                                    class="field-select"
-                                    :disabled="!settings.attackCoefficient.battlefieldActive"
-                                />
-                                <span class="switch-label">%（跟下面的「戰場上的狂吼」是不同的獨立加成）</span>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackCoefficient.battleCryActive" />
@@ -1091,28 +1032,9 @@ onMounted(() => {
                                     <div class="field-hint">
                                         暴擊傷害期望值＝100 + 暴擊率% × (暴擊傷害% − 100) / 100 ＝ {{ fmtRatio(calcResult.criticalDamageExpected) }}%，才能/秘法技能公式實際套用這個值。布里萊赫的硬幣的大傷（1~20）已含在「面板最大傷害」裡，不用另外填。
                                     </div>
-                                    <div class="field-row">
-                                        <label class="field-label">武器特殊改造</label>
-                                        <el-radio-group v-model="reformKind" size="small">
-                                            <el-radio-button value="none">無</el-radio-button>
-                                            <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
-                                            <el-radio-button value="S">S（追加傷害）</el-radio-button>
-                                        </el-radio-group>
-                                    </div>
-                                    <div class="field-row" v-if="reformKind !== 'none'">
-                                        <label class="field-label">階段</label>
-                                        <el-select v-model="reformStage" aria-label="武器特殊改造階段" size="small" class="field-select">
-                                            <el-option
-                                                v-for="n in reformStageList"
-                                                :key="n"
-                                                :value="n"
-                                                :label="reformKind === 'S' ? `S${n}（追加傷害 +${specialReformSExtra(n)}%）` : `R${n}（暴擊傷害 +${specialReformRCrit(n)}%）`"
-                                            />
-                                        </el-select>
-                                    </div>
-                                    <div class="field-hint">
-                                        R 與 S 只能擇一。單手斧在 9/17 上修後與雙手劍數值相同，第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化。S 的最大傷害已含在面板最大傷害，這裡只計追加傷害 %，算進通用額外傷害的「額外傷害」那一桶（和武器本身的額外傷害不同）。
-                                    </div>
+                                    <SpecialReformFields v-model:r="settings.criticalDamage.weaponSpecialReforgeTier" v-model:s="settings.weaponSpecialReformSStage" :max-stage="reformMaxStage">
+                                        單手斧在 9/17 上修後與雙手劍數值相同，第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化。這裡的追加傷害和武器本身的額外傷害不同。
+                                    </SpecialReformFields>
                                 </template>
                                 <template #general>
                                     <div class="field-hint">通用額外傷害倍率 = (1+武器額外傷害) × (1+以下加總) = {{ fmtMultiplier(calcResult.generalExtraDamageMultiplier) }}；武器額外由「裝備」分頁的武器／盾牌帶出。</div>
@@ -1349,33 +1271,11 @@ onMounted(() => {
                         <div class="tab-body">
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各技能使用次數（用於計算總輸出／裝備比較／傷害效益）</div>
-                            <div class="field-row">
-                                <label class="field-label">套用情境範本</label>
-                                <el-select
-                                    v-model="selectedScenarioId"
-                                    placeholder="選一個情境當起點（估算值，可再修改）"
-                                    size="small"
-                                    class="field-select"
-                                    @change="applyUsageScenario"
-                                >
-                                    <el-option v-for="sc in USAGE_SCENARIOS" :key="sc.id" :label="sc.label" :value="sc.id" />
-                                </el-select>
-                            </div>
+                            <UsageSamples :samples="USAGE_SCENARIOS" :counts="settings.skillUsageCounts">當起點再依自己的打法修改。「斷罪符文」是裝「光輝的斷罪：執行」打的，請到「歐甘」分頁選同一個組合。</UsageSamples>
                             <SkillUsageTable :skills="usageSkills" :counts="settings.skillUsageCounts" />
 
                             <div class="field-section-label">技能次數組合（另存目前次數，供「裝備比較」任選搭配）</div>
-                            <div class="field-row">
-                                <el-input v-model="newUsagePresetName" placeholder="組合名稱（留空自動命名）" size="small" clearable class="field-select" @keyup.enter="saveUsagePreset" />
-                                <el-button size="small" type="primary" @click="saveUsagePreset">另存為新組合</el-button>
-                            </div>
-                            <div v-if="usagePresets.presets.value.length === 0" class="field-hint">尚無儲存組合。</div>
-                            <div v-else class="preset-list">
-                                <div v-for="(p, idx) in usagePresets.presets.value" :key="p.timestamp" class="preset-item">
-                                    <el-input :model-value="p.name" size="small" class="preset-name-input" @change="(v: string) => usagePresets.rename(idx, v)" />
-                                    <el-button size="small" @click="Object.assign(settings.skillUsageCounts, p.data)">套用</el-button>
-                                    <el-button size="small" type="danger" plain @click="usagePresets.remove(idx)">✕</el-button>
-                                </div>
-                            </div>
+                            <PresetGroup label="技能次數組合" :list="usagePresets" :current="settings.skillUsageCounts" @apply="(data) => Object.assign(settings.skillUsageCounts, data)" />
                         </div>
                     </el-tab-pane>
 
@@ -1387,25 +1287,7 @@ onMounted(() => {
                             </div>
                             <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
                             <template v-else>
-                                <div class="field-row">
-                                    <el-button size="small" plain @click="equipPicks.fill(equipPicks[0])">裝備統一</el-button>
-                                    <el-button size="small" plain @click="usagePicks.fill(usagePicks[0])">技能次數統一</el-button>
-                                    <el-button size="small" plain @click="breakPicks.fill(breakPicks[0])">破防統一</el-button>
-                                </div>
-                                <div class="field-hint">以上按鈕會把配置 1 的選擇套用到其他欄，方便只改單一軸來比較差異。</div>
-                                <div class="field-row" v-for="(_, idx) in equipPicks" :key="idx">
-                                    <label class="field-label">配置 {{ idx + 1 }}</label>
-                                    <el-select v-model="equipPicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="裝備：未選擇">
-                                        <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
-                                    </el-select>
-                                    <el-select v-model="usagePicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="技能次數：目前活值">
-                                        <el-option v-for="p in usagePresets.presets.value" :key="p.timestamp" :value="p" :label="p.name" />
-                                    </el-select>
-                                    <el-select v-model="breakPicks[idx]" value-key="timestamp" size="small" class="field-select" clearable placeholder="破防：目前活值">
-                                        <el-option v-for="p in armorBreakPresets.presets.value" :key="p.timestamp" :value="p" :label="p.name" />
-                                    </el-select>
-                                </div>
-
+                                <SetupPicks :axes="pickAxes" />
                                 <SetupCompareTable :skills="ALL_SKILL_META" :columns="comparisonColumns" />
                             </template>
                         </div>
@@ -1424,13 +1306,19 @@ onMounted(() => {
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各屬性 1 單位等同多少「面板最大傷害」（賦予、裝備上的大傷加在面板，之後才乘攻擊係數；依目前設定 + 技能使用次數，微擾量測邊際效益）</div>
                             <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數，才能計算屬性效益。</div>
-                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同大傷" />
+                            <EfficiencyTable v-else :rows="efficiencyRows" :settings="settings" :model="SHIELD_TRADEOFF" :runes="oghamEfficiencyRows.map((r) => ({ id: r.id, label: r.label, gain: (r.maxPercent ?? 0) / 100 }))" equivalent-label="等同大傷" />
 
                             <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
                             <SetCompareChart :settings="settings" :model="SHIELD_TRADEOFF" />
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="SHIELD_TRADEOFF" />
+
+                            <div class="field-section-label">聖水比較（現在身上的要用哪種能力；已扣掉目前填的聖水）</div>
+                            <HolyWaterCompare :settings="settings" :model="SHIELD_TRADEOFF" />
+
+                            <div class="field-section-label">特殊改造 R／S 交會點（已扣掉目前的改造）</div>
+                            <StatTradeoffChart :settings="settings" :model="SHIELD_TRADEOFF" reform />
 
                             <div class="field-section-label">武器特殊改造效益（R／S 只能擇一，各階段相當多少大傷，相對於完全沒有特殊改造）</div>
                             <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
@@ -1544,32 +1432,6 @@ onMounted(() => {
                                     </tbody>
                                 </table>
                             </div>
-
-                            <div class="field-section-label">聖水單格比較（多一格聖水、填滿上限的直接結果，已含暴擊期望值）</div>
-                            <div class="field-hint">HP／防禦的聖水加乘只會算進高潔誓約，其他疊加方式未計入，建議自行填寫面板。</div>
-                            <div v-if="!hasAnyUsageCount" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <div class="equip-table-wrap" v-else>
-                                <table class="equip-table">
-                                    <thead>
-                                        <tr>
-                                            <th>聖水能力</th>
-                                            <th>數值</th>
-                                            <th>總輸出增加</th>
-                                            <th>增幅</th>
-                                            <th>等同大傷</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="item in holyWaterComparison" :key="item.id" :class="{ 'comparison-best': item.id === bestHolyWaterId }">
-                                            <td class="equip-slot-label">{{ item.label }}</td>
-                                            <td>{{ item.valueText }}</td>
-                                            <td>{{ fmtInt(item.deltaOutput) }}</td>
-                                            <td>{{ item.deltaPercent === null ? "-" : `${fmtDecimal(item.deltaPercent)}%` }}</td>
-                                            <td>{{ item.id === "maxDamage" ? "基準" : item.equivalentMaxDamage === null ? "-" : fmtDecimal(item.equivalentMaxDamage) }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
                         </div>
                     </el-tab-pane>
 
@@ -1588,18 +1450,7 @@ onMounted(() => {
                             </div>
 
                             <div class="field-section-label">破防組合（另存目前破防結果，供「裝備比較」任選搭配，例如「日常」／「爆發」）</div>
-                            <div class="field-row">
-                                <el-input v-model="newArmorBreakPresetName" placeholder="組合名稱（留空自動命名）" size="small" clearable class="field-select" @keyup.enter="saveArmorBreakPreset" />
-                                <el-button size="small" type="primary" @click="saveArmorBreakPreset">另存為新組合</el-button>
-                            </div>
-                            <div v-if="armorBreakPresets.presets.value.length === 0" class="field-hint">尚無儲存組合。</div>
-                            <div v-else class="preset-list">
-                                <div v-for="(p, idx) in armorBreakPresets.presets.value" :key="p.timestamp" class="preset-item">
-                                    <el-input :model-value="p.name" size="small" class="preset-name-input" @change="(v: string) => armorBreakPresets.rename(idx, v)" />
-                                    <el-button size="small" @click="onArmorBreakResult(p.data)">套用</el-button>
-                                    <el-button size="small" type="danger" plain @click="armorBreakPresets.remove(idx)">✕</el-button>
-                                </div>
-                            </div>
+                            <PresetGroup label="破防組合" :list="armorBreakPresets" :current="settings.armorBreak" @apply="applyArmorBreak" />
                         </div>
                         <div class="pb-embed">
                             <ProtectionBreakPanel single :pierce="effectiveSharpLevel" @result="onArmorBreakResult" />

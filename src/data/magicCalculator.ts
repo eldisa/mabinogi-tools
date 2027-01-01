@@ -1,6 +1,6 @@
 import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSlot } from "./comboCard";
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
-import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { armorBreakEffect, createArmorBreak, sharpWithVitalPierce, SHARP_LEVEL_MAX, type ArmorBreakState } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
@@ -67,6 +67,9 @@ export const SPECIAL_REFORM_OPTIONS = [
     { id: "S8", label: `S8（通用額外 +${specialReformSExtra(8)}%）`, extra: specialReformSExtra(8) / 100, crit: 0, soulOnly: true },
     { id: "R8", label: `R8（暴擊傷害 +${specialReformRCrit(8)}%）`, extra: 0, crit: specialReformRCrit(8), soulOnly: true },
 ] as const;
+/** 特殊改造 S1～S8 附帶的魔攻（已含在面板）；來源是美服 wiki，同頁其他數值和台服相同 */
+const SPECIAL_REFORM_S_MAGIC_ATTACK = [90, 105, 125, 155, 190, 230, 270, 310];
+const reformSMagicAttack = (id: string) => (id.startsWith("S") ? SPECIAL_REFORM_S_MAGIC_ATTACK[Number(id.slice(1)) - 1] : 0);
 export type SpecialReformId = (typeof SPECIAL_REFORM_OPTIONS)[number]["id"];
 
 export const PRIMARY_TITLE_OPTIONS = [
@@ -209,6 +212,11 @@ export const SKILL_META = [
 ] as const;
 export type SkillId = (typeof SKILL_META)[number]["id"];
 
+/** 技能使用次數樣本：使用者實戰紀錄（2027-01-02）；沒列的技能為 0 */
+export const USAGE_SAMPLES: { id: string; label: string; counts: Partial<Record<SkillId, number>> }[] = [
+    { id: "staff", label: "法杖（實戰）", counts: { thunder: 50, dragonfire: 6, latentIgnition: 2, blizzard: 2, chainLightning: 85 } },
+];
+
 /** 火焰／雷矢固定 5 蓄、冰刃（單獨施放）固定 5 蓄 */
 const BOLT_CHARGES = 5;
 
@@ -229,6 +237,8 @@ export interface MagicSettings extends CombatBonuses {
     eventBuffs: EventBuff<MagicEventBuffStat>[];
     // A 魔攻
     panelMagicAttack: number;
+    /** 面板魔攻裡有多少來自聖水（只用在聖水比較，不影響傷害） */
+    holyWaterMagicAttack: number;
     spiritWeapon100: boolean; // 精武等級 100：+50 常數魔攻
     darkMagic: boolean; // 黑魔：+250 常數魔攻
     extraMagicAttack: number; // 寵物／秘藥／料理／機械包等臨時魔攻（吃魔攻係數）
@@ -268,7 +278,7 @@ export interface MagicSettings extends CombatBonuses {
     arcaneExtraDamage: ArcaneExtraDamageState;
     // 破防（魔法側，由破防面板提供）
     pierceLevel: number;
-    armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
+    armorBreak: ArmorBreakState;
     usage: Record<SkillId, number>;
 }
 
@@ -276,6 +286,7 @@ export function createDefaultSettings(): MagicSettings {
     return {
         eventBuffs: [],
         panelMagicAttack: 1500,
+        holyWaterMagicAttack: 0,
         spiritWeapon100: true,
         darkMagic: true,
         extraMagicAttack: 0,
@@ -312,7 +323,7 @@ export function createDefaultSettings(): MagicSettings {
         }),
         arcaneExtraDamage: createArcaneExtraDamage(),
         pierceLevel: 0,
-        armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
+        armorBreak: createArmorBreak(),
         usage: Object.fromEntries(SKILL_META.map((s) => [s.id, 0])) as Record<SkillId, number>,
     };
 }
@@ -382,18 +393,7 @@ export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pie
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
-/** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後換算減傷率；秘法技能的技能部分穿刺加倍 */
-export function calculateArmor(s: MagicSettings) {
-    const ab = s.armorBreak;
-    const netPierce = netPierceLevel(magicPierceLevel(s), ab.pierceResist);
-    const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
-    return {
-        single: reduction(1),
-        double: reduction(2),
-        damageTaken: ab.enabled ? ab.damageTakenPercent / 100 : 0,
-        critExtra: ab.enabled ? ab.critExtraPercent / 100 : 0,
-    };
-}
+const calculateArmor = (s: MagicSettings) => armorBreakEffect(s.armorBreak, magicPierceLevel(s));
 
 function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const weapon = getWeapon(s);
@@ -887,7 +887,28 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         return buffedBy(s, stat as MagicEventBuffStat, amount);
     },
     withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
-    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
+    reform: {
+        stages: (s) => (s.weaponId.startsWith("soul_") ? [7, 8] : [7]),
+        apply: (s, reform) => {
+            const specialReform = (reform ? `${reform.kind}${reform.stage}` : "none") as SpecialReformId;
+            return { ...s, specialReform, panelMagicAttack: Math.max(0, s.panelMagicAttack - reformSMagicAttack(s.specialReform) + reformSMagicAttack(specialReform)) };
+        },
+        note: "S 另外計入附帶的魔攻（S7 +270、S8 +310，美服 wiki 數值，台服未實測）。",
+    },
+    holyWater: {
+        stats: [
+            { id: "attack", label: "魔攻", unit: "", max: 30 },
+            { id: "criticalDamage", label: "暴傷", unit: "%", max: 4 },
+        ],
+        current: (s) => ({ attack: s.holyWaterMagicAttack, criticalDamage: s.criticalDamage.holyWaterPercent }),
+        apply: (s, t) => ({
+            ...s,
+            panelMagicAttack: Math.max(0, s.panelMagicAttack - s.holyWaterMagicAttack + (t.attack ?? 0)),
+            holyWaterMagicAttack: t.attack ?? 0,
+            criticalDamage: { ...s.criticalDamage, holyWaterPercent: t.criticalDamage ?? 0 },
+        }),
+        note: "",
+    },
     total: calculateTotalOutput,
     ready: (s) => s.panelMagicAttack > 0,
     emptyHint: "請先在「技能使用次數」分頁填次數。",

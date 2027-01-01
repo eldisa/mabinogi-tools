@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch } from "vue";
-import { ElMessageBox } from "element-plus";
+import { computed, reactive, ref } from "vue";
 import {
     ACT_FIELDS,
     COMBO_CARD_LAYOUTS,
@@ -18,8 +17,6 @@ import {
     ROAR_BASE_PERCENT,
     ROAR_REFORGE_STEP,
     SKILL_IDS,
-    STATUS_SUPPORT_PERCENT,
-    STRENGTH_GATHER_PERCENT,
     TRACKING_HITS,
     USAGE_SAMPLES,
     WIRE_DEBUFF_PERCENT,
@@ -42,7 +39,6 @@ import { WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
 import {
     calculateSunMoonBonus,
 } from "../data/mabinogiCombat";
-import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra } from "../data/combatBonus";
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
@@ -51,8 +47,16 @@ import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import PresetPanel from "../components/PresetPanel.vue";
 import InfoTip from "../components/InfoTip.vue";
+import AttackBuffFields from "../components/AttackBuffFields.vue";
+import SpecialReformFields from "../components/SpecialReformFields.vue";
+import UsageSamples from "../components/UsageSamples.vue";
+import PresetGroup from "../components/PresetGroup.vue";
+import SetupPicks from "../components/SetupPicks.vue";
+import { buildResultSummary } from "../utils/resultSummary";
+import { copyText } from "../utils/clipboard";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
+import HolyWaterCompare from "../components/HolyWaterCompare.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
 import { fmtInt as fmt } from "../utils/calcFormat";
@@ -63,12 +67,12 @@ import DirtyDamageFields from "../components/DirtyDamageFields.vue";
 import RaceBuildFields from "../components/RaceBuildFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
-import { useCalculatorPresets, type NamedPreset } from "../composables/useNamedPresets";
+import { useCalculatorPresets, useSetupCompare } from "../composables/useNamedPresets";
 
 const AUTOSAVE_KEY = "marionette_calc_autosave_v1";
 
 const settings = reactive<MarionetteSettings>(mergeSettings(readJson(AUTOSAVE_KEY)));
-const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
+const { onArmorBreakResult, applyArmorBreak, reapplyArmorBreak } = useArmorBreakResult(settings);
 function load(data: unknown) {
     Object.assign(settings, mergeSettings(data));
     reapplyArmorBreak();
@@ -99,15 +103,6 @@ const OGHAM_COMBO_HINTS = {
 const race = computed(() => raceSkillInfo(settings));
 const dirty = computed(() => calculateDirty(settings));
 const sunMoon = computed(() => calculateSunMoonBonus(settings.extraDamage));
-// 特殊改造 R 與 S 只能擇一，切換種類時把另一種歸零
-const reformKind = computed({
-    get: () => (settings.weaponSpecialReformSStage > 0 ? "S" : settings.criticalDamage.weaponSpecialReforgeTier > 0 ? "R" : "none"),
-    set: (kind: "none" | "R" | "S") => {
-        const stage = settings.weaponSpecialReformSStage || settings.criticalDamage.weaponSpecialReforgeTier || 7;
-        settings.criticalDamage.weaponSpecialReforgeTier = kind === "R" ? stage : 0;
-        settings.weaponSpecialReformSStage = kind === "S" ? stage : 0;
-    },
-});
 const result = computed(() => calculateMarionette(settings));
 const damageOf = (hit: { noCrit: number; crit: number }) => (showCrit.value ? hit.crit : hit.noCrit);
 const headline = (skill: SkillResult) => (skill.sum ? skill.hits.reduce((sum, h) => sum + damageOf(h), 0) : damageOf(skill.hits[0]));
@@ -118,31 +113,13 @@ const PUPPET_COUNTS = [
     { key: "three", label: "3 具" },
 ] as const;
 const matchesUsage = (counts: MarionetteSettings["usage"]) => SKILL_IDS.every((id) => settings.usage[id] === counts[id]);
-/** 套用次數樣本：整組取代；自己填過的次數先確認 */
-async function applyUsageSample(sample: (typeof USAGE_SAMPLES)[number]) {
-    const untouched = [createDefaultSettings().usage, ...USAGE_SAMPLES.map((x) => x.counts)].some(matchesUsage);
-    if (!untouched) {
-        try {
-            await ElMessageBox.confirm(`要用「${sample.label}」樣本取代目前的技能使用次數嗎？`, "套用樣本", { type: "warning", confirmButtonText: "取代", cancelButtonText: "取消" });
-        } catch {
-            return;
-        }
-    }
-    Object.assign(settings.usage, sample.counts);
-}
 const usageComboMismatch = computed(() => USAGE_SAMPLES.find((x) => matchesUsage(x.counts) && x.comboId !== settings.oghamCombo.id));
 
-// ── 裝備比較：目前設定 + 最多 3 個存檔，使用次數與目標（破防）一律用目前的 ──
-const comparePicks = shallowRef<NamedPreset<MarionetteSettings>[]>([]);
-// 存檔被刪除或帳號同步換掉清單後，依 timestamp 找回；找不到就取消選取
-watch(
-    () => [...presets.value],
-    (list) => (comparePicks.value = comparePicks.value.flatMap((p) => list.find((x) => x.timestamp === p.timestamp) ?? [])),
+// ── 裝備比較：最多 4 欄，裝備存檔、技能次數組合、破防組合可分開挑，沒挑的用目前設定；間奏斬擊的人偶數一律用目前的 ──
+const { usageList, breakList, axes, setups } = useSetupCompare("marionette", presets, () => ({ settings, usage: settings.usage, armorBreak: settings.armorBreak }), 4);
+const compareColumns = computed(() =>
+    setups.value.map((x) => ({ name: x.name, ...calculateOutput({ ...mergeSettings(x.settings), armorBreak: x.armorBreak, interludePuppets: settings.interludePuppets }, x.usage) })),
 );
-const compareColumns = computed(() => [
-    { name: "目前設定", ...output.value },
-    ...comparePicks.value.map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak, interludePuppets: settings.interludePuppets }, settings.usage) })),
-]);
 const shortSkills = computed(() => output.value.skills.map((k) => ({ ...k, label: k.label.split("：")[0] })));
 const compareTable = computed(() => ({
     columns: compareColumns.value.map((c) => ({ name: c.name, damages: c.skills.map((k) => k.damage), total: c.total || null })),
@@ -151,6 +128,23 @@ const compareTable = computed(() => ({
         { label: "人偶暴擊傷害", values: compareColumns.value.map((c) => `${round2(c.result.crit.puppet - 100)}%`) },
     ],
 }));
+
+/** 貼到 Discord 的結果摘要 */
+function copySummary() {
+    const r = result.value;
+    const text = buildResultSummary({
+        title: "人偶傷害計算器",
+        stats: [
+            `人偶攻擊力：${fmt(r.attack.puppet)}　角色大傷：${fmt(r.attack.character)}`,
+            `人偶暴擊傷害：${round2(r.crit.puppet - 100)}%　角色暴擊傷害：${round2(r.crit.character - 100)}%`,
+            `通用額外：+${round2(r.puppetGeneral)}%　才能額外：+${round2(r.talentExtra)}%　秘法額外：+${round2(r.arcaneExtra)}%　武器額外 × 最終增加：×${r.final.toFixed(4)}`,
+            `總輸出：${fmt(output.value.total)}`,
+        ],
+        skills: shortSkills.value.map((k) => ({ label: k.label, count: settings.usage[k.id], subtotal: k.subtotal })),
+        efficiency: calculateEfficiency(settings),
+    });
+    copyText(text, "已複製結果摘要");
+}
 
 // ── 傷害效益（只在分頁開啟時計算） ──
 const efficiencyRows = computed(() => (activeTab.value === "efficiency" ? calculateEfficiency(settings) : []));
@@ -176,6 +170,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                 <div class="row">
                     <el-button size="small" plain @click="loadUnsaved(null)">重置設定</el-button>
                     <ShareSettings calc-id="marionette" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「目標與破防」分頁的選擇。" @import="loadUnsaved" />
+                    <el-button size="small" plain @click="copySummary">複製結果摘要</el-button>
                 </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="tabs">
@@ -219,14 +214,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                         <EventBuffList v-model="settings.eventBuffs" :stats="EVENT_BUFF_STATS" />
 
                         <h2 class="section">攻擊係數</h2>
-                        <el-checkbox v-model="settings.buffs.potion">物理攻擊力增加藥水（×1.2，也會放大下列加成）</el-checkbox>
-                        <el-checkbox v-model="settings.buffs.statusSupport">狀態支援（+{{ STATUS_SUPPORT_PERCENT }}%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</el-checkbox>
-                        <el-checkbox v-model="settings.buffs.strengthGather">力量團聚（+{{ STRENGTH_GATHER_PERCENT }}%）</el-checkbox>
-                        <label class="row">
-                            <span class="label">戰場的序曲 %</span>
-                            <el-input-number v-model="settings.buffs.battlefieldPercent" :min="0" :max="200" :step="0.1" :precision="2" :value-on-clear="0" size="small" aria-label="戰場的序曲 %" />
-                            <span class="hint">沒有填 0</span>
-                        </label>
+                        <AttackBuffFields
+                            v-model:potion="settings.buffs.potion"
+                            v-model:status-support="settings.buffs.statusSupport"
+                            v-model:strength-gather="settings.buffs.strengthGather"
+                            v-model:hymn-percent="settings.buffs.battlefieldPercent"
+                            potion-label="物理攻擊力增加藥水（×1.2，也會放大下列加成）"
+                            hymn-label="戰場的序曲"
+                            :fatal-pierce-active="settings.finalIncreaseDamage.fatalPierceActive"
+                        />
                         <div class="row">
                             <el-checkbox v-model="settings.buffs.roar">戰場上的狂吼（{{ ROAR_BASE_PERCENT }}% + 細工每級 {{ ROAR_REFORGE_STEP }}%）</el-checkbox>
                             <el-input-number v-if="settings.buffs.roar" v-model="settings.buffs.roarReforge" :min="0" :max="25" :precision="0" :value-on-clear="0" size="small" aria-label="樂器演奏細工等級" />
@@ -298,21 +294,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                             :sun-moon-note="`平均最大傷害 +${round2(sunMoon.maxDamage)}。技能最大傷害與下面的合計不含這項平均加成，只計入總輸出。`"
                         >
                             <template #crit>
-                                <div class="row">
-                                    <span class="label">手把特殊改造</span>
-                                    <el-radio-group v-model="reformKind" size="small" aria-label="手把特殊改造種類">
-                                        <el-radio-button value="none">無</el-radio-button>
-                                        <el-radio-button value="R">R（暴擊傷害）</el-radio-button>
-                                        <el-radio-button value="S">S（追加傷害）</el-radio-button>
-                                    </el-radio-group>
-                                    <el-select v-if="reformKind === 'R'" v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" style="width: 150px" aria-label="特殊改造 R 階段">
-                                        <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`R${n}（+${specialReformRCrit(n)}%）`" />
-                                    </el-select>
-                                    <el-select v-if="reformKind === 'S'" v-model="settings.weaponSpecialReformSStage" size="small" style="width: 150px" aria-label="特殊改造 S 階段">
-                                        <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`S${n}（+${specialReformSExtra(n)}%）`" />
-                                    </el-select>
-                                </div>
-                                <p class="hint">R 與 S 只能擇一。S 的最大傷害已含在面板裡，這裡只算追加傷害（加進通用額外）。</p>
+                                <SpecialReformFields v-model:r="settings.criticalDamage.weaponSpecialReforgeTier" v-model:s="settings.weaponSpecialReformSStage" label="手把特殊改造" />
                                 <label class="row">
                                     <span class="label">人偶暴擊傷害增加 %</span>
                                     <el-input-number v-model="settings.puppetCritPercent" :min="0" :max="500" :value-on-clear="0" size="small" aria-label="人偶暴擊傷害增加 %" />
@@ -397,6 +379,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                             保護減傷 {{ ((1 - result.armor.single) * 100).toFixed(2) }}%，秘法採計部分 {{ ((1 - result.armor.double) * 100).toFixed(2) }}%，所受傷害 +{{ settings.armorBreak.damageTakenPercent }}%，暴擊時通用額外 +{{ settings.armorBreak.critExtraPercent }}%。
                         </p>
                         <p class="hint">下方預設已勾選常見的破防狀態，單人測試時請取消。沒有扣目標的防禦（未實測）。所受傷害增加與銳利目光依通用公式計算，對人偶尚未實測。</p>
+                        <h2 class="section">破防組合（另存下方面板目前的結果，供「裝備比較」搭配）</h2>
+                        <PresetGroup label="破防組合" :list="breakList" :current="settings.armorBreak" @apply="applyArmorBreak" />
                         <div class="pb-embed">
                             <ProtectionBreakPanel single side="phys" storage-key="prot-break:marionette" :pierce="effectivePierce(settings)" @result="onArmorBreakResult" />
                         </div>
@@ -404,13 +388,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
                     <el-tab-pane label="技能使用次數" name="usage">
                         <p class="hint">總輸出、裝備比較與傷害效益都依這裡計算：每招的期望傷害（最大傷害 × 暴擊率，含連續攻擊與日月的平均值）× 使用次數。暴擊率在「暴擊與額外傷害」分頁。</p>
-                        <div class="row">
-                            <span>套用實戰樣本</span>
-                            <el-button v-for="x in USAGE_SAMPLES" :key="x.id" size="small" :type="matchesUsage(x.counts) ? 'primary' : 'default'" :aria-pressed="matchesUsage(x.counts)" @click="applyUsageSample(x)">{{ x.label }}</el-button>
-                        </div>
+                        <UsageSamples :samples="USAGE_SAMPLES" :counts="settings.usage">實戰紀錄，當起點再依自己的打法修改。</UsageSamples>
                         <p v-if="usageComboMismatch" class="hint">這組次數是裝「{{ usageComboMismatch.label }}」打的，但目前選的符文組合不同，請到「技能加成」分頁確認。</p>
                         <SkillUsageTable :skills="shortSkills" :counts="settings.usage" :max="9999" :precision="0" />
                         <p class="hint">第二幕、壯麗終曲算全部打中同一目標的合計；第七幕只算首次被擊。次數填施放次數：律動步伐施放一次算 {{ TRACKING_HITS }} 下，間奏斬擊依下方的人偶數計算。</p>
+                        <h2 class="section">技能次數組合（另存目前次數，供「裝備比較」搭配）</h2>
+                        <PresetGroup label="技能次數組合" :list="usageList" :current="settings.usage" @apply="(data) => Object.assign(settings.usage, data)" />
                         <h2 class="section">間奏斬擊時的人偶數（比例 %）</h2>
                         <div class="row">
                             <label v-for="p in PUPPET_COUNTS" :key="p.key" class="row">
@@ -422,26 +405,27 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                     </el-tab-pane>
 
                     <el-tab-pane label="裝備比較" name="compare">
-                        <p v-if="!presets.length" class="hint">還沒有存檔。先在上方儲存一組配置，改完裝備後就能在這裡和目前設定比較。</p>
-                        <template v-else>
-                            <el-select v-model="comparePicks" value-key="timestamp" multiple :multiple-limit="3" placeholder="選擇要比較的存檔（最多 3 個）" size="small" class="wide" aria-label="要比較的存檔">
-                                <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
-                            </el-select>
-                            <p class="hint">使用次數和目標保護統一用目前的，暴擊率和銳利用各存檔自己的。</p>
-                            <SetupCompareTable :skills="shortSkills" v-bind="compareTable" />
-                        </template>
+                        <p class="hint">最多 4 欄，每欄各自挑裝備存檔、技能次數組合、破防組合（未選＝目前設定）。暴擊率和銳利用各存檔自己的。</p>
+                        <SetupPicks :axes="axes" />
+                        <SetupCompareTable :skills="shortSkills" v-bind="compareTable" />
                     </el-tab-pane>
 
                     <el-tab-pane label="傷害效益" name="efficiency">
                         <h2 class="section">各項加 1 單位，等同多少面板最大傷害與總輸出增幅</h2>
                         <p v-if="!efficiencyRows.length" class="hint">請先填面板最大傷害，並在「技能使用次數」分頁填至少一個技能的次數。</p>
-                        <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同大傷">符文組合不列。</EfficiencyTable>
+                        <EfficiencyTable v-else :rows="efficiencyRows" :settings="settings" :model="MARIONETTE_TRADEOFF" equivalent-label="等同大傷">符文組合不列。</EfficiencyTable>
 
                         <h2 class="section">套裝比較（暮光／日月／戶外，哪套最高）</h2>
                         <SetCompareChart :settings="settings" :model="MARIONETTE_TRADEOFF" class="chart" />
 
                         <h2 class="section">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</h2>
                         <StatTradeoffChart :settings="settings" :model="MARIONETTE_TRADEOFF" class="chart" />
+
+                        <h2 class="section">聖水比較（現在身上的要用哪種能力；已扣掉目前填的聖水）</h2>
+                        <HolyWaterCompare :settings="settings" :model="MARIONETTE_TRADEOFF" class="chart" />
+
+                        <h2 class="section">特殊改造 R／S 交會點（已扣掉目前的改造）</h2>
+                        <StatTradeoffChart :settings="settings" :model="MARIONETTE_TRADEOFF" reform class="chart" />
                     </el-tab-pane>
                 </el-tabs>
             </div>

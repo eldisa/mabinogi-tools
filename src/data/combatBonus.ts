@@ -19,6 +19,10 @@ import {
 export const SPECIAL_REFORM_STAGE_COUNT = 8;
 const SPECIAL_REFORM_R_CRIT_PERCENT: readonly number[] = [6, 16, 26, 38, 50, 62, 74, 89];
 const SPECIAL_REFORM_S_EXTRA_PERCENT: readonly number[] = [2, 3, 4, 5, 6, 7, 9, 10];
+/** S 附帶的最大傷害（已含在面板，只用於比較）：單手斧、雙手劍、手把等雙手武器同表 */
+const SPECIAL_REFORM_S_MAX_DAMAGE: readonly number[] = [50, 60, 70, 90, 110, 130, 155, 170];
+export const SPECIAL_REFORM_STAGES = Array.from({ length: SPECIAL_REFORM_STAGE_COUNT }, (_, i) => i + 1);
+export const specialReformSMaxDamage = (stage: number) => SPECIAL_REFORM_S_MAX_DAMAGE[stage - 1] ?? 0;
 export const specialReformRCrit = (stage: number) => SPECIAL_REFORM_R_CRIT_PERCENT[stage - 1] ?? 0;
 export const specialReformSExtra = (stage: number) => SPECIAL_REFORM_S_EXTRA_PERCENT[stage - 1] ?? 0;
 

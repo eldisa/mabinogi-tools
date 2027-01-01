@@ -51,21 +51,29 @@ import {
     WEAPON_EXTRA_OPTIONS,
     calculatePresetOutput,
     calculateEfficiency,
+    USAGE_SAMPLES,
 } from "../data/alchemyCalculator";
-import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit } from "../data/combatBonus";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
-import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
+import { useCalculatorPresets, useSetupCompare } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import InfoTip from "../components/InfoTip.vue";
 import ResultRow from "../components/ResultRow.vue";
 import SkillDamageCards from "../components/SkillDamageCards.vue";
+import AttackBuffFields from "../components/AttackBuffFields.vue";
+import SpecialReformFields from "../components/SpecialReformFields.vue";
+import UsageSamples from "../components/UsageSamples.vue";
+import PresetGroup from "../components/PresetGroup.vue";
+import SetupPicks from "../components/SetupPicks.vue";
+import { buildResultSummary } from "../utils/resultSummary";
+import { copyText } from "../utils/clipboard";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
+import HolyWaterCompare from "../components/HolyWaterCompare.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
 import { fmtGain, fmtInt, fmtMultiplier, fmtPct, fmtRatio } from "../utils/calcFormat";
@@ -125,7 +133,7 @@ watch(
 );
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
-const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
+const { onArmorBreakResult, applyArmorBreak, reapplyArmorBreak } = useArmorBreakResult(settings);
 
 // ── 計算 ──
 const calcResult = computed(() => calculateAlchemy(settings));
@@ -179,14 +187,33 @@ const autosaved = readJson<unknown>(AUTOSAVE_KEY);
 if (autosaved) applyLoadedSettings(autosaved);
 useAutosave(AUTOSAVE_KEY, settings);
 
-// ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定），技能使用次數一律用目前分頁的次數 ──
-const comparisonPicks = usePresetPicks(presets);
+// ── 裝備比較：最多 3 欄，裝備存檔、技能次數組合、破防組合可分開挑，沒挑的用目前設定 ──
+const { usageList, breakList, axes, setups } = useSetupCompare("alchemy", presets, () => ({ settings, usage: settings.usage, armorBreak: settings.armorBreak }));
 const comparisonColumns = computed(() =>
-    comparisonPicks.value.map((p) => {
-        const { skills, total } = calculatePresetOutput(p ? p.data : settings, settings.usage);
-        return { name: p ? p.name : "目前設定", damages: skills.map((x) => x.damage), total: hasAnyUsage.value ? total : null };
+    setups.value.map((x) => {
+        const { skills, total } = calculatePresetOutput(x.settings, x);
+        return { name: x.name, damages: skills.map((x) => x.damage), total: total || null };
     }),
 );
+
+/** 貼到 Discord 的結果摘要 */
+function copySummary() {
+    const c = calcResult.value;
+    const text = buildResultSummary({
+        title: "鍊金術傷害計算器",
+        stats: [
+            `鍊金術傷害（4 屬性平均）：${fmtInt(c.alch.average)}　暴擊率：${fmtRatio(c.critRatePercent)}%　暴擊傷害：${fmtRatio(c.critDamagePercent)}%`,
+            `才能技能額外：${fmtMultiplier(c.talentExtra)}　秘法技能額外：${fmtMultiplier(c.arcaneExtra)}　獨立加成：${fmtMultiplier(c.independent)}`,
+            `總輸出：${hasAnyUsage.value ? fmtInt(totalOutput.value) : "未填技能使用次數"}`,
+        ],
+        skills: c.skills.map((x) => {
+            const count = settings.usage[x.id] ?? 0;
+            return { label: x.label, count, subtotal: x.damage * count };
+        }),
+        efficiency: hasAnyUsage.value ? calculateEfficiency(settings) : [],
+    });
+    copyText(text, "已複製結果摘要");
+}
 
 // ── 傷害效益 ──
 const efficiencyRows = computed(() => (hasAnyUsage.value ? calculateEfficiency(settings) : []));
@@ -229,6 +256,7 @@ const RESULT_DETAILS: Record<string, string> = {
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
                     <ShareSettings calc-id="alchemy" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「破防」分頁的選擇。" @import="importShared" />
+                    <el-button size="small" plain @click="copySummary">複製結果摘要</el-button>
                 </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="setting-tabs">
@@ -258,22 +286,15 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">鍊金術傷害 buff</div>
                             <div class="field-hint">開了以下 buff 時，上方面板請填「沒開這些 buff」的數值，避免重複計算。最終 = ((面板 − 常數) × 係數 + 常數) × (1 + 活潑板% × 係數) × (1 + 狀態支援% × 係數) × (1 + 力量團聚% × 係數)；係數 = 鍊金術傷害增加藥水 1.2 × 屬性共鳴 1.03（沒有的項目當 1）。</div>
-                            <div class="field-row">
-                                <label class="field-label" style="width: auto; white-space: nowrap">活潑板 鍊金術傷害增加 %</label>
-                                <el-input-number v-model="settings.attackBuff.battlefieldPercent" :min="0" :max="100" :step="0.01" :precision="2" size="small" class="field-select-sm" aria-label="活潑板 鍊金術傷害增加 %" />
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.statusSupport" aria-label="狀態支援" />
-                                <span class="switch-label">狀態支援（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.strengthGather" aria-label="力量團聚" />
-                                <span class="switch-label">力量團聚（+15%）</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.attackBuff.potion" aria-label="鍊金術傷害增加藥水" />
-                                <span class="switch-label">鍊金術傷害增加藥水（係數 ×1.2）</span>
-                            </div>
+                            <AttackBuffFields
+                                v-model:potion="settings.attackBuff.potion"
+                                v-model:status-support="settings.attackBuff.statusSupport"
+                                v-model:strength-gather="settings.attackBuff.strengthGather"
+                                v-model:hymn-percent="settings.attackBuff.battlefieldPercent"
+                                potion-label="鍊金術傷害增加藥水（係數 ×1.2）"
+                                hymn-label="活潑板 鍊金術傷害"
+                                :fatal-pierce-active="settings.finalIncreaseDamage.fatalPierceActive"
+                            />
                             <div class="field-row">
                                 <el-checkbox v-model="settings.resonance" aria-label="屬性共鳴" />
                                 <span class="switch-label">屬性共鳴（係數 × 1.03）</span>
@@ -435,13 +456,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                 sun-moon-note="日月只有日蝕的通用額外影響鍊金。"
                             >
                                 <template #crit>
-                                    <div class="field-row">
-                                        <label class="field-label">武器特殊改造 R</label>
-                                        <el-select v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" class="field-select" aria-label="武器特殊改造 R">
-                                            <el-option :value="0" label="無" />
-                                            <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${specialReformRCrit(n)}%）`" />
-                                        </el-select>
-                                    </div>
+                                    <SpecialReformFields v-model:r="settings.criticalDamage.weaponSpecialReforgeTier" v-model:s="settings.weaponSpecialReformSStage" label="鋼瓶特殊改造" />
                                 </template>
                                 <template #general>
                                     <div class="field-hint">武器額外（主手＋副手）在「裝備」分頁。整體 = (1 + 武器額外) × (1 + 通用額外 + 才能額外／秘法額外)。</div>
@@ -569,6 +584,8 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-hint">
                                 參考：才能部分 × 銳利增益，整體再扣一次保護｜兩次保護減傷：才能部分先扣保護，整體再扣一次｜雙倍銳利：才能部分用銳利等級 ×2 扣一次保護（聖盾、魔法計算器）。尚未實測，木樁保護 0 時三者相同。
                             </div>
+                            <div class="field-section-label">破防組合（另存下方面板目前的結果，供「裝備比較」搭配）</div>
+                            <PresetGroup label="破防組合" :list="breakList" :current="settings.armorBreak" @apply="applyArmorBreak" />
                         </div>
                         <div class="pb-embed">
                             <ProtectionBreakPanel single side="magic" storage-key="prot-break:alchemy" :pierce="alchemyPierceLevel(settings)" @result="onArmorBreakResult" />
@@ -580,21 +597,18 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各技能使用次數（單次傷害為期望值）</div>
+                            <UsageSamples :samples="USAGE_SAMPLES" :counts="settings.usage">實戰紀錄，當起點再依自己的打法修改。</UsageSamples>
                             <SkillUsageTable :skills="calcResult.skills" :counts="settings.usage" :max="99999" :precision="0" />
+                            <div class="field-section-label">技能次數組合（另存目前次數，供「裝備比較」搭配）</div>
+                            <PresetGroup label="技能次數組合" :list="usageList" :current="settings.usage" @apply="(data) => Object.assign(settings.usage, data)" />
                         </div>
                     </el-tab-pane>
 
                     <!-- 裝備比較 -->
                     <el-tab-pane label="裝備比較" name="compare">
                         <div class="tab-body">
-                            <div class="field-section-label">最多 3 欄，各選一個存檔比較（未選＝目前設定）；技能使用次數一律用「技能使用次數」分頁目前的值</div>
-                            <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
-                            <div v-for="(_, idx) in comparisonPicks" :key="idx" class="field-row">
-                                <label class="field-label">配置 {{ idx + 1 }}</label>
-                                <el-select v-model="comparisonPicks[idx]" value-key="timestamp" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
-                                    <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
-                                </el-select>
-                            </div>
+                            <div class="field-section-label">最多 3 欄，每欄各自挑裝備存檔、技能次數組合、破防組合（未選＝目前設定）；銳利等級用各存檔自己的</div>
+                            <SetupPicks :axes="axes" />
                             <SetupCompareTable :skills="SKILL_META" :columns="comparisonColumns" />
                         </div>
                     </el-tab-pane>
@@ -605,7 +619,7 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="ogham-loadout">目前符文組：{{ oghamLoadoutText }}</div>
                             <div class="field-section-label">各項加 1 單位，相當多少「四屬性面板鍊金術傷害」，以及總輸出增幅（依目前設定與技能使用次數）</div>
                             <div v-if="!hasAnyUsage" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同四屬性鍊金術傷害" />
+                            <EfficiencyTable v-else :rows="efficiencyRows" :settings="settings" :model="ALCHEMY_TRADEOFF" :runes="oghamEfficiencyRows.map((r) => ({ id: r.id, label: r.label, gain: r.maxDelta }))" equivalent-label="等同四屬性鍊金術傷害" />
 
                             <template v-if="oghamEfficiencyRows.length">
                                 <div class="field-section-label">歐甘詞條效益（在目前設定再加上去，相當多少四屬性面板鍊金術傷害）</div>
@@ -638,6 +652,23 @@ const RESULT_DETAILS: Record<string, string> = {
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="ALCHEMY_TRADEOFF" />
+
+                            <div class="field-section-label">聖水比較（現在身上的要用哪種能力；已扣掉目前填的聖水）</div>
+                            <HolyWaterCompare :settings="settings" :model="ALCHEMY_TRADEOFF">
+                                <div class="field-row">
+                                    <label class="field-label">面板裡的聖水鍊金傷</label>
+                                    <el-input-number v-model="settings.holyWaterAlchDamage" :min="0" :max="400" :precision="0" :value-on-clear="0" size="small" class="field-select" aria-label="面板裡的聖水鍊金傷" />
+                                    <span class="switch-label">8 個部位相加；比較前會先從四屬性面板扣掉</span>
+                                </div>
+                            </HolyWaterCompare>
+
+                            <div class="field-section-label">特殊改造 R／S 交會點（已扣掉目前的改造）</div>
+                            <div class="field-row">
+                                <label class="field-label">S 附帶鍊金術傷害</label>
+                                <el-input-number v-model="settings.specialReformSAlchDamage" :min="0" :max="999" :precision="0" :value-on-clear="0" size="small" class="field-select" aria-label="S 附帶鍊金術傷害" />
+                                <span class="switch-label">四屬性鋼瓶 S6 +26、S7 +33（美服 wiki）；其他階和單屬性鋼瓶請自行填</span>
+                            </div>
+                            <StatTradeoffChart :settings="settings" :model="ALCHEMY_TRADEOFF" reform />
                         </div>
                     </el-tab-pane>
                 </el-tabs>

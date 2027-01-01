@@ -8,7 +8,7 @@ import {
     OGHAM_MAX_LINES,
     OGHAM_COMBO_OPTIONS,
     OGHAM_COMBO_POINTS,
-    SPECIAL_REFORM_OPTIONS,
+    type SpecialReformId,
     PRIMARY_TITLE_OPTIONS,
     SECONDARY_TITLE_OPTIONS,
     REFORGE_FIELDS,
@@ -37,20 +37,29 @@ import {
     type Element,
     type MagicSettings,
     type MagicCircleKey,
+    USAGE_SAMPLES,
 } from "../data/magicCalculator";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
 import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
-import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
+import { useCalculatorPresets, useSetupCompare } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
 import ResultRow from "../components/ResultRow.vue";
 import SkillDamageCards from "../components/SkillDamageCards.vue";
+import AttackBuffFields from "../components/AttackBuffFields.vue";
+import SpecialReformFields from "../components/SpecialReformFields.vue";
+import UsageSamples from "../components/UsageSamples.vue";
+import PresetGroup from "../components/PresetGroup.vue";
+import SetupPicks from "../components/SetupPicks.vue";
+import { buildResultSummary } from "../utils/resultSummary";
+import { copyText } from "../utils/clipboard";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
+import HolyWaterCompare from "../components/HolyWaterCompare.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
 import { fmtInt, fmtMultiplier, fmtPct, fmtRatio } from "../utils/calcFormat";
@@ -68,7 +77,17 @@ const { activeTab, critDisplayMode } = useDisplayPrefs("magic_calc_display_v1", 
 const isLoadingSettings = ref(false);
 const weaponOptions = computed(() => WEAPON_PRESETS[settings.weaponType]);
 const isSoulWeapon = computed(() => settings.weaponId.startsWith("soul_"));
-const reformOptions = computed(() => SPECIAL_REFORM_OPTIONS.filter((o) => !o.soulOnly || isSoulWeapon.value));
+// 存檔是 "R7"／"S8" 這種字串，轉成共用欄位的 R／S 階段
+const reformStage = (kind: "R" | "S") =>
+    computed<number>({
+        get: () => (settings.specialReform.startsWith(kind) ? Number(settings.specialReform.slice(1)) : 0),
+        set: (n) => {
+            if (n) settings.specialReform = `${kind}${n}` as SpecialReformId;
+            else if (settings.specialReform.startsWith(kind)) settings.specialReform = "none";
+        },
+    });
+const reformR = reformStage("R");
+const reformS = reformStage("S");
 watch(
     () => settings.weaponType,
     (type) => {
@@ -94,7 +113,7 @@ const fusionComboSummary = computed(() => {
 });
 
 // ── 破防：面板發出魔法側結果，存進 settings（跟著存檔走），是否套用由 settings.armorBreak.enabled 決定 ──
-const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
+const { onArmorBreakResult, applyArmorBreak, reapplyArmorBreak } = useArmorBreakResult(settings);
 
 // ── 計算 ──
 const calcResult = computed(() => calculateMagic(settings));
@@ -129,14 +148,33 @@ const autosaved = readJson<unknown>(AUTOSAVE_KEY);
 if (autosaved) applyLoadedSettings(autosaved);
 useAutosave(AUTOSAVE_KEY, settings);
 
-// ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定） ──
-const comparisonPicks = usePresetPicks(presets);
+// ── 裝備比較：最多 3 欄，裝備存檔、技能次數組合、破防組合可分開挑，沒挑的用目前設定 ──
+const { usageList, breakList, axes, setups } = useSetupCompare("magic", presets, () => ({ settings, usage: settings.usage, armorBreak: settings.armorBreak }));
 const comparisonColumns = computed(() =>
-    comparisonPicks.value.map((p) => {
-        const { skills, total } = calculatePresetOutput(p ? p.data : settings, settings);
-        return { name: p ? p.name : "目前設定", damages: skills.map((x) => (x.locked ? null : x.damage)), total: hasAnyUsage.value ? total : null };
+    setups.value.map((x) => {
+        const { skills, total } = calculatePresetOutput(x.settings, x);
+        return { name: x.name, damages: skills.map((x) => (x.locked ? null : x.damage)), total: total || null };
     }),
 );
+
+/** 貼到 Discord 的結果摘要 */
+function copySummary() {
+    const c = calcResult.value;
+    const text = buildResultSummary({
+        title: "魔法傷害計算器",
+        stats: [
+            `最終魔攻：${fmtInt(c.magicAttack)}　暴擊率：${fmtRatio(c.critRatePercent)}%　暴擊傷害：${fmtRatio(c.critDamagePercent)}%`,
+            `通用額外：+${fmtPct(c.generalExtra)}　才能額外：+${fmtPct(c.talentExtra)}　秘法額外：+${fmtPct(c.arcaneExtra)}　獨立加成：${fmtMultiplier(c.independent)}`,
+            `總輸出：${hasAnyUsage.value ? fmtInt(totalOutput.value) : "未填技能使用次數"}`,
+        ],
+        skills: c.skills.map((x) => {
+            const count = x.locked ? 0 : (settings.usage[x.id] ?? 0);
+            return { label: x.label, count, subtotal: x.damage * count };
+        }),
+        efficiency: hasAnyUsage.value ? calculateEfficiency(settings) : [],
+    });
+    copyText(text, "已複製結果摘要");
+}
 
 // ── 傷害效益 ──
 const efficiencyRows = computed(() => (activeTab.value === "efficiency" && hasAnyUsage.value ? calculateEfficiency(settings) : []));
@@ -175,6 +213,7 @@ const RESULT_DETAILS: Record<string, string> = {
                 <div class="quick-actions">
                     <el-button size="small" plain @click="resetAll">重置設定</el-button>
                     <ShareSettings calc-id="magic" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「破防」分頁的選擇。" @import="importShared" />
+                    <el-button size="small" plain @click="copySummary">複製結果摘要</el-button>
                 </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="setting-tabs">
@@ -209,22 +248,15 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-hint">寵物（倉鼠 40／貓咪 45）、瑪紐斯秘藥 30、慶典料理、機械包等面板沒有的魔攻，會吃魔攻係數。</div>
 
                             <div class="field-section-label">魔攻係數與 Buff</div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.magAtkPotion" />
-                                <span class="switch-label">魔法攻擊力增加藥水（×1.2）</span>
-                            </div>
-                            <div class="field-row">
-                                <label class="field-label">活潑板魔法攻擊 %</label>
-                                <el-input-number v-model="settings.vivacePercent" :min="0" :max="100" :step="0.1" :precision="1" size="small" class="field-select" />
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.statusSupport" />
-                                <span class="switch-label">[狀態支援]（+12%）{{ settings.finalIncreaseDamage.fatalPierceActive ? "：要害貫通生效期間無效" : "" }}</span>
-                            </div>
-                            <div class="field-row">
-                                <el-checkbox v-model="settings.strengthGather" />
-                                <span class="switch-label">[力量團聚]（+15%）</span>
-                            </div>
+                            <AttackBuffFields
+                                v-model:potion="settings.magAtkPotion"
+                                v-model:status-support="settings.statusSupport"
+                                v-model:strength-gather="settings.strengthGather"
+                                v-model:hymn-percent="settings.vivacePercent"
+                                potion-label="魔法攻擊力增加藥水（×1.2）"
+                                hymn-label="活潑板 魔法攻擊"
+                                :fatal-pierce-active="settings.finalIncreaseDamage.fatalPierceActive"
+                            />
                             <div class="field-section-label">活動 Buff</div>
                             <div class="field-hint">每次活動的項目和數值不同，自行新增；有多個選項時可都加進來，用勾選切換比較。同一種能力的多筆相加，不要又算在其他欄位裡。</div>
                             <EventBuffList v-model="settings.eventBuffs" :stats="MAGIC_EVENT_BUFF_STATS" />
@@ -282,13 +314,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <el-button size="small" plain @click="settings.darkErgLevel = DARK_ERG_MAX_LEVEL">max</el-button>
                             </div>
                             <div class="field-hint">黑暗聚能併入黑魔連結（L）：7% × 等級 ÷ 50，目前 +{{ fmtRatio((7 * settings.darkErgLevel) / DARK_ERG_MAX_LEVEL) }}%。</div>
-                            <div class="field-row">
-                                <label class="field-label">特殊改造</label>
-                                <el-select v-model="settings.specialReform" size="small" class="field-select">
-                                    <el-option v-for="o in reformOptions" :key="o.id" :value="o.id" :label="o.label" />
-                                </el-select>
-                            </div>
-                            <div class="field-hint">S8／R8 只有靈魂系武器可以強化。</div>
+                            <SpecialReformFields v-model:r="reformR" v-model:s="reformS" :min-stage="7" :max-stage="isSoulWeapon ? 8 : 7">第 8 階只有靈魂系武器可以強化。</SpecialReformFields>
 
                             <div class="field-section-label">稱號</div>
                             <div class="field-row">
@@ -539,6 +565,8 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-hint">
                                 所受傷害增加（死神烙印、幸運草標記、倒吊人、洞察之眼等）與暴擊時通用額外傷害（銳利目光）都由這裡提供。秘法技能的技能部分（龍焰的火球、閃電鏈的雷矢、寒冰送葬的冰刃）穿刺效果加倍。
                             </div>
+                            <div class="field-section-label">破防組合（另存下方面板目前的結果，供「裝備比較」搭配）</div>
+                            <PresetGroup label="破防組合" :list="breakList" :current="settings.armorBreak" @apply="applyArmorBreak" />
                         </div>
                         <div class="pb-embed">
                             <ProtectionBreakPanel single side="magic" storage-key="prot-break:magic" :pierce="magicPierceLevel(settings)" @result="onArmorBreakResult" />
@@ -549,21 +577,18 @@ const RESULT_DETAILS: Record<string, string> = {
                     <el-tab-pane label="技能使用次數" name="usage">
                         <div class="tab-body">
                             <div class="field-section-label">各技能使用次數（單次傷害為期望值）</div>
+                            <UsageSamples :samples="USAGE_SAMPLES" :counts="settings.usage">實戰紀錄，當起點再依自己的打法修改。雷擊以施放次數計（一次 = 5 段合計），暗雷連結以攻擊次數計。</UsageSamples>
                             <SkillUsageTable :skills="calcResult.skills" :counts="settings.usage" :max="99999" :precision="0" />
+                            <div class="field-section-label">技能次數組合（另存目前次數，供「裝備比較」搭配）</div>
+                            <PresetGroup label="技能次數組合" :list="usageList" :current="settings.usage" @apply="(data) => Object.assign(settings.usage, data)" />
                         </div>
                     </el-tab-pane>
 
                     <!-- 裝備比較 -->
                     <el-tab-pane label="裝備比較" name="compare">
                         <div class="tab-body">
-                            <div class="field-section-label">最多 3 欄，各選一個存檔比較（未選＝目前設定）；技能使用次數和破防目標一律用目前的，穿刺等級用各存檔自己的</div>
-                            <div v-if="presets.length === 0" class="field-hint">尚無儲存配置，請先在「儲存 / 讀取」保存至少一組設定。</div>
-                            <div v-for="(_, idx) in comparisonPicks" :key="idx" class="field-row">
-                                <label class="field-label">配置 {{ idx + 1 }}</label>
-                                <el-select v-model="comparisonPicks[idx]" value-key="timestamp" size="small" class="field-select-wide" clearable placeholder="目前設定" :aria-label="`配置 ${idx + 1}`">
-                                    <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
-                                </el-select>
-                            </div>
+                            <div class="field-section-label">最多 3 欄，每欄各自挑裝備存檔、技能次數組合、破防組合（未選＝目前設定）；穿刺等級用各存檔自己的</div>
+                            <SetupPicks :axes="axes" />
                             <SetupCompareTable :skills="SKILL_META" :columns="comparisonColumns" />
                         </div>
                     </el-tab-pane>
@@ -573,13 +598,25 @@ const RESULT_DETAILS: Record<string, string> = {
                         <div class="tab-body">
                             <div class="field-section-label">各項加 1 單位，相當多少「面板魔攻」，以及總輸出增幅（依目前設定與技能使用次數）</div>
                             <div v-if="!hasAnyUsage" class="field-hint">請先在「技能使用次數」分頁設定至少一個技能的使用次數。</div>
-                            <EfficiencyTable v-else :rows="efficiencyRows" equivalent-label="等同面板魔攻" />
+                            <EfficiencyTable v-else :rows="efficiencyRows" :settings="settings" :model="MAGIC_TRADEOFF" equivalent-label="等同面板魔攻" />
 
                             <div class="field-section-label">套裝比較（暮光／日月／戶外，哪套最高）</div>
                             <SetCompareChart :settings="settings" :model="MAGIC_TRADEOFF" />
 
                             <div class="field-section-label">A／B 取捨（兩個提升項目哪個好、什麼時候該換）</div>
                             <StatTradeoffChart :settings="settings" :model="MAGIC_TRADEOFF" />
+
+                            <div class="field-section-label">聖水比較（現在身上的要用哪種能力；已扣掉目前填的聖水）</div>
+                            <HolyWaterCompare :settings="settings" :model="MAGIC_TRADEOFF">
+                                <div class="field-row">
+                                    <label class="field-label">面板裡的聖水魔攻</label>
+                                    <el-input-number v-model="settings.holyWaterMagicAttack" :min="0" :max="240" :precision="0" :value-on-clear="0" size="small" class="field-select" aria-label="面板裡的聖水魔攻" />
+                                    <span class="switch-label">8 個部位相加；比較前會先從面板魔攻扣掉</span>
+                                </div>
+                            </HolyWaterCompare>
+
+                            <div class="field-section-label">特殊改造 R／S 交會點（已扣掉目前的改造）</div>
+                            <StatTradeoffChart :settings="settings" :model="MAGIC_TRADEOFF" reform />
                         </div>
                     </el-tab-pane>
                 </el-tabs>
