@@ -36,11 +36,8 @@ import {
     SKILL_VISIBILITY_SETTING_KEYS,
     calculateIronWallSacrifice,
     SACRIFICE_CAP,
-    SPECIAL_REFORM_STAGE_COUNT,
     specialReformMaxStage,
     resolveSpecialReform,
-    specialReformRCrit,
-    specialReformSExtra,
     calculateSpecialReformTable,
     calculateOghamEfficiency,
     MULIAS_RELIC_LEVEL_OPTIONS,
@@ -73,6 +70,7 @@ import {
     type DamageEfficiencyItem,
 } from "../data/shieldKnightCalculator";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
+import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra } from "../data/combatBonus";
 import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";

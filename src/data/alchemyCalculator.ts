@@ -2,7 +2,7 @@ import { COMBO_CARD_MAX_PERCENT, comboCardAverage, createComboCard, readComboCar
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
 import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
-import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { COMBAT_BONUS_LIMITS, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, calculateTalentExtraDamagePercent, withEquipSet, specialReformRCrit, type CombatBonuses } from "./combatBonus";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { calculateFinalMaxDamage, EQUIP_SETS } from "./mabinogiCombat";
@@ -203,10 +203,6 @@ export const RESONANCE_RATE = 1.03;
 export const GRANDMASTER_CONSTANT: Record<Element, number> = { fire: 20, water: 15, wind: 30, earth: 30 };
 /** 臨時鍊金術傷害：寵物倉鼠 +40 */
 export const HAMSTER_ALCH_DAMAGE = 40;
-/** 鋼瓶特殊改造 R 1~8 階的暴擊傷害%（1~7 和其他武器同表，R8 為 86%） */
-const CYLINDER_REFORM_R_CRIT_PERCENT = [6, 16, 26, 38, 50, 62, 74, 86];
-export const CYLINDER_REFORM_R_STAGES = CYLINDER_REFORM_R_CRIT_PERCENT.length;
-export const cylinderReformRCrit = (stage: number) => (stage > 0 ? (CYLINDER_REFORM_R_CRIT_PERCENT[stage - 1] ?? 0) : 0);
 /** 武器額外傷害常見值（主手／副手各自選，或自訂） */
 export const WEAPON_EXTRA_OPTIONS = [56, 42, 28, 14];
 /** 火焰噴射固定 5 集氣 */
@@ -469,7 +465,7 @@ export function calculateMasteryZone(s: AlchemySettings, el: Element): number {
 }
 
 /** 暴擊傷害％（含基礎 100% 與活動 Buff；10/30 385% 實測） */
-export const calculateCritDamagePercent = (s: AlchemySettings) => critDamagePercent(s, cylinderReformRCrit(s.criticalDamage.weaponSpecialReforgeTier)) + sumEventBuffs(s.eventBuffs, "criticalDamage");
+export const calculateCritDamagePercent = (s: AlchemySettings) => critDamagePercent(s, specialReformRCrit(s.criticalDamage.weaponSpecialReforgeTier)) + sumEventBuffs(s.eventBuffs, "criticalDamage");
 
 /** 才能額外％（含活動 Buff） */
 export const calculateTalentExtraPercent = (s: AlchemySettings) => calculateTalentExtraDamagePercent(s.extraDamage) + sumEventBuffs(s.eventBuffs, "talentExtraDamage");

@@ -15,6 +15,13 @@ import {
     type TotemChoice,
 } from "./mabinogiCombat";
 
+// ── 武器特殊改造（1~8 階）：R 加暴擊傷害%、S 加通用額外%。各武器同表，只有單手劍、鎚的 R8 是 60%（目前沒有計算機用到） ──
+export const SPECIAL_REFORM_STAGE_COUNT = 8;
+const SPECIAL_REFORM_R_CRIT_PERCENT: readonly number[] = [6, 16, 26, 38, 50, 62, 74, 89];
+const SPECIAL_REFORM_S_EXTRA_PERCENT: readonly number[] = [2, 3, 4, 5, 6, 7, 9, 10];
+export const specialReformRCrit = (stage: number) => SPECIAL_REFORM_R_CRIT_PERCENT[stage - 1] ?? 0;
+export const specialReformSExtra = (stage: number) => SPECIAL_REFORM_S_EXTRA_PERCENT[stage - 1] ?? 0;
+
 export interface CriticalDamageSettings {
     skillR1Active: boolean;
     fullGradeActive: boolean;

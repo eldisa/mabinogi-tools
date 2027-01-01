@@ -40,7 +40,7 @@ import {
     type AttackCoefficientState,
     type RaceId,
 } from "./mabinogiCombat";
-import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent as sharedGeneralExtraPercent, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent as sharedGeneralExtraPercent, readCombatBonuses, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 import type { EquipSet } from "./mabinogiCombat";
 import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
@@ -179,9 +179,6 @@ function getWeaponPreset(weaponType: WeaponType, weaponId: string): WeaponPreset
 //  單手斧在 9/17 上修後與雙手劍數值相同；第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化
 // ═══════════════════════════════════════════════════════
 
-export const SPECIAL_REFORM_STAGE_COUNT = 8;
-export const SPECIAL_REFORM_R_CRIT_PERCENT: readonly number[] = [6, 16, 26, 38, 50, 62, 74, 89];
-export const SPECIAL_REFORM_S_EXTRA_PERCENT: readonly number[] = [2, 3, 4, 5, 6, 7, 9, 10];
 /** S 改造附帶的最大傷害（面板最大傷害通常已含，只用於「特殊改造效益」比較階段價值） */
 export const SPECIAL_REFORM_S_MAX_DAMAGE: readonly number[] = [50, 60, 70, 90, 110, 130, 155, 170];
 const SPECIAL_REFORM_STAGE8_WEAPON_IDS = ["soul_liberator_axe", "sky_sonata", "soul_liberator_sword"];
@@ -217,8 +214,6 @@ export function normalizeSpecialReformStage(value: unknown, maxStage: number): n
 }
 
 const reformValue = (table: readonly number[], stage: number): number => (stage > 0 ? (table[stage - 1] ?? 0) : 0);
-export const specialReformRCrit = (stage: number) => reformValue(SPECIAL_REFORM_R_CRIT_PERCENT, stage);
-export const specialReformSExtra = (stage: number) => reformValue(SPECIAL_REFORM_S_EXTRA_PERCENT, stage);
 export const specialReformSMaxDamage = (stage: number) => reformValue(SPECIAL_REFORM_S_MAX_DAMAGE, stage);
 
 // ═══════════════════════════════════════════════════════

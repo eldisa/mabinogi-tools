@@ -5,7 +5,7 @@ import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs"
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { calculateSunMoonBonus, EQUIP_SETS } from "./mabinogiCombat";
-import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -62,10 +62,10 @@ export const GRANT_MAX_LEVEL = 3;
 
 export const SPECIAL_REFORM_OPTIONS = [
     { id: "none", label: "無", extra: 0, crit: 0, soulOnly: false },
-    { id: "S7", label: "S7（通用額外 +9%）", extra: 0.09, crit: 0, soulOnly: false },
-    { id: "R7", label: "R7（暴擊傷害 +74%）", extra: 0, crit: 74, soulOnly: false },
-    { id: "S8", label: "S8（通用額外 +11%）", extra: 0.11, crit: 0, soulOnly: true },
-    { id: "R8", label: "R8（暴擊傷害 +89%）", extra: 0, crit: 89, soulOnly: true },
+    { id: "S7", label: `S7（通用額外 +${specialReformSExtra(7)}%）`, extra: specialReformSExtra(7) / 100, crit: 0, soulOnly: false },
+    { id: "R7", label: `R7（暴擊傷害 +${specialReformRCrit(7)}%）`, extra: 0, crit: specialReformRCrit(7), soulOnly: false },
+    { id: "S8", label: `S8（通用額外 +${specialReformSExtra(8)}%）`, extra: specialReformSExtra(8) / 100, crit: 0, soulOnly: true },
+    { id: "R8", label: `R8（暴擊傷害 +${specialReformRCrit(8)}%）`, extra: 0, crit: specialReformRCrit(8), soulOnly: true },
 ] as const;
 export type SpecialReformId = (typeof SPECIAL_REFORM_OPTIONS)[number]["id"];
 

@@ -38,11 +38,11 @@ import {
     type MarionetteSettings,
     type SkillResult,
 } from "../data/marionetteCalculator";
-import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES, WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
+import { WEAPON_EXTRA_OPTIONS } from "../data/alchemyCalculator";
 import {
     calculateSunMoonBonus,
 } from "../data/mabinogiCombat";
-import { SPECIAL_REFORM_STAGE_COUNT, specialReformSExtra } from "../data/shieldKnightCalculator";
+import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra } from "../data/combatBonus";
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
@@ -306,7 +306,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                                         <el-radio-button value="S">S（追加傷害）</el-radio-button>
                                     </el-radio-group>
                                     <el-select v-if="reformKind === 'R'" v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" style="width: 150px" aria-label="特殊改造 R 階段">
-                                        <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（+${cylinderReformRCrit(n)}%）`" />
+                                        <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`R${n}（+${specialReformRCrit(n)}%）`" />
                                     </el-select>
                                     <el-select v-if="reformKind === 'S'" v-model="settings.weaponSpecialReformSStage" size="small" style="width: 150px" aria-label="特殊改造 S 階段">
                                         <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`S${n}（+${specialReformSExtra(n)}%）`" />

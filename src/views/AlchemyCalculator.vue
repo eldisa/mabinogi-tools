@@ -26,9 +26,7 @@ import {
     RELIC_MAX_LEVEL,
     RELIC_DESC,
     HAMSTER_ALCH_DAMAGE,
-    CYLINDER_REFORM_R_STAGES,
     SECONDARY_TITLE_OPTIONS,
-    cylinderReformRCrit,
     calculateTalentExtraPercent,
     calculateArcaneExtraPercent,
     NIGHTMARE_RATIOS,
@@ -54,6 +52,7 @@ import {
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
+import { SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit } from "../data/combatBonus";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
@@ -440,7 +439,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                         <label class="field-label">武器特殊改造 R</label>
                                         <el-select v-model="settings.criticalDamage.weaponSpecialReforgeTier" size="small" class="field-select" aria-label="武器特殊改造 R">
                                             <el-option :value="0" label="無" />
-                                            <el-option v-for="n in CYLINDER_REFORM_R_STAGES" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${cylinderReformRCrit(n)}%）`" />
+                                            <el-option v-for="n in SPECIAL_REFORM_STAGE_COUNT" :key="n" :value="n" :label="`R${n}（暴擊傷害 +${specialReformRCrit(n)}%）`" />
                                         </el-select>
                                     </div>
                                 </template>

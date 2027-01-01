@@ -1,6 +1,5 @@
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
-import { cylinderReformRCrit, CYLINDER_REFORM_R_STAGES } from "./alchemyCalculator";
-import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, comboStrikeStats, createCombatBonuses, critDamagePercent, critRatePercent, DAKOTA_PERCENT, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 import { calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSkillOption, type ComboCardSlot } from "./comboCard";
 import { ergWeapons, ERG_MAX_LEVEL, type ErgGrade } from "./erg";
@@ -12,7 +11,7 @@ import {
     calculateDirtyMaxDamage,
     calculateSunMoonBonus,
 } from "./mabinogiCombat";
-import { CHARACTER_BUILDS, HOLY_WATER_ABILITIES, SPECIAL_REFORM_STAGE_COUNT, specialReformSExtra } from "./shieldKnightCalculator";
+import { CHARACTER_BUILDS, HOLY_WATER_ABILITIES } from "./shieldKnightCalculator";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { netPierceLevel, protRate, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 
@@ -323,7 +322,7 @@ export function calculateAttack(s: MarionetteSettings, average = false) {
 /** 暴擊倍率 %（含基礎 100%） */
 export function calculateCrit(s: MarionetteSettings): { character: number; puppet: number } {
     const spirit = s.criticalDamage.spiritWeaponCritActive && handleOf(s.handle).spirit;
-    const reform = s.weaponSpecialReformSStage > 0 ? 0 : cylinderReformRCrit(s.criticalDamage.weaponSpecialReforgeTier);
+    const reform = s.weaponSpecialReformSStage > 0 ? 0 : specialReformRCrit(s.criticalDamage.weaponSpecialReforgeTier);
     const character = critDamagePercent({ ...s, criticalDamage: { ...s.criticalDamage, spiritWeaponCritActive: spirit } }, reform) + eventBuff(s, "criticalDamage");
     return { character, puppet: character + s.puppetCritPercent };
 }
@@ -603,7 +602,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     add(attack, "暴擊傷害", "1%", (c) => (c.criticalDamage.otherPercent += 1));
     add(attack, "人偶暴擊傷害增加", "1%", (c) => (c.puppetCritPercent += 1), "弦音編織吃不到。");
     if (calculateCritRate(s) < 100) add(attack, "暴擊率上限", "1%", (c) => (c.criticalRate.baseCriticalRatePercent += 1));
-    if (!s.weaponSpecialReformSStage && s.criticalDamage.weaponSpecialReforgeTier < CYLINDER_REFORM_R_STAGES) add(attack, "武器特殊改造 R", "1 階", (c) => c.criticalDamage.weaponSpecialReforgeTier++);
+    if (!s.weaponSpecialReformSStage && s.criticalDamage.weaponSpecialReforgeTier < SPECIAL_REFORM_STAGE_COUNT) add(attack, "武器特殊改造 R", "1 階", (c) => c.criticalDamage.weaponSpecialReforgeTier++);
 
     const extra = "額外傷害／增傷倍率";
     add(extra, "武器額外傷害", "1%", (c) => (c.extra.weaponMain += 1));
