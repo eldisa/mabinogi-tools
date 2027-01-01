@@ -96,7 +96,7 @@ export const REFORGE_FIELDS = [
     { key: "lightningBolt", label: "雷矢大傷", perLevel: "倍率 +0.1%", max: 33 },
     { key: "lightningWandInfluence", label: "雷矢魔杖影響力", perLevel: "倍率 +0.03%", max: 33 },
     { key: "fireball", label: "火球大傷", perLevel: "倍率 +3%", max: 25 },
-    { key: "thunder", label: "雷擊大傷", perLevel: "倍率 +0.5%×5 段", max: 25 },
+    { key: "thunder", label: "雷擊大傷", perLevel: "每段倍率 +0.5%（第 5 段加倍）", max: 25 },
     { key: "iceSpear", label: "冰刃大傷", perLevel: "每蓄倍率 +0.3%", max: 25 },
     { key: "toa", label: "信念解放大傷", perLevel: "倍率 +5%", max: 25 },
 ] as const;
@@ -107,14 +107,14 @@ export const MAGIC_CIRCLE_OPTIONS = [
     { key: "fireBolt", label: "火焰", perLevel: "倍率 +0.1%" },
     { key: "lightningBolt", label: "雷矢", perLevel: "倍率 +0.1%" },
     { key: "fireball", label: "火球", perLevel: "倍率 +5%" },
-    { key: "thunder", label: "雷擊", perLevel: "倍率 +1%×5 段" },
+    { key: "thunder", label: "雷擊", perLevel: "每段倍率 +1%（第 5 段加倍）" },
     { key: "toa", label: "信念解放", perLevel: "倍率 +10%" },
 ] as const;
 export type MagicCircleKey = (typeof MAGIC_CIRCLE_OPTIONS)[number]["key"];
 export const MAGIC_CIRCLE_LIMIT = 3;
 export const MAGIC_CIRCLE_MAX_LEVEL = 10;
 
-/** 連續技卡片：同一技能連續施放第 1~6 下的加成（精通區），秘法技能不吃 */
+/** 連續技卡片：6 格各指定一個技能，照順序施放時吃該格的加成（精通區），秘法技能不吃 */
 export const COMBO_CARD_SKILLS = [
     { id: "none", label: "無" },
     { id: "fireBolt", label: "火焰" },
@@ -124,18 +124,62 @@ export const COMBO_CARD_SKILLS = [
     { id: "iceSpear", label: "冰刃" },
 ] as const;
 export type ComboCardSkill = (typeof COMBO_CARD_SKILLS)[number]["id"];
-export const COMBO_CARD_BONUS_OPTIONS = [
-    { value: 0, label: "第 1 下（+0%）" },
-    { value: 10, label: "第 2 下（+10%）" },
-    { value: 22, label: "第 3 下（+22%）" },
-    { value: 37, label: "第 4 下（+37%）" },
-    { value: 57, label: "第 5 下（+57%）" },
-    { value: 87, label: "第 6 下（+87%）" },
-    { value: 35.5, label: "6 連平均（+35.5%）" },
+/** 第 1~6 格的滿值 %（每張卡的數值會浮動） */
+export const COMBO_CARD_FULL_PERCENTS: readonly number[] = [0, 10, 22, 37, 57, 87];
+export const COMBO_CARD_MAX_PERCENT = 100;
+export interface ComboCardSlot {
+    skill: ComboCardSkill;
+    percent: number;
+}
+const fillComboCard = (skills: readonly ComboCardSkill[]): ComboCardSlot[] => COMBO_CARD_FULL_PERCENTS.map((percent, i) => ({ skill: skills[i % skills.length], percent }));
+/** 一鍵套用的技能排列（不足 6 格就重複） */
+export const COMBO_CARD_LAYOUTS: { label: string; skills: readonly ComboCardSkill[] }[] = [
+    ...COMBO_CARD_SKILLS.map((o) => ({ label: o.id === "none" ? "清除" : o.label, skills: [o.id] })),
+    { label: "雷火雷火雷火", skills: ["lightningBolt", "fireBolt"] },
+    { label: "雷火雷火火火", skills: ["lightningBolt", "fireBolt", "lightningBolt", "fireBolt", "fireBolt", "fireBolt"] },
 ];
+
+/** 單獨施放某技能的平均加成 %：只算它自己的格子 */
+export function comboCardAverage(slots: readonly ComboCardSlot[], skill: ComboCardSkill): number {
+    const own = slots.filter((x) => x.skill === skill);
+    return own.length ? own.reduce((sum, x) => sum + x.percent, 0) / own.length : 0;
+}
+
+/**
+ * 組合魔法的平均加成 %：每發先算雷矢、再算火焰，輪到自己的格子才吃加成並前進一格。
+ * 雷火雷火雷火 = 3 發一輪；雷火雷火火火 = 4 發一輪（都是 2027-01-01 台服實測）。
+ */
+export function comboCardFusionAverage(slots: readonly ComboCardSlot[]): { fireBolt: number; lightningBolt: number } {
+    const own = slots.filter((x) => x.skill === "fireBolt" || x.skill === "lightningBolt");
+    const sum = { fireBolt: 0, lightningBolt: 0 };
+    if (!own.length) return sum;
+    const casts = 60; // 1~6 的公倍數，剛好跑完整數輪
+    let at = 0;
+    for (let i = 0; i < casts; i++) {
+        for (const bolt of ["lightningBolt", "fireBolt"] as const) {
+            if (own[at].skill !== bolt) continue;
+            sum[bolt] += own[at].percent;
+            at = (at + 1) % own.length;
+        }
+    }
+    return { fireBolt: sum.fireBolt / casts, lightningBolt: sum.lightningBolt / casts };
+}
+
+/** 讀檔用：逐格檢查；舊版只存「一個技能＋第幾下」，改成 6 格都是該技能的滿值卡 */
+function readComboCard(data: unknown): ComboCardSlot[] {
+    const src = data as { comboCardSlots?: unknown; comboCard?: { skill?: unknown } | null } | null;
+    const toSkill = (v: unknown): ComboCardSkill => COMBO_CARD_SKILLS.find((o) => o.id === v)?.id ?? "none";
+    const slots = src?.comboCardSlots;
+    if (!Array.isArray(slots)) return fillComboCard([toSkill(src?.comboCard?.skill)]);
+    return COMBO_CARD_FULL_PERCENTS.map((full, i) => {
+        const percent = slots[i]?.percent;
+        return { skill: toSkill(slots[i]?.skill), percent: Number.isFinite(percent) ? Math.min(COMBO_CARD_MAX_PERCENT, Math.max(0, percent)) : full };
+    });
+}
 
 /** 遺物等級 0~10：龍焰 (5000% + 符文)×(1+2%×級)、閃電鏈 (555% + 符文)×(1+3%×級)；只乘基礎部分，不乘火球／雷矢部分 */
 export const RELIC_MAX_LEVEL = 10;
+export const WEAPON_FUSION_MAX_PERCENT = 100;
 
 /** 黑暗聚能：魔法才能技能傷害（與黑魔同步合計）50 級 +7%，每級 7% ÷ 50 */
 export const DARK_ERG_MAX_LEVEL = 50;
@@ -225,6 +269,7 @@ export interface MagicSettings extends CombatBonuses {
     weaponType: WeaponType;
     weaponId: string;
     offHand: OffHandId;
+    weaponFusionPercent: number; // 魔杖上的「箭系組合魔法傷害」詞條 %，獨立乘算
     erg50: boolean;
     darkErgLevel: number; // 黑暗聚能等級 0~50
     /** 韓服 2026/11/12 修正：閃電鏈的雷矢部分改吃黑魔連結＋黑暗聚能、雷擊改吃黑暗聚能。false = 修正前（台服現況） */
@@ -242,7 +287,7 @@ export interface MagicSettings extends CombatBonuses {
     magicCircles: Record<MagicCircleKey, number>; // 0 = 未選
     relic: { dragonfire: number; chainLightning: number; blizzardSeconds: number }; // 寒冰送葬遺物只延長持續時間（秒），不影響傷害
     // 技能設定
-    comboCard: { skill: ComboCardSkill; bonusPercent: number };
+    comboCardSlots: ComboCardSlot[];
     // 戰鬥狀態
     rain: boolean; // 雷雨 +20%
     chainDebuff: boolean; // 目標身上有閃電鏈
@@ -270,6 +315,7 @@ export function createDefaultSettings(): MagicSettings {
         weaponType: "wand",
         weaponId: "reaper_wand",
         offHand: "reaper_book",
+        weaponFusionPercent: 0,
         erg50: true,
         darkErgLevel: 0,
         lightningLinkFix: false,
@@ -284,7 +330,7 @@ export function createDefaultSettings(): MagicSettings {
         reforge: Object.fromEntries(REFORGE_FIELDS.map((f) => [f.key, 0])) as Record<ReforgeKey, number>,
         magicCircles: Object.fromEntries(MAGIC_CIRCLE_OPTIONS.map((m) => [m.key, 0])) as Record<MagicCircleKey, number>,
         relic: { dragonfire: 0, chainLightning: 0, blizzardSeconds: 0 },
-        comboCard: { skill: "none", bonusPercent: 87 },
+        comboCardSlots: fillComboCard(["none"]),
         rain: false,
         chainDebuff: true,
         iceSpearRange20: false,
@@ -314,6 +360,8 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
+    merged.comboCardSlots = readComboCard(data);
+    merged.weaponFusionPercent = Math.min(WEAPON_FUSION_MAX_PERCENT, Math.max(0, merged.weaponFusionPercent));
     merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));
     if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = "wand";
@@ -406,7 +454,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
         (withMasterTitle && s.primaryTitle === `${el}_master` ? 0.1 : 0) +
         (rowan ? 0.03 : 0) +
         s.grants[el] * 0.01;
-    const comboBonus = (id: ComboCardSkill) => (s.comboCard.skill === id ? s.comboCard.bonusPercent / 100 : 0);
+    const comboBonus = (id: ComboCardSkill) => comboCardAverage(s.comboCardSlots, id) / 100;
 
     // ── H／I／J／K／L／N ──
     const eventBuff = (stat: MagicEventBuffStat) => sumEventBuffs(s.eventBuffs, stat);
@@ -484,8 +532,8 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const fireballRatio = 10.1 + rf("fireball") * 0.03 + mc("fireball") * 0.05 + og("fireball");
     const iceSpearPerCharge = 1.3 + rf("iceSpear") * 0.003 + og("iceSpear");
     const iceSpearRatio = BOLT_CHARGES * iceSpearPerCharge;
-    // 5 段合計：細工、魔法陣、符文的每段加成都算 5 段
-    const thunderRatio = 12 + (mc("thunder") * 0.01 + rf("thunder") * 0.005 + og("thunder")) * 5;
+    // 5 段合計：第 5 段是前 4 段的 2 倍，加成也一起加倍，所以共 6 份（細工經 2026-12-30 台服實測；魔法陣、符文比照細工）
+    const thunderRatio = (2 + mc("thunder") * 0.01 + rf("thunder") * 0.005 + og("thunder")) * 6;
     const intermediatePart = (label: string, ratioLabel: string, ratio: number, el: Element, combo: number, extra: Factor[] = [], fL: Factor = fLErg) =>
         part(
             label,
@@ -548,14 +596,16 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     push("fireBolt", [fireBoltPart("火焰", comboBonus("fireBolt"))], "A·B·D·(1+C)·(1+L)·(1+E+F+G)·(1+H+I)·(1+K)·(1+M)·N");
     push("lightningBolt", [lightningBoltPart("雷矢", comboBonus("lightningBolt"))], "A·B·(1+C)·(1+L)·(1+D)(1+E+F+G)·(1+H+I)·(1+K)·(1+M)·N");
 
-    // ── 組合魔法 = 0.85 × (火焰 + 雷矢) × (1+O)(1+P)(1+Q)(1+R)；組合魔法本身不吃連擊卡 ──
-    const X = fireBoltPart("", 0).damage;
-    const Y = lightningBoltPart("", 0).damage;
+    // ── 組合魔法 = 0.85 × (火焰 + 雷矢) × (1+O)(1+P)(1+Q)(1+R)；連續技卡片加在火焰、雷矢各自的精通區 ──
+    const fusionCombo = comboCardFusionAverage(s.comboCardSlots);
+    const X = fireBoltPart("", fusionCombo.fireBolt / 100).damage;
+    const Y = lightningBoltPart("", fusionCombo.lightningBolt / 100).damage;
     const O = 0.3 + (rf("fusion") + mc("fusion")) * 0.01 + (butterfly ? 0.05 : 0) + og("fusion");
     const fusionFactors: Factor[] = [
-        { label: "火焰 + 雷矢（不含連擊卡）", value: X + Y, int: true, note: `${Math.round(X).toLocaleString()} + ${Math.round(Y).toLocaleString()}` },
+        { label: "火焰 + 雷矢（含連續技卡片平均）", value: X + Y, int: true, note: `${Math.round(X).toLocaleString()} + ${Math.round(Y).toLocaleString()}` },
         { label: "Q 聚能（魔杖 S50）", value: isWand && s.erg50 ? 1.1 : 1 },
         { label: "R 終傷（貓短杖／靈魂短杖）", value: 1 + (weapon.fusionFinal ?? 0) },
+        { label: "武器詞條：箭系組合魔法傷害", value: 1 + (isWand ? s.weaponFusionPercent : 0) / 100 },
         { label: "P 組合魔法大師", value: s.primaryTitle === "fusion_master" ? 1.05 : 1 },
         { label: "O 組合傷害加成", value: 1 + O },
         { label: "組合係數", value: 0.85 },
@@ -563,7 +613,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     push(
         "fusion",
         [{ label: "組合魔法", damage: product(fusionFactors), factors: fusionFactors }],
-        "0.85·(火焰+雷矢)·(1+O)·(1+P)·(1+Q)·(1+R)",
+        "0.85·(火焰+雷矢)·(1+O)·(1+P)·(1+Q)·(1+R)·(1+武器詞條)",
         isStaff ? "法杖無法施放組合魔法" : undefined,
     );
 
