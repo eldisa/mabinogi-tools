@@ -1,0 +1,101 @@
+/* 技能傷害卡片：SkillDamageCards.vue 與聖盾計算機共用 */
+.skill-section {
+    max-width: 1280px;
+    margin: 1.5rem auto 0;
+}
+.skill-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.4rem;
+}
+.skill-section-title {
+    font-size: 1.2rem;
+    margin: 0;
+    color: var(--color-text-primary, #f9fafb);
+}
+.skill-section-hint {
+    font-size: 0.72rem;
+    color: var(--color-text-disabled, #6b7280);
+    margin-bottom: 0.75rem;
+}
+.skill-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.skill-card {
+    background: var(--color-bg-secondary, #1f2937);
+    border: 1px solid var(--color-border-primary, #374151);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.skill-card-locked {
+    opacity: 0.6;
+}
+.skill-card-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--color-border-primary, #374151);
+}
+.skill-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-text-primary, #f9fafb);
+}
+.skill-name img {
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+.skill-damage {
+    font-size: 1.3rem;
+    font-weight: 700;
+    font-family: var(--font-family-mono, monospace);
+    color: var(--color-accent-hover, #fcd34d);
+    white-space: nowrap;
+}
+.locked-badge {
+    font-size: 0.74rem;
+    color: #f87171;
+}
+.skill-terms {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+.term-row {
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #9ca3af);
+}
+.term-value {
+    text-align: right;
+    font-family: var(--font-family-mono, monospace);
+    color: var(--color-text-secondary, #d1d5db);
+    white-space: nowrap;
+}
+.detail-toggle {
+    align-self: flex-start;
+    background: none;
+    border: none;
+    padding: 0.1rem 0;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--color-accent-hover, #fcd34d);
+}
+.detail-toggle:focus-visible {
+    outline: 2px solid var(--color-accent-hover, #fcd34d);
+    outline-offset: 2px;
+}

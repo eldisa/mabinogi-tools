@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { CalculatorPresets } from "../composables/useNamedPresets";
+import { isLegacyTimestamp, type CalculatorPresets } from "../composables/useNamedPresets";
 
 const props = defineProps<{ store: CalculatorPresets }>();
 const { presets, newName, loadedTimestamp, loadedPreset, save, load, remove, rename } = props.store;
 
 const open = ref(false);
-const fmtDate = (ts: number) => new Date(ts).toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+/** 舊的人偶存檔沒有記錄時間 */
+const fmtDate = (ts: number) => isLegacyTimestamp(ts) ? "" : new Date(ts).toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 </script>
 
 <template>

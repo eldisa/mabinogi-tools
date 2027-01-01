@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
-import { InfoFilled } from "@element-plus/icons-vue";
+import { computed, reactive, ref, shallowRef, watch } from "vue";
+import { ElMessageBox } from "element-plus";
 import {
     ACT_FIELDS,
     COMBO_CARD_LAYOUTS,
@@ -50,6 +49,8 @@ import { getSkillIcon } from "../utils/image";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import PresetPanel from "../components/PresetPanel.vue";
+import InfoTip from "../components/InfoTip.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
@@ -61,30 +62,10 @@ import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import DirtyDamageFields from "../components/DirtyDamageFields.vue";
 import RaceBuildFields from "../components/RaceBuildFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
-import { useAccountSync } from "../composables/useAccountSync";
+import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
+import { useCalculatorPresets, type NamedPreset } from "../composables/useNamedPresets";
 
 const AUTOSAVE_KEY = "marionette_calc_autosave_v1";
-const PRESET_KEY = "marionette_calc_presets_v1";
-interface Preset {
-    name: string;
-    data: unknown;
-}
-
-function readJson(key: string): unknown {
-    try {
-        return JSON.parse(localStorage.getItem(key) ?? "null");
-    } catch {
-        return null;
-    }
-}
-function writeJson(key: string, value: unknown): boolean {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-        return true;
-    } catch {
-        return false;
-    }
-}
 
 const settings = reactive<MarionetteSettings>(mergeSettings(readJson(AUTOSAVE_KEY)));
 const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
@@ -92,42 +73,19 @@ function load(data: unknown) {
     Object.assign(settings, mergeSettings(data));
     reapplyArmorBreak();
 }
-watch(settings, () => writeJson(AUTOSAVE_KEY, settings), { deep: true });
+useAutosave(AUTOSAVE_KEY, settings);
 
-const storedPresets = readJson(PRESET_KEY);
-const presets = ref<Preset[]>(Array.isArray(storedPresets) ? storedPresets.filter((p) => typeof p?.name === "string" && p.data) : []);
-const presetName = ref("");
-function saveLocalPresets() {
-    if (!writeJson(PRESET_KEY, presets.value)) ElMessage.error("瀏覽器無法儲存，請檢查儲存空間或隱私設定");
-}
-// 人偶存檔以名稱識別（同名會覆蓋），合併時同名以本機為準
-const accountSync = useAccountSync(
-    "marionette_calc_presets",
-    presets,
-    (local, remote) => [...remote.filter((r) => !local.some((l) => l.name === r.name)), ...local],
-    saveLocalPresets,
-);
-function persistPresets() {
-    saveLocalPresets();
-    accountSync.push();
-}
-function savePreset() {
-    const name = presetName.value.trim() || `配置 ${presets.value.length + 1}`;
-    const data = JSON.parse(JSON.stringify(settings));
-    const existing = presets.value.find((p) => p.name === name);
-    if (existing) existing.data = data;
-    else presets.value.push({ name, data });
-    presetName.value = "";
-    persistPresets();
-}
-function deletePreset(index: number) {
-    compareNames.value = compareNames.value.filter((n) => n !== presets.value[index].name);
-    presets.value.splice(index, 1);
-    persistPresets();
+const presetStore = useCalculatorPresets<MarionetteSettings>("marionette_calc_presets_v1", "marionette_calc_presets", settings, load);
+const { presets, loadedTimestamp } = presetStore;
+/** 匯入分享或重置：不再對應任何存檔 */
+function loadUnsaved(data: unknown) {
+    load(data);
+    loadedTimestamp.value = null;
 }
 
-const activeTab = ref("attack");
+const TAB_NAMES = ["attack", "handle", "extra", "skill", "target", "usage", "compare", "efficiency"];
 const showCrit = ref(true);
+const { activeTab } = useDisplayPrefs("marionette_calc_display_v1", TAB_NAMES, { showCrit });
 const expanded = reactive<Record<string, boolean>>({});
 
 const handle = computed(() => handleOf(settings.handle));
@@ -175,10 +133,15 @@ async function applyUsageSample(sample: (typeof USAGE_SAMPLES)[number]) {
 const usageComboMismatch = computed(() => USAGE_SAMPLES.find((x) => matchesUsage(x.counts) && x.comboId !== settings.oghamCombo.id));
 
 // ── 裝備比較：目前設定 + 最多 3 個存檔，使用次數與目標（破防）一律用目前的 ──
-const compareNames = ref<string[]>([]);
+const comparePicks = shallowRef<NamedPreset<MarionetteSettings>[]>([]);
+// 存檔被刪除或帳號同步換掉清單後，依 timestamp 找回；找不到就取消選取
+watch(
+    () => [...presets.value],
+    (list) => (comparePicks.value = comparePicks.value.flatMap((p) => list.find((x) => x.timestamp === p.timestamp) ?? [])),
+);
 const compareColumns = computed(() => [
     { name: "目前設定", ...output.value },
-    ...presets.value.filter((p) => compareNames.value.includes(p.name)).map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak, interludePuppets: settings.interludePuppets }, settings.usage) })),
+    ...comparePicks.value.map((p) => ({ name: p.name, ...calculateOutput({ ...mergeSettings(p.data), armorBreak: settings.armorBreak, interludePuppets: settings.interludePuppets }, settings.usage) })),
 ]);
 const shortSkills = computed(() => output.value.skills.map((k) => ({ ...k, label: k.label.split("：")[0] })));
 const compareTable = computed(() => ({
@@ -208,21 +171,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
         <div class="layout">
             <div class="form-panel">
-                <el-card class="box">
-                    <div class="row">
-                        <el-input v-model="presetName" placeholder="配置名稱（同名會覆蓋）" size="small" maxlength="40" class="grow" aria-label="配置名稱" @keyup.enter="savePreset" />
-                        <el-button type="primary" size="small" @click="savePreset">儲存目前設定</el-button>
-                        <el-button size="small" plain @click="load(null)">重置設定</el-button>
-                    </div>
-                    <div class="row preset">
-                        <ShareSettings calc-id="marionette" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「目標與破防」分頁的選擇。" @import="load" />
-                    </div>
-                    <div v-for="(p, i) in presets" :key="p.name" class="row preset">
-                        <span class="grow">{{ p.name }}</span>
-                        <el-button size="small" plain @click="load(p.data)">讀取</el-button>
-                        <el-button size="small" type="danger" plain :aria-label="`刪除 ${p.name}`" @click="deletePreset(i)">✕</el-button>
-                    </div>
-                </el-card>
+                <PresetPanel :store="presetStore" />
+
+                <div class="row">
+                    <el-button size="small" plain @click="loadUnsaved(null)">重置設定</el-button>
+                    <ShareSettings calc-id="marionette" :settings="settings" :create-defaults="createDefaultSettings" note="破防組合不會跟著分享，會沿用你目前「目標與破防」分頁的選擇。" @import="loadUnsaved" />
+                </div>
 
                 <el-tabs v-model="activeTab" type="border-card" class="tabs">
                     <el-tab-pane label="角色與攻擊力" name="attack">
@@ -311,12 +265,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                         <div class="row">
                             <span class="label">
                                 細工、歐甘等其他
-                                <el-popover trigger="click" :width="280">
-                                    <template #reference>
-                                        <button type="button" class="info" aria-label="細工、歐甘等其他 說明"><el-icon><InfoFilled /></el-icon></button>
-                                    </template>
-                                    細工為身體的人偶大傷和手套的連結時增加人偶大傷
-                                </el-popover>
+                                <InfoTip label="細工、歐甘等其他 說明">細工為身體的人偶大傷和手套的連結時增加人偶大傷</InfoTip>
                             </span>
                             <el-input-number v-model="settings.puppetOther" :min="0" :max="9999" :precision="0" :value-on-clear="0" size="small" aria-label="人偶大傷 其他合計" />
                         </div>
@@ -475,8 +424,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
                     <el-tab-pane label="裝備比較" name="compare">
                         <p v-if="!presets.length" class="hint">還沒有存檔。先在上方儲存一組配置，改完裝備後就能在這裡和目前設定比較。</p>
                         <template v-else>
-                            <el-select v-model="compareNames" multiple :multiple-limit="3" placeholder="選擇要比較的存檔（最多 3 個）" size="small" class="wide" aria-label="要比較的存檔">
-                                <el-option v-for="p in presets" :key="p.name" :value="p.name" :label="p.name" />
+                            <el-select v-model="comparePicks" value-key="timestamp" multiple :multiple-limit="3" placeholder="選擇要比較的存檔（最多 3 個）" size="small" class="wide" aria-label="要比較的存檔">
+                                <el-option v-for="p in presets" :key="p.timestamp" :value="p" :label="p.name" />
                             </el-select>
                             <p class="hint">使用次數和目標保護統一用目前的，暴擊率和銳利用各存檔自己的。</p>
                             <SetupCompareTable :skills="shortSkills" v-bind="compareTable" />
@@ -554,6 +503,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
     </div>
 </template>
 
+<style scoped src="../components/calcLayout.css"></style>
 <style scoped>
 .puppet-calc {
     max-width: 1280px;
@@ -561,30 +511,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
     padding: 1.5rem;
     box-sizing: border-box;
 }
-.page-title {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    font-size: 1.8rem;
-}
-.page-subtitle {
-    font-size: 1rem;
-    font-weight: 400;
-    color: var(--color-text-muted, #9ca3af);
-}
 .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
     gap: 1.5rem;
     align-items: start;
-}
-.form-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
 }
 .box {
     background: var(--color-bg-secondary, #1f2937);
@@ -622,13 +553,6 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
     font-size: 0.83rem;
     color: var(--color-text-secondary, #d1d5db);
 }
-.preset {
-    margin-top: 0.5rem;
-}
-.grow {
-    flex: 1;
-    min-width: 120px;
-}
 .wide {
     width: 340px;
     max-width: 100%;
@@ -641,18 +565,6 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
     font-size: 0.75rem;
     font-weight: 400;
     color: var(--color-text-muted, #9ca3af);
-}
-.info {
-    display: inline-flex;
-    padding: 0.1rem;
-    border: 0;
-    background: none;
-    vertical-align: middle;
-    color: var(--color-text-muted, #9ca3af);
-    cursor: pointer;
-}
-.info:focus-visible {
-    outline: 2px solid var(--color-accent-hover, #fcd34d);
 }
 .chart {
     width: 100%;
@@ -724,30 +636,6 @@ dd.main,
 /* 嵌入的破防面板：套用本頁樣式（同其他計算器） */
 .pb-embed {
     width: 100%;
-}
-.pb-embed :deep(.pb-panel) {
-    font-size: 0.8rem;
-}
-.pb-embed :deep(.pb-panel .el-card) {
-    background: var(--color-bg-secondary, #1f2937) !important;
-    border: 1px solid var(--color-border-primary, #374151) !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin-bottom: 0.75rem !important;
-}
-.pb-embed :deep(.pb-panel .el-card__body) {
-    padding: 0.6rem 0.75rem;
-}
-.pb-embed :deep(.pb-panel h2) {
-    font-size: 0.85rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.pb-embed :deep(.pb-panel .cfg-grid) {
-    grid-template-columns: 1fr !important;
-}
-.pb-embed :deep(.pb-panel .cmp-table) {
-    font-size: 0.78rem;
 }
 .results {
     margin-top: 1.5rem;

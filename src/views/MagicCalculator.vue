@@ -34,25 +34,26 @@ import {
     calculatePresetOutput,
     calculateEfficiency,
     GRANT_MAX_LEVEL,
-    type CritMode,
     type Element,
     type MagicSettings,
     type MagicCircleKey,
 } from "../data/magicCalculator";
-import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
+import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
+import ResultRow from "../components/ResultRow.vue";
+import SkillDamageCards from "../components/SkillDamageCards.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
-import { fmtInt } from "../utils/calcFormat";
+import { fmtInt, fmtMultiplier, fmtPct, fmtRatio } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
@@ -60,29 +61,8 @@ import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 const settings = reactive<MagicSettings>(createDefaultSettings());
 const ELEMENTS: Element[] = ["fire", "lightning", "ice"];
 
-// 畫面偏好（分頁／暴擊顯示模式）：只存這台瀏覽器
-const DISPLAY_PREFS_KEY = "magic_calc_display_v1";
 const TAB_NAMES = ["attack", "equipment", "reforge", "critextra", "skill", "armorbreak", "usage", "compare", "efficiency"];
-const CRIT_MODES: CritMode[] = ["noCrit", "crit", "expected"];
-function readJson<T>(key: string): T | null {
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? (JSON.parse(raw) as T) : null;
-    } catch {
-        return null;
-    }
-}
-function writeJson(key: string, value: unknown) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        /* 瀏覽器禁用儲存時忽略 */
-    }
-}
-const displayPrefs = readJson<{ tab?: string; critMode?: string }>(DISPLAY_PREFS_KEY) ?? {};
-const activeTab = ref(TAB_NAMES.includes(displayPrefs.tab ?? "") ? (displayPrefs.tab as string) : "attack");
-const critDisplayMode = ref<CritMode>(CRIT_MODES.includes(displayPrefs.critMode as CritMode) ? (displayPrefs.critMode as CritMode) : "expected");
-watch([activeTab, critDisplayMode], () => writeJson(DISPLAY_PREFS_KEY, { tab: activeTab.value, critMode: critDisplayMode.value }));
+const { activeTab, critDisplayMode } = useDisplayPrefs("magic_calc_display_v1", TAB_NAMES);
 
 // ── 武器連動（讀檔時跳過，避免把剛還原的值蓋掉） ──
 const isLoadingSettings = ref(false);
@@ -121,16 +101,7 @@ const calcResult = computed(() => calculateMagic(settings));
 const cardSkills = computed(() => calculateMagic(settings, critDisplayMode.value).skills);
 const totalOutput = computed(() => calculateTotalOutput(settings));
 const hasAnyUsage = computed(() => SKILL_META.some((s) => settings.usage[s.id] > 0));
-const expandedSkillIds = ref<string[]>([]);
-function toggleExpanded(id: string) {
-    const i = expandedSkillIds.value.indexOf(id);
-    if (i >= 0) expandedSkillIds.value.splice(i, 1);
-    else expandedSkillIds.value.push(id);
-}
 
-const fmtRatio = (n: number): string => String(Math.round(n * 100) / 100);
-const fmtPct = (ratio: number): string => `${fmtRatio(ratio * 100)}%`;
-const fmtMultiplier = (n: number): string => `×${n.toFixed(4)}`;
 
 // ═══════════════════════════════════════════════════════
 //  儲存 / 讀取（本機）＋ 自動存檔
@@ -156,15 +127,7 @@ function resetAll() {
 
 const autosaved = readJson<unknown>(AUTOSAVE_KEY);
 if (autosaved) applyLoadedSettings(autosaved);
-let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-    settings,
-    () => {
-        clearTimeout(autosaveTimer);
-        autosaveTimer = setTimeout(() => writeJson(AUTOSAVE_KEY, settings), 500);
-    },
-    { deep: true },
-);
+useAutosave(AUTOSAVE_KEY, settings);
 
 // ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定） ──
 const comparisonPicks = usePresetPicks(presets);
@@ -628,122 +591,23 @@ const RESULT_DETAILS: Record<string, string> = {
                     <div class="result-card-header">
                         <span class="grade-name">最終面板</span>
                     </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            A 最終魔攻
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.magicAttack }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ fmtInt(calcResult.magicAttack) }}</span>
-                    </div>
+                    <ResultRow label="A 最終魔攻" :detail="RESULT_DETAILS.magicAttack" main>{{ fmtInt(calcResult.magicAttack) }}</ResultRow>
                     <div class="result-group-label">C 暴擊</div>
-                    <div class="result-row">
-                        <span class="result-label">暴擊率</span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.critRatePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">暴擊傷害</span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.critDamagePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            暴擊期望值
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.crit }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.critMultiplier) }}</span>
-                    </div>
+                    <ResultRow label="暴擊率">{{ fmtRatio(calcResult.critRatePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊傷害">{{ fmtRatio(calcResult.critDamagePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊期望值" :detail="RESULT_DETAILS.crit">{{ fmtMultiplier(calcResult.critMultiplier) }}</ResultRow>
                     <div class="result-group-label">精通</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            F 精通箭系魔法
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.boltMastery }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.boltMastery) }}</span>
-                    </div>
-                    <div v-for="el in ELEMENTS" :key="el" class="result-row">
-                        <span class="result-label">
-                            G 精通{{ ELEMENT_LABELS[el] }}魔法
-                            <el-popover v-if="el === 'fire'" trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.elementMastery }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.elementMastery[el]) }}</span>
-                    </div>
+                    <ResultRow label="F 精通箭系魔法" :detail="RESULT_DETAILS.boltMastery">+{{ fmtPct(calcResult.boltMastery) }}</ResultRow>
+                    <ResultRow v-for="el in ELEMENTS" :key="el" :label="`G 精通${ELEMENT_LABELS[el]}魔法`" :detail="el === 'fire' ? RESULT_DETAILS.elementMastery : undefined">+{{ fmtPct(calcResult.elementMastery[el]) }}</ResultRow>
                     <div class="result-group-label">增傷</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            H 才能額外
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.talentExtra }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.talentExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            I 通用額外
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.generalExtra }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.generalExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            J 秘法額外
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.arcaneExtra }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.arcaneExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">K 階級額外（武器評價）</span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.rankExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            L 黑魔連結
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.darkLink }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtPct(calcResult.darkLink) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            N 其他獨立
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.independent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.independent) }}</span>
-                    </div>
+                    <ResultRow label="H 才能額外" :detail="RESULT_DETAILS.talentExtra">+{{ fmtPct(calcResult.talentExtra) }}</ResultRow>
+                    <ResultRow label="I 通用額外" :detail="RESULT_DETAILS.generalExtra">+{{ fmtPct(calcResult.generalExtra) }}</ResultRow>
+                    <ResultRow label="J 秘法額外" :detail="RESULT_DETAILS.arcaneExtra">+{{ fmtPct(calcResult.arcaneExtra) }}</ResultRow>
+                    <ResultRow label="K 階級額外（武器評價）">+{{ fmtPct(calcResult.rankExtra) }}</ResultRow>
+                    <ResultRow label="L 黑魔連結" :detail="RESULT_DETAILS.darkLink">+{{ fmtPct(calcResult.darkLink) }}</ResultRow>
+                    <ResultRow label="N 其他獨立" :detail="RESULT_DETAILS.independent">{{ fmtMultiplier(calcResult.independent) }}</ResultRow>
                     <div class="result-group-label">總輸出（見「技能使用次數」分頁）</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            總輸出
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.totalOutput }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ hasAnyUsage ? fmtInt(totalOutput) : "—" }}</span>
-                    </div>
+                    <ResultRow label="總輸出" :detail="RESULT_DETAILS.totalOutput" main>{{ hasAnyUsage ? fmtInt(totalOutput) : "—" }}</ResultRow>
                 </div>
 
                 <div class="util-copyrights">公式來源：玩家實測整理（含 26/09/10 潛伏點燃）。</div>
@@ -751,425 +615,18 @@ const RESULT_DETAILS: Record<string, string> = {
         </div>
 
         <!-- ════════ 技能傷害 ════════ -->
-        <div class="skill-section">
-            <div class="skill-section-header">
-                <h2 class="skill-section-title">技能傷害</h2>
-                <el-radio-group v-model="critDisplayMode" size="small">
-                    <el-radio-button value="noCrit">沒暴擊</el-radio-button>
-                    <el-radio-button value="crit">暴擊</el-radio-button>
-                    <el-radio-button value="expected">期望值</el-radio-button>
-                </el-radio-group>
-            </div>
-            <div class="field-hint skill-section-hint">只影響這裡的卡片顯示；技能使用次數與總輸出固定用期望值計算。</div>
-            <div class="skill-grid">
-                <div v-for="skill in cardSkills" :key="skill.id" class="skill-card" :class="{ 'skill-card-locked': skill.locked }">
-                    <div class="skill-card-header">
-                        <span class="skill-name">
-                            <img width="24" height="24" :src="getSkillIcon(skill.imageId)" alt="" />
-                            {{ skill.label }}
-                        </span>
-                        <span class="skill-damage">{{ skill.locked ? "—" : fmtInt(skill.damage) }}</span>
-                    </div>
-                    <div v-if="skill.locked" class="locked-badge">🔒 {{ skill.locked }}</div>
-                    <div class="skill-formula">{{ skill.formula }}</div>
-
-                    <div v-if="skill.parts.length > 1" class="skill-terms">
-                        <div v-for="p in skill.parts" :key="p.label" class="term-row">
-                            <span class="term-label">{{ p.label }}</span>
-                            <span class="term-value">{{ fmtInt(p.damage) }}</span>
-                        </div>
-                    </div>
-
-                    <button type="button" class="detail-toggle" :aria-expanded="expandedSkillIds.includes(skill.id)" @click="toggleExpanded(skill.id)">
-                        {{ expandedSkillIds.includes(skill.id) ? "▼" : "▶" }} 乘區拆解
-                    </button>
-                    <template v-if="expandedSkillIds.includes(skill.id)">
-                        <div v-for="p in skill.parts" :key="p.label" class="skill-terms">
-                            <div v-if="skill.parts.length > 1" class="part-label">{{ p.label }}</div>
-                            <div v-for="f in p.factors" :key="f.label" class="factor-row">
-                                <span class="term-label">
-                                    {{ f.label }}
-                                    <span v-if="f.note" class="factor-note">{{ f.note }}</span>
-                                </span>
-                                <span class="term-value">{{ f.int ? fmtInt(f.value) : fmtMultiplier(f.value) }}</span>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </div>
-        </div>
+        <SkillDamageCards v-model:crit-mode="critDisplayMode" title="技能傷害" :skills="cardSkills" />
     </div>
 </template>
 
+<style scoped src="../components/calcLayout.css"></style>
 <style scoped>
 .magic-calc {
     min-height: 100vh;
     padding: 1.5rem;
     box-sizing: border-box;
 }
-.page-title {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    font-size: 1.8rem;
-}
-.page-subtitle {
-    font-size: 1rem;
-    color: var(--color-text-muted, #6b7280);
-    font-weight: 400;
-}
-.sim-layout {
-    display: grid;
-    grid-template-columns: 1fr 280px;
-    gap: 1.5rem;
-    max-width: 1280px;
-    margin: 0 auto;
-    align-items: flex-start;
-}
-.form-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
-}
-.quick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-/* ── 設定分頁 ── */
-.setting-tabs {
-    border-radius: 12px;
-    overflow: hidden;
-}
-.setting-tabs :deep(.el-tabs__item) {
-    padding: 0 10px;
-}
-.tab-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding-top: 0.25rem;
-}
-.field-section-label {
-    margin: 0.5rem 0 0.1rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-accent-hover, #fcd34d);
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-    padding-bottom: 0.2rem;
-}
-.field-section-label:first-child {
-    margin-top: 0;
-}
-.field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-.field-select {
-    width: 220px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-select-sm {
-    width: 120px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-select-wide {
-    width: 400px;
-    max-width: 100%;
-}
-.field-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-    width: 140px;
-    flex-shrink: 0;
-    line-height: 1.3;
-}
-.switch-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-}
 .circle-label {
     width: 180px;
-}
-.field-hint {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    flex-basis: 100%;
-}
-.field-max {
-    margin-left: 0.3rem;
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-
-/* ── 小表格 ── */
-.equip-table-wrap {
-    overflow-x: auto;
-}
-.equip-table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 0.78rem;
-}
-.equip-table th,
-.equip-table td {
-    padding: 0.3rem 0.35rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-    text-align: left;
-    white-space: nowrap;
-}
-.equip-table thead th {
-    color: var(--color-text-muted, #9ca3af);
-    font-weight: 600;
-}
-.equip-slot-label {
-    color: var(--color-text-secondary, #d1d5db);
-    font-weight: 600;
-}
-.equip-input {
-    width: 90px;
-}
-
-/* ── 右側最終面板 ── */
-.dashboard-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    position: sticky;
-    top: 1rem;
-}
-.result-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border-radius: 12px;
-    padding: 1.1rem 1.25rem;
-    border: 1px solid var(--color-border-primary, #374151);
-}
-.grade-inspiring {
-    border-color: var(--color-accent-primary, #fbbf24);
-}
-.result-card-header {
-    margin-bottom: 0.6rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.grade-name {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 0.2rem 0;
-    gap: 0.5rem;
-}
-.result-label {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #9ca3af);
-}
-.info-icon {
-    margin-left: 0.3rem;
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.info-icon:hover {
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-value {
-    font-size: 1.35rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-primary, #f9fafb);
-    white-space: nowrap;
-}
-.result-value.sub {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--color-text-secondary, #9ca3af);
-}
-.result-group-label {
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px dashed var(--color-border-primary, #374151);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--color-text-disabled, #6b7280);
-}
-.util-copyrights {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    line-height: 1.6;
-}
-
-/* ── 技能傷害 ── */
-.skill-section {
-    max-width: 1280px;
-    margin: 1.5rem auto 0;
-}
-.skill-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.4rem;
-}
-.skill-section-title {
-    font-size: 1.2rem;
-    margin: 0;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-section-hint {
-    margin-bottom: 0.75rem;
-}
-.skill-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-.skill-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border: 1px solid var(--color-border-primary, #374151);
-    border-radius: 12px;
-    padding: 1rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-.skill-card-locked {
-    opacity: 0.6;
-}
-.skill-card-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.skill-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-name img {
-    border-radius: 4px;
-    flex-shrink: 0;
-}
-.skill-damage {
-    font-size: 1.3rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-accent-hover, #fcd34d);
-    white-space: nowrap;
-}
-.locked-badge {
-    font-size: 0.74rem;
-    color: #f87171;
-}
-.skill-formula {
-    font-size: 0.72rem;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-disabled, #6b7280);
-    word-break: break-all;
-}
-.skill-terms {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-.term-row,
-.factor-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.78rem;
-    color: var(--color-text-muted, #9ca3af);
-}
-.factor-note {
-    display: block;
-    font-size: 0.68rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-.term-value {
-    text-align: right;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-secondary, #d1d5db);
-    white-space: nowrap;
-}
-.part-label {
-    margin-top: 0.3rem;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #7dd3fc;
-}
-.detail-toggle {
-    align-self: flex-start;
-    background: none;
-    border: none;
-    padding: 0.1rem 0;
-    cursor: pointer;
-    font-size: 0.8rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.detail-toggle:focus-visible {
-    outline: 2px solid var(--color-accent-hover, #fcd34d);
-    outline-offset: 2px;
-}
-
-/* 嵌入的破防面板：套用本頁的卡片／標題／表格樣式 */
-.pb-embed :deep(.pb-panel) {
-    font-size: 0.8rem;
-}
-.pb-embed :deep(.pb-panel .el-card) {
-    background: var(--color-bg-secondary, #1f2937) !important;
-    border: 1px solid var(--color-border-primary, #374151) !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin-bottom: 0.75rem !important;
-}
-.pb-embed :deep(.pb-panel .el-card__body) {
-    padding: 0.6rem 0.75rem;
-}
-.pb-embed :deep(.pb-panel h2) {
-    font-size: 0.85rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.pb-embed :deep(.pb-panel .cfg-grid) {
-    grid-template-columns: 1fr !important;
-}
-.pb-embed :deep(.pb-panel .cmp-table) {
-    font-size: 0.78rem;
-}
-
-@media (max-width: 900px) {
-    .sim-layout {
-        grid-template-columns: 1fr;
-    }
-    .dashboard-panel {
-        position: static;
-    }
-    .field-label {
-        width: 130px;
-    }
 }
 </style>

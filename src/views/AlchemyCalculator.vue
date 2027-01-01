@@ -47,7 +47,6 @@ import {
     type ArcaneId,
     type OghamOptionId,
     type OghamSlot,
-    type CritMode,
     type AlchemySettings,
     DARK_CONDENSATION_MAX_LEVEL,
     DARK_CONDENSATION_PER_LEVEL,
@@ -55,19 +54,22 @@ import {
     calculatePresetOutput,
     calculateEfficiency,
 } from "../data/alchemyCalculator";
-import { getSkillIcon } from "../utils/image";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
+import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
 import { useCalculatorPresets, usePresetPicks } from "../composables/useNamedPresets";
 import PresetPanel from "../components/PresetPanel.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
+import InfoTip from "../components/InfoTip.vue";
+import ResultRow from "../components/ResultRow.vue";
+import SkillDamageCards from "../components/SkillDamageCards.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import EfficiencyTable from "../components/EfficiencyTable.vue";
 import SetupCompareTable from "../components/SetupCompareTable.vue";
 import SkillUsageTable from "../components/SkillUsageTable.vue";
-import { fmtGain, fmtInt } from "../utils/calcFormat";
+import { fmtGain, fmtInt, fmtMultiplier, fmtPct, fmtRatio } from "../utils/calcFormat";
 import SetCompareChart from "../components/SetCompareChart.vue";
 import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 
@@ -80,31 +82,10 @@ const RELIC_NOTES: Record<ArcaneId, string> = {
     nightmare: "4 能量額外傷害值倍率 +5%／級，10 級 480% → 530%",
 };
 
-// 畫面偏好（分頁／暴擊顯示模式）：只存這台瀏覽器
-const DISPLAY_PREFS_KEY = "alchemy_calc_display_v1";
 const TAB_NAMES = ["attack", "reforge", "critextra", "skill", "ogham", "armorbreak", "usage", "compare", "efficiency"];
-const CRIT_MODES: CritMode[] = ["noCrit", "crit", "expected"];
-function readJson<T>(key: string): T | null {
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? (JSON.parse(raw) as T) : null;
-    } catch {
-        return null;
-    }
-}
-function writeJson(key: string, value: unknown) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        /* 瀏覽器禁用儲存時忽略 */
-    }
-}
-const displayPrefs = readJson<{ tab?: string; critMode?: string; flamerSingle?: boolean }>(DISPLAY_PREFS_KEY) ?? {};
-const activeTab = ref(TAB_NAMES.includes(displayPrefs.tab ?? "") ? (displayPrefs.tab as string) : "attack");
-const critDisplayMode = ref<CritMode>(CRIT_MODES.includes(displayPrefs.critMode as CritMode) ? (displayPrefs.critMode as CritMode) : "expected");
 // 火焰噴射卡片：顯示整段或單下（整段 ÷ 段數）
-const flamerSingle = ref(displayPrefs.flamerSingle === true);
-watch([activeTab, critDisplayMode, flamerSingle], () => writeJson(DISPLAY_PREFS_KEY, { tab: activeTab.value, critMode: critDisplayMode.value, flamerSingle: flamerSingle.value }));
+const flamerSingle = ref(false);
+const { activeTab, critDisplayMode } = useDisplayPrefs("alchemy_calc_display_v1", TAB_NAMES, { flamerSingle });
 
 // ── 歐甘（符文版本） ──
 const oghamSpecialCount = computed(() => settings.oghamSlots.filter((x) => x.type === "special").length);
@@ -123,7 +104,7 @@ const oghamLoadoutText = computed(() => {
 /** 技能卡片的符文標示：組合、自己的詞條、秘法借用的才能技能詞條 */
 const OGHAM_COMBO_SKILL: Record<string, string> = { condense: "spiral", blaze: "chemical" };
 const ARCANE_BORROWS: Record<ArcaneId, OghamOptionId> = { spiral: "waterCannon", chemical: "heatBuster", nightmare: "flamer" };
-const skillOghamTags = computed(() => {
+const skillOghamTags = computed<Record<string, { combo: string; lines: string[] }>>(() => {
     const totals = calculateOghamTotals(settings);
     const { id: comboId, level } = settings.oghamCombo;
     return Object.fromEntries(
@@ -149,21 +130,15 @@ const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings);
 
 // ── 計算 ──
 const calcResult = computed(() => calculateAlchemy(settings));
-const cardSkills = computed(() => calculateAlchemy(settings, critDisplayMode.value).skills);
+const cardSkills = computed(() =>
+    calculateAlchemy(settings, critDisplayMode.value).skills.map((sk) =>
+        sk.id !== "flamer" ? sk : flamerSingle.value ? { ...sk, label: "火焰噴射（單下）", damage: sk.damage / Math.floor(flamerHits(settings)) } : { ...sk, label: "火焰噴射（整段）" },
+    ),
+);
 const totalOutput = computed(() => calculateTotalOutput(settings));
 const catalystPercent = computed(() => (calculateCatalyst(settings, calculateAlchDamage(settings).average) * 100).toFixed(1));
 const hasAnyUsage = computed(() => SKILL_META.some((s) => settings.usage[s.id] > 0));
-const expandedSkillIds = ref<string[]>([]);
-function toggleExpanded(id: string) {
-    const i = expandedSkillIds.value.indexOf(id);
-    if (i >= 0) expandedSkillIds.value.splice(i, 1);
-    else expandedSkillIds.value.push(id);
-}
 
-const fmtRatio = (n: number): string => String(Math.round(n * 100) / 100);
-const fmtPct = (ratio: number): string => `${fmtRatio(ratio * 100)}%`;
-const fmtMultiplier = (n: number): string => `×${n.toFixed(4)}`;
-const cardDamage = (sk: { id: string; damage: number }) => (sk.id === "flamer" && flamerSingle.value ? sk.damage / Math.floor(flamerHits(settings)) : sk.damage);
 
 // 武器額外：常見值用下拉選，選「自訂」才顯示輸入框（值不在常見值裡時自動視為自訂）
 type WeaponSlot = "weaponMain" | "weaponOff";
@@ -203,15 +178,7 @@ function resetAll() {
 
 const autosaved = readJson<unknown>(AUTOSAVE_KEY);
 if (autosaved) applyLoadedSettings(autosaved);
-let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-    settings,
-    () => {
-        clearTimeout(autosaveTimer);
-        autosaveTimer = setTimeout(() => writeJson(AUTOSAVE_KEY, settings), 500);
-    },
-    { deep: true },
-);
+useAutosave(AUTOSAVE_KEY, settings);
 
 // ── 裝備比較：最多 3 欄，各選一個存檔（未選 = 目前設定），技能使用次數一律用目前分頁的次數 ──
 const comparisonPicks = usePresetPicks(presets);
@@ -311,27 +278,18 @@ const RESULT_DETAILS: Record<string, string> = {
                             <div class="field-row">
                                 <el-checkbox v-model="settings.resonance" aria-label="屬性共鳴" />
                                 <span class="switch-label">屬性共鳴（係數 × 1.03）</span>
-                                <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                    <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                    和藥水相乘、buff% 也吃；常數不乘；
-                                </el-popover>
+                                <InfoTip>和藥水相乘、buff% 也吃；常數不乘；</InfoTip>
                             </div>
                             <div class="field-section-label">常數攻擊力</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.arcanePassive" aria-label="禁忌煉金士 同步10" />
                                 <span class="switch-label">禁忌煉金士 同步10</span>
-                                <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                    <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                    4 屬性鍊金術傷害 +200
-                                </el-popover>
+                                <InfoTip>4 屬性鍊金術傷害 +200</InfoTip>
                             </div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.attackBuff.grandmaster" aria-label="一代宗師戰鬥鍊金術師" />
                                 <span class="switch-label">一代宗師戰鬥鍊金術師</span>
-                                <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                    <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                    火 +20、水 +15、風 +30、土 +30
-                                </el-popover>
+                                <InfoTip>火 +20、水 +15、風 +30、土 +30</InfoTip>
                             </div>
                             <div class="field-hint">精靈武器 4 屬 +30 跟著「暴擊與額外傷害」分頁的精靈武器勾選。</div>
 
@@ -455,10 +413,7 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <label class="field-label">{{ ARCANE_LABELS[id] }}</label>
                                 <el-input-number v-model="settings.relic[id]" :min="0" :max="RELIC_MAX_LEVEL" :precision="0" size="small" class="field-select-sm" :aria-label="`${ARCANE_LABELS[id]} 穆利亞斯的遺物等級`" />
                                 <span class="switch-label">{{ RELIC_DESC[id](settings.relic[id]) }}</span>
-                                <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                    <template #reference><el-icon class="info-icon" aria-label="實際計算方式"><InfoFilled /></el-icon></template>
-                                    {{ RELIC_NOTES[id] }}
-                                </el-popover>
+                                <InfoTip label="實際計算方式">{{ RELIC_NOTES[id] }}</InfoTip>
                             </div>
                         </div>
                     </el-tab-pane>
@@ -697,91 +652,25 @@ const RESULT_DETAILS: Record<string, string> = {
                     </div>
                     <div class="result-group-label">
                         鍊金術傷害
-                        <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                            <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                            {{ RESULT_DETAILS.alchDamage }}
-                        </el-popover>
+                        <InfoTip>{{ RESULT_DETAILS.alchDamage }}</InfoTip>
                     </div>
-                    <div v-for="el in ELEMENTS" :key="el" class="result-row">
-                        <span class="result-label">{{ ELEMENT_LABELS[el] }}屬性</span>
-                        <span class="result-value sub">{{ fmtInt(calcResult.alch[el]) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">4 屬性平均</span>
-                        <span class="result-value">{{ fmtInt(calcResult.alch.average) }}</span>
-                    </div>
+                    <ResultRow v-for="el in ELEMENTS" :key="el" :label="`${ELEMENT_LABELS[el]}屬性`">{{ fmtInt(calcResult.alch[el]) }}</ResultRow>
+                    <ResultRow label="4 屬性平均" main>{{ fmtInt(calcResult.alch.average) }}</ResultRow>
                     <div class="result-group-label">
                         精通區
-                        <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                            <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                            {{ RESULT_DETAILS.masteryZone }}
-                        </el-popover>
+                        <InfoTip>{{ RESULT_DETAILS.masteryZone }}</InfoTip>
                     </div>
-                    <div v-for="el in ELEMENTS" :key="el" class="result-row">
-                        <span class="result-label">{{ ELEMENT_LABELS[el] }}</span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.masteryZone[el]) }}</span>
-                    </div>
+                    <ResultRow v-for="el in ELEMENTS" :key="el" :label="ELEMENT_LABELS[el]">{{ fmtMultiplier(calcResult.masteryZone[el]) }}</ResultRow>
                     <div class="result-group-label">暴擊</div>
-                    <div class="result-row">
-                        <span class="result-label">暴擊率</span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.critRatePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">暴擊傷害</span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.critDamagePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            暴擊期望值
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.crit }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.critMultiplier) }}</span>
-                    </div>
+                    <ResultRow label="暴擊率">{{ fmtRatio(calcResult.critRatePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊傷害">{{ fmtRatio(calcResult.critDamagePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊期望值" :detail="RESULT_DETAILS.crit">{{ fmtMultiplier(calcResult.critMultiplier) }}</ResultRow>
                     <div class="result-group-label">增傷</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            才能技能額外
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.talentExtra }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.talentExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            秘法技能額外
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.arcaneExtra }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.arcaneExtra) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            獨立加成
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.independent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.independent) }}</span>
-                    </div>
+                    <ResultRow label="才能技能額外" :detail="RESULT_DETAILS.talentExtra">{{ fmtMultiplier(calcResult.talentExtra) }}</ResultRow>
+                    <ResultRow label="秘法技能額外" :detail="RESULT_DETAILS.arcaneExtra">{{ fmtMultiplier(calcResult.arcaneExtra) }}</ResultRow>
+                    <ResultRow label="獨立加成" :detail="RESULT_DETAILS.independent">{{ fmtMultiplier(calcResult.independent) }}</ResultRow>
                     <div class="result-group-label">總輸出（見「技能使用次數」分頁）</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            總輸出
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon" aria-label="說明"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.totalOutput }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ hasAnyUsage ? fmtInt(totalOutput) : "—" }}</span>
-                    </div>
+                    <ResultRow label="總輸出" :detail="RESULT_DETAILS.totalOutput" main>{{ hasAnyUsage ? fmtInt(totalOutput) : "—" }}</ResultRow>
                 </div>
 
                 <div class="util-copyrights">公式來源：玩家實測（水炮、火焰噴射、高壓火爆、地裂螺旋、化學狂歡、召喚噩夢）＋韓服計算器對照，其餘照參考。大作（마그눔 오푸스）台服尚未實裝，暫不列出。</div>
@@ -789,167 +678,27 @@ const RESULT_DETAILS: Record<string, string> = {
         </div>
 
         <!-- ════════ 技能傷害 ════════ -->
-        <div class="skill-section">
-            <div class="skill-section-header">
-                <h2 class="skill-section-title">技能傷害（最大傷害）</h2>
-                <el-radio-group v-model="critDisplayMode" size="small">
-                    <el-radio-button value="noCrit">沒暴擊</el-radio-button>
-                    <el-radio-button value="crit">暴擊</el-radio-button>
-                    <el-radio-button value="expected">期望值</el-radio-button>
-                </el-radio-group>
-            </div>
-            <div class="field-hint skill-section-hint">只影響這裡的卡片顯示；技能使用次數與總輸出固定用期望值計算。</div>
-            <div class="skill-grid">
-                <div v-for="skill in cardSkills" :key="skill.id" class="skill-card">
-                    <div class="skill-card-header">
-                        <span class="skill-name">
-                            <img v-if="skill.imageId" width="24" height="24" :src="getSkillIcon(skill.imageId)" alt="" />
-                            {{ skill.id === "flamer" ? (flamerSingle ? "火焰噴射（單下）" : "火焰噴射（整段）") : skill.label }}
-                        </span>
-                        <span class="skill-damage">{{ fmtInt(cardDamage(skill)) }}</span>
-                    </div>
-                    <div v-if="skillOghamTags[skill.id].combo || skillOghamTags[skill.id].lines.length" class="skill-ogham">
-                        <el-tag v-if="skillOghamTags[skill.id].combo" size="small" type="warning" disable-transitions effect="dark">{{ skillOghamTags[skill.id].combo }}</el-tag>
-                        <el-tag v-for="line in skillOghamTags[skill.id].lines" :key="line" size="small" type="warning" disable-transitions effect="plain">{{ line }}</el-tag>
-                    </div>
-                    <el-radio-group v-if="skill.id === 'flamer'" v-model="flamerSingle" size="small" aria-label="火焰噴射顯示方式">
-                        <el-radio-button :value="false">整段</el-radio-button>
-                        <el-radio-button :value="true">單下（÷ {{ Math.floor(flamerHits(settings)) }} 段）</el-radio-button>
-                    </el-radio-group>
-                    <div class="skill-formula">{{ skill.formula }}</div>
-
-                    <div v-if="skill.parts.length > 1" class="skill-terms">
-                        <div v-for="p in skill.parts" :key="p.label" class="term-row">
-                            <span class="term-label">{{ p.label }}</span>
-                            <span class="term-value">{{ fmtInt(p.damage) }}</span>
-                        </div>
-                    </div>
-
-                    <button type="button" class="detail-toggle" :aria-expanded="expandedSkillIds.includes(skill.id)" @click="toggleExpanded(skill.id)">
-                        {{ expandedSkillIds.includes(skill.id) ? "▼" : "▶" }} 乘區拆解
-                    </button>
-                    <template v-if="expandedSkillIds.includes(skill.id)">
-                        <div v-for="p in skill.parts" :key="p.label" class="skill-terms">
-                            <div v-if="skill.parts.length > 1" class="part-label">{{ p.label }}</div>
-                            <div v-for="f in p.factors" :key="f.label" class="factor-row">
-                                <span class="term-label">
-                                    {{ f.label }}
-                                    <span v-if="f.note" class="factor-note">{{ f.note }}</span>
-                                </span>
-                                <span class="term-value">{{ f.int ? fmtInt(f.value) : fmtMultiplier(f.value) }}</span>
-                            </div>
-                        </div>
-                    </template>
+        <SkillDamageCards v-model:crit-mode="critDisplayMode" title="技能傷害（最大傷害）" :skills="cardSkills">
+            <template #extra="{ id }">
+                <div v-if="skillOghamTags[id].combo || skillOghamTags[id].lines.length" class="skill-ogham">
+                    <el-tag v-if="skillOghamTags[id].combo" size="small" type="warning" disable-transitions effect="dark">{{ skillOghamTags[id].combo }}</el-tag>
+                    <el-tag v-for="line in skillOghamTags[id].lines" :key="line" size="small" type="warning" disable-transitions effect="plain">{{ line }}</el-tag>
                 </div>
-            </div>
-        </div>
+                <el-radio-group v-if="id === 'flamer'" v-model="flamerSingle" size="small" aria-label="火焰噴射顯示方式">
+                    <el-radio-button :value="false">整段</el-radio-button>
+                    <el-radio-button :value="true">單下（÷ {{ Math.floor(flamerHits(settings)) }} 段）</el-radio-button>
+                </el-radio-group>
+            </template>
+        </SkillDamageCards>
     </div>
 </template>
 
+<style scoped src="../components/calcLayout.css"></style>
 <style scoped>
 .alchemy-calc {
     min-height: 100vh;
     padding: 1.5rem;
     box-sizing: border-box;
-}
-.page-title {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    font-size: 1.8rem;
-}
-.page-subtitle {
-    font-size: 1rem;
-    color: var(--color-text-muted, #6b7280);
-    font-weight: 400;
-}
-.sim-layout {
-    display: grid;
-    grid-template-columns: 1fr 280px;
-    gap: 1.5rem;
-    max-width: 1280px;
-    margin: 0 auto;
-    align-items: flex-start;
-}
-.form-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
-}
-.quick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-/* ── 設定分頁 ── */
-.setting-tabs {
-    border-radius: 12px;
-    overflow: hidden;
-}
-.setting-tabs :deep(.el-tabs__item) {
-    padding: 0 10px;
-}
-.tab-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding-top: 0.25rem;
-}
-.field-section-label {
-    margin: 0.5rem 0 0.1rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-accent-hover, #fcd34d);
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-    padding-bottom: 0.2rem;
-}
-.field-section-label:first-child {
-    margin-top: 0;
-}
-.field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-.field-select {
-    width: 220px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-select-sm {
-    width: 120px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-select-wide {
-    width: 400px;
-    max-width: 100%;
-}
-.field-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-    width: 140px;
-    flex-shrink: 0;
-    line-height: 1.3;
-}
-.switch-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-}
-.field-hint {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    flex-basis: 100%;
-}
-.field-max {
-    margin-left: 0.3rem;
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
 }
 
 /* ── 小表格 ── */
@@ -978,265 +727,9 @@ const RESULT_DETAILS: Record<string, string> = {
     color: inherit;
     cursor: pointer;
 }
-.equip-table-wrap {
-    overflow-x: auto;
-}
-.equip-table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 0.78rem;
-}
-.equip-table th,
-.equip-table td {
-    padding: 0.3rem 0.35rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-    text-align: left;
-    white-space: nowrap;
-}
-.equip-table thead th {
-    color: var(--color-text-muted, #9ca3af);
-    font-weight: 600;
-}
-.equip-slot-label {
-    color: var(--color-text-secondary, #d1d5db);
-    font-weight: 600;
-}
-.equip-input {
-    width: 90px;
-}
-
-/* ── 右側最終面板 ── */
-.dashboard-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    position: sticky;
-    top: 1rem;
-}
-.result-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border-radius: 12px;
-    padding: 1.1rem 1.25rem;
-    border: 1px solid var(--color-border-primary, #374151);
-}
-.grade-inspiring {
-    border-color: var(--color-accent-primary, #fbbf24);
-}
-.result-card-header {
-    margin-bottom: 0.6rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.grade-name {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 0.2rem 0;
-    gap: 0.5rem;
-}
-.result-label {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #9ca3af);
-}
-.info-icon {
-    margin-left: 0.3rem;
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.info-icon:hover {
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-value {
-    font-size: 1.35rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-primary, #f9fafb);
-    white-space: nowrap;
-}
-.result-value.sub {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--color-text-secondary, #9ca3af);
-}
-.result-group-label {
-    display: flex;
-    align-items: center;
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px dashed var(--color-border-primary, #374151);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--color-text-disabled, #6b7280);
-}
-.util-copyrights {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    line-height: 1.6;
-}
-
-/* ── 技能傷害 ── */
-.skill-section {
-    max-width: 1280px;
-    margin: 1.5rem auto 0;
-}
-.skill-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.4rem;
-}
-.skill-section-title {
-    font-size: 1.2rem;
-    margin: 0;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-section-hint {
-    margin-bottom: 0.75rem;
-}
-.skill-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-.skill-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border: 1px solid var(--color-border-primary, #374151);
-    border-radius: 12px;
-    padding: 1rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-.skill-card-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
 .skill-ogham {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-}
-.skill-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-name img {
-    border-radius: 4px;
-    flex-shrink: 0;
-}
-.skill-damage {
-    font-size: 1.3rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-accent-hover, #fcd34d);
-    white-space: nowrap;
-}
-.skill-formula {
-    font-size: 0.72rem;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-disabled, #6b7280);
-    word-break: break-all;
-}
-.skill-terms {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-.term-row,
-.factor-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.78rem;
-    color: var(--color-text-muted, #9ca3af);
-}
-.factor-note {
-    display: block;
-    font-size: 0.68rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-.term-value {
-    text-align: right;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-secondary, #d1d5db);
-    white-space: nowrap;
-}
-.part-label {
-    margin-top: 0.3rem;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #7dd3fc;
-}
-.detail-toggle {
-    align-self: flex-start;
-    background: none;
-    border: none;
-    padding: 0.1rem 0;
-    cursor: pointer;
-    font-size: 0.8rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.detail-toggle:focus-visible {
-    outline: 2px solid var(--color-accent-hover, #fcd34d);
-    outline-offset: 2px;
-}
-
-/* 嵌入的破防面板：套用本頁的卡片／標題／表格樣式 */
-.pb-embed :deep(.pb-panel) {
-    font-size: 0.8rem;
-}
-.pb-embed :deep(.pb-panel .el-card) {
-    background: var(--color-bg-secondary, #1f2937) !important;
-    border: 1px solid var(--color-border-primary, #374151) !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin-bottom: 0.75rem !important;
-}
-.pb-embed :deep(.pb-panel .el-card__body) {
-    padding: 0.6rem 0.75rem;
-}
-.pb-embed :deep(.pb-panel h2) {
-    font-size: 0.85rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.pb-embed :deep(.pb-panel .cfg-grid) {
-    grid-template-columns: 1fr !important;
-}
-.pb-embed :deep(.pb-panel .cmp-table) {
-    font-size: 0.78rem;
-}
-
-@media (max-width: 900px) {
-    .sim-layout {
-        grid-template-columns: 1fr;
-    }
-    .dashboard-panel {
-        position: static;
-    }
-    .field-label {
-        width: 130px;
-    }
 }
 </style>

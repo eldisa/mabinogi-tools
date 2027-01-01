@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch, onMounted, nextTick } from "vue";
-import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
-import { useNamedPresetList, usePresetPicks } from "../composables/useNamedPresets";
-import { InfoFilled } from "@element-plus/icons-vue";
+import { readJson, useAutosave, useDisplayPrefs } from "../composables/useCalculatorStorage";
+import { useCalculatorPresets, useNamedPresetList, usePresetPicks } from "../composables/useNamedPresets";
 import { ElMessageBox } from "element-plus";
 import {
     WEAPON_TYPE_OPTIONS,
@@ -72,7 +71,6 @@ import {
     type SkillUsageCounts,
     type ArmorBreakSettings,
     type DamageEfficiencyItem,
-    type CritDisplayMode,
 } from "../data/shieldKnightCalculator";
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 import { calculateSunMoonBonus } from "../data/mabinogiCombat";
@@ -92,6 +90,8 @@ import StatTradeoffChart from "../components/StatTradeoffChart.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
 import { ARCANE_EXTRA_DETAIL } from "../data/arcaneExtra";
+import PresetPanel from "../components/PresetPanel.vue";
+import ResultRow from "../components/ResultRow.vue";
 import ShareSettings from "../components/ShareSettings.vue";
 import { copyText } from "../utils/clipboard";
 
@@ -102,17 +102,11 @@ const DISPLAY_PREFS_KEY = "shield_knight_calc_display_v1";
 // 部位比較尚未定案，先隱藏（改成 true 即可恢復分頁）
 const SHOW_SLOT_COMPARE = false;
 const TAB_NAMES = ["character", "equipment", "critextra", "skill", "expensive", "ogham", "usage", "compare", ...(SHOW_SLOT_COMPARE ? ["slotcompare"] : []), "efficiency", "armorbreak"];
-const CRIT_MODES: CritDisplayMode[] = ["noCrit", "crit", "expected"];
-function loadDisplayPrefs(): { tab?: string; critMode?: string; showTalent?: boolean; showArcane?: boolean; applyCombo?: boolean } {
-    try {
-        return JSON.parse(localStorage.getItem(DISPLAY_PREFS_KEY) ?? "{}") ?? {};
-    } catch {
-        return {};
-    }
-}
-const displayPrefs = loadDisplayPrefs();
-// 舊版有獨立的「攻擊力」分頁（attack），已併入角色分頁
-const activeTab = ref(TAB_NAMES.includes(displayPrefs.tab ?? "") ? (displayPrefs.tab as string) : "character");
+const showArcaneCards = ref(true);
+const showTalentCards = ref(true);
+/** 才能技能卡片是否套用連續技卡片（只影響卡片顯示） */
+const applyComboCard = ref(true);
+const { activeTab, critDisplayMode } = useDisplayPrefs(DISPLAY_PREFS_KEY, TAB_NAMES, { showTalent: showTalentCards, showArcane: showArcaneCards, applyCombo: applyComboCard });
 
 const currentBuild = computed(() => CHARACTER_BUILDS.find((b) => b.id === settings.characterBuildId) ?? CHARACTER_BUILDS[0]);
 const currentRaceSkill = computed(() => getRaceSkillInfo(currentBuild.value));
@@ -208,27 +202,6 @@ const activeSetEffectLabels = computed(() => calcResult.value.activeTags.map((t)
 
 const allSkills = computed(() => calculateSkillsForSettings(settings));
 // 只有最下面「技能傷害」卡片可以切換暴擊顯示模式，其餘分頁（技能使用次數/裝備比較/傷害效益）維持固定用期望值，避免顯示跟總輸出對不上
-const critDisplayMode = ref<CritDisplayMode>(CRIT_MODES.includes(displayPrefs.critMode as CritDisplayMode) ? (displayPrefs.critMode as CritDisplayMode) : "expected");
-const showArcaneCards = ref(displayPrefs.showArcane !== false);
-const showTalentCards = ref(displayPrefs.showTalent !== false);
-/** 才能技能卡片是否套用連續技卡片（預設套用；只影響卡片顯示） */
-const applyComboCard = ref(displayPrefs.applyCombo !== false);
-watch([activeTab, critDisplayMode, showArcaneCards, showTalentCards, applyComboCard], () => {
-    try {
-        localStorage.setItem(
-            DISPLAY_PREFS_KEY,
-            JSON.stringify({
-                tab: activeTab.value,
-                critMode: critDisplayMode.value,
-                showTalent: showTalentCards.value,
-                showArcane: showArcaneCards.value,
-                applyCombo: applyComboCard.value,
-            }),
-        );
-    } catch {
-        /* 瀏覽器禁用儲存時忽略 */
-    }
-});
 const cardSkills = computed(() => calculateSkillsForSettings(settings, undefined, critDisplayMode.value));
 const TALENT_SKILL_IDS = ["smash-hit", "windmill-hit", "meng-ji"] as const;
 type TalentSkillId = (typeof TALENT_SKILL_IDS)[number];
@@ -617,26 +590,12 @@ const RESULT_DETAILS: Record<string, string> = {
 // ═══════════════════════════════════════════════════════
 //  紀錄保存 / 讀取
 // ═══════════════════════════════════════════════════════
-const SHIELD_KNIGHT_STORAGE_KEY = "shield_knight_calc_presets_v3";
-
-interface ShieldKnightPreset {
-    name: string;
-    timestamp: number;
-    data: ShieldKnightSettings;
-}
-
-function loadAllPresets(): ShieldKnightPreset[] {
-    try {
-        const raw = localStorage.getItem(SHIELD_KNIGHT_STORAGE_KEY);
-        if (raw) return JSON.parse(raw) || [];
-    } catch {
-        /* ignore */
-    }
-    return [];
-}
-
-const presets = ref<ShieldKnightPreset[]>(loadAllPresets());
-const newPresetName = ref("");
+/** 讀取存檔後再套一次破防面板的結果，避免被舊存檔蓋掉 */
+const presetStore = useCalculatorPresets<ShieldKnightSettings>("shield_knight_calc_presets_v3", "shield_knight_presets", settings, (data) => {
+    applyLoadedSettings(data as Partial<ShieldKnightSettings>);
+    reapplyArmorBreak();
+});
+const { presets } = presetStore;
 // ── buff 覆蓋率估算：覆蓋率 = 持續秒數 ÷ (持續秒數 + 平均空窗秒數)，空窗秒數看實戰紀錄兩次觸發中間空幾秒（已含沒命中、冷卻、暴擊刷新等實際情況），結果要按鈕才會填進覆蓋率欄位 ──
 const RAGE_IMPACT_DURATION_SECONDS = 7;
 const RAGE_IMPACT_BASE_COOLDOWN_SECONDS = 30;
@@ -649,20 +608,7 @@ const REFLECTION_TRACE_SECONDS_PER_REFORGE_LEVEL = 0.15;
 const reflectionGapSeconds = ref(0);
 const reflectionDurationSeconds = computed(() => REFLECTION_TRACE_BASE_SECONDS + settings.reflectionReforgeLevel * REFLECTION_TRACE_SECONDS_PER_REFORGE_LEVEL);
 const reflectionCoverageEstimate = computed(() => coverageFromGap(reflectionDurationSeconds.value, reflectionGapSeconds.value));
-const showPresetPanel = ref(false);
 const showDebugPanel = ref(false);
-
-const saveLocalPresets = () => localStorage.setItem(SHIELD_KNIGHT_STORAGE_KEY, JSON.stringify(presets.value));
-const accountSync = useAccountSync("shield_knight_presets", presets, mergeByTimestamp, saveLocalPresets);
-
-function persistPresets() {
-    saveLocalPresets();
-    accountSync.push();
-}
-
-// 目前讀取的存檔（用 timestamp 當識別，刪除／排序不會錯位）
-const loadedPresetTimestamp = ref<number | null>(null);
-const loadedPreset = computed(() => presets.value.find((p) => p.timestamp === loadedPresetTimestamp.value) ?? null);
 
 // ═══════════════════════════════════════════════════════
 //  技能次數組合／破防組合（各自可存多組，供「裝備比較」的 3 個 select 任選搭配）
@@ -691,34 +637,6 @@ function saveEfficiencySnapshot() {
 const viewingSnapshotTimestamp = ref<number | null>(null);
 const viewingSnapshot = computed(() => efficiencySnapshots.presets.value.find((p) => p.timestamp === viewingSnapshotTimestamp.value) ?? null);
 
-function saveAsNewPreset() {
-    const name = newPresetName.value.trim() || `配置 ${presets.value.length + 1}`;
-    const timestamp = Date.now();
-    presets.value.push({ name, timestamp, data: JSON.parse(JSON.stringify(settings)) });
-    persistPresets();
-    newPresetName.value = "";
-    loadedPresetTimestamp.value = timestamp;
-}
-
-async function savePreset() {
-    const target = loadedPreset.value;
-    if (!target) return saveAsNewPreset();
-    try {
-        await ElMessageBox.confirm(`目前讀取的是「${target.name}」，要更新這個存檔，還是另存新檔？`, "儲存", {
-            confirmButtonText: "更新此存檔",
-            cancelButtonText: "另存新檔",
-            distinguishCancelAndClose: true,
-            type: "info",
-        });
-        target.data = JSON.parse(JSON.stringify(settings));
-        target.timestamp = Date.now();
-        loadedPresetTimestamp.value = target.timestamp;
-        persistPresets();
-    } catch (action) {
-        if (action === "cancel") saveAsNewPreset();
-    }
-}
-
 // 面板在頁面 onMounted 還原自動存檔之前就會發第一次結果，還原後要再套一次，避免被舊存檔蓋掉
 const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings, ({ protBeforePierce, pierceResist, damageTakenPercent, critDamagePercent, meleePercent }) => ({
     protBeforePierce,
@@ -727,14 +645,6 @@ const { onArmorBreakResult, reapplyArmorBreak } = useArmorBreakResult(settings, 
     critDamagePercent,
     meleePercent,
 }));
-
-function loadPreset(idx: number) {
-    const data = presets.value[idx]?.data;
-    if (!data) return;
-    applyLoadedSettings(data);
-    reapplyArmorBreak();
-    loadedPresetTimestamp.value = presets.value[idx].timestamp;
-}
 
 // ═══════════════════════════════════════════════════════
 //  裝備比較（最多 3 欄，每欄各自挑「裝備配置／技能次數組合／破防組合」，未選則用目前分頁的活值）
@@ -761,20 +671,6 @@ const comparisonColumns = computed(() =>
         };
     }),
 );
-
-function deletePreset(idx: number) {
-    if (presets.value[idx]?.timestamp === loadedPresetTimestamp.value) loadedPresetTimestamp.value = null;
-    presets.value.splice(idx, 1);
-    persistPresets();
-}
-
-function renamePreset(idx: number, name: string) {
-    const item = presets.value[idx];
-    if (item) {
-        item.name = name;
-        persistPresets();
-    }
-}
 
 function fmtDate(ts: number): string {
     return new Date(ts).toLocaleString("zh-TW", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -813,38 +709,15 @@ function downloadDebugData() {
 //  自動儲存（每次修改都存一份「目前設定」，跟已命名的配置分開存，
 //  重新整理頁面時優先還原這份，不用怕手動忘記按「儲存目前設定」）
 // ═══════════════════════════════════════════════════════
-const SHIELD_KNIGHT_AUTOSAVE_KEY = "shield_knight_calc_autosave_v1";
-let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-
-function loadAutosave(): Partial<ShieldKnightSettings> | null {
-    try {
-        const raw = localStorage.getItem(SHIELD_KNIGHT_AUTOSAVE_KEY);
-        if (raw) return JSON.parse(raw);
-    } catch {
-        /* ignore */
-    }
-    return null;
-}
-
-function persistAutosaveNow() {
-    localStorage.setItem(SHIELD_KNIGHT_AUTOSAVE_KEY, JSON.stringify(settings));
-}
-
-watch(
-    settings,
-    () => {
-        clearTimeout(autosaveTimer);
-        autosaveTimer = setTimeout(persistAutosaveNow, 500);
-    },
-    { deep: true },
-);
+const AUTOSAVE_KEY = "shield_knight_calc_autosave_v1";
+useAutosave(AUTOSAVE_KEY, settings);
 
 onMounted(() => {
-    const autosaved = loadAutosave();
+    const autosaved = readJson<Partial<ShieldKnightSettings>>(AUTOSAVE_KEY);
     if (autosaved) {
         applyLoadedSettings(autosaved);
     } else if (presets.value.length > 0) {
-        loadPreset(0);
+        presetStore.load(0);
     }
     reapplyArmorBreak();
 });
@@ -878,29 +751,7 @@ onMounted(() => {
         <div class="sim-layout">
             <!-- ════════ 左側 — 設定 ════════ -->
             <div class="form-panel">
-                <el-card class="preset-card">
-                    <div class="preset-head" :class="{ open: showPresetPanel }" @click="showPresetPanel = !showPresetPanel">
-                        <span class="preset-head-title">💾 儲存 / 讀取</span>
-                        <span class="preset-head-count">{{ presets.length }} 套</span>
-                        <span v-if="loadedPreset" class="preset-loaded">目前讀取：{{ loadedPreset.name }}</span>
-                        <span class="preset-head-chevron" :style="{ transform: showPresetPanel ? 'rotate(180deg)' : 'rotate(0deg)' }">▼</span>
-                    </div>
-                    <template v-if="showPresetPanel">
-                        <div class="preset-save-row">
-                            <el-input v-model="newPresetName" placeholder="配置名稱（留空自動命名）" size="small" clearable @keyup.enter="savePreset" />
-                            <el-button type="primary" size="small" @click="savePreset">儲存目前設定</el-button>
-                        </div>
-                        <div v-if="presets.length === 0" class="preset-empty">尚無儲存配置</div>
-                        <div v-else class="preset-list">
-                            <div v-for="(preset, idx) in presets" :key="idx" class="preset-item" :class="{ 'preset-item-loaded': preset.timestamp === loadedPresetTimestamp }">
-                                <el-input :model-value="preset.name" size="small" class="preset-name-input" @change="(v: string) => renamePreset(idx, v)" />
-                                <span class="preset-date">{{ fmtDate(preset.timestamp) }}</span>
-                                <el-button size="small" plain @click="loadPreset(idx)">讀取</el-button>
-                                <el-button size="small" type="danger" plain @click="deletePreset(idx)">✕</el-button>
-                            </div>
-                        </div>
-                    </template>
-                </el-card>
+                <PresetPanel :store="presetStore" />
 
                 <div class="quick-actions">
                     <el-checkbox v-model="settings.oghamEnabled">符文版本（顯示歐甘分頁）</el-checkbox>
@@ -1789,304 +1640,59 @@ onMounted(() => {
                     <div class="result-card-header">
                         <span class="grade-name">最終面板</span>
                     </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            乾淨最大傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.cleanMaxDamage }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(calcResult.cleanMaxDamage) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            髒髒總和
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.dirtyMaxDamageTotal }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(calcResult.dirtyMaxDamageTotal) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            常數攻擊力
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.constantAttackPower }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(calcResult.constantAttackPower) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            最終最大傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.finalMaxDamage }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ fmtInt(calcResult.finalMaxDamageGameValue) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            最大生命值
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.maxHp }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtStat(finalStats.maxHp) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            防禦
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.defense }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtStat(finalStats.defense) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            保護
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.protection }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtStat(finalStats.protection) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            魔法防禦
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.magicDefense }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtStat(finalStats.magicDefense) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            魔法保護
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.magicProtection }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtStat(finalStats.magicProtection) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            加護力
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                <div class="detail-breakdown">
-                                    <div v-for="p in defensePowerParts" :key="p.label" class="detail-breakdown-row">
-                                        <span>{{ p.label }}</span>
-                                        <span>{{ fmtDecimal(p.value) }}</span>
-                                    </div>
-                                    <div class="detail-breakdown-row detail-breakdown-total">
-                                        <span>加護力</span>
-                                        <span>{{ fmtDecimal(finalStats.defensePower) }}</span>
-                                    </div>
+                    <ResultRow label="乾淨最大傷害" :detail="RESULT_DETAILS.cleanMaxDamage">{{ fmtInt(calcResult.cleanMaxDamage) }}</ResultRow>
+                    <ResultRow label="髒髒總和" :detail="RESULT_DETAILS.dirtyMaxDamageTotal">{{ fmtInt(calcResult.dirtyMaxDamageTotal) }}</ResultRow>
+                    <ResultRow label="常數攻擊力" :detail="RESULT_DETAILS.constantAttackPower">{{ fmtInt(calcResult.constantAttackPower) }}</ResultRow>
+                    <ResultRow label="最終最大傷害" :detail="RESULT_DETAILS.finalMaxDamage" main>{{ fmtInt(calcResult.finalMaxDamageGameValue) }}</ResultRow>
+                    <ResultRow label="最大生命值" :detail="RESULT_DETAILS.maxHp">{{ fmtStat(finalStats.maxHp) }}</ResultRow>
+                    <ResultRow label="防禦" :detail="RESULT_DETAILS.defense">{{ fmtStat(finalStats.defense) }}</ResultRow>
+                    <ResultRow label="保護" :detail="RESULT_DETAILS.protection">{{ fmtStat(finalStats.protection) }}</ResultRow>
+                    <ResultRow label="魔法防禦" :detail="RESULT_DETAILS.magicDefense">{{ fmtStat(finalStats.magicDefense) }}</ResultRow>
+                    <ResultRow label="魔法保護" :detail="RESULT_DETAILS.magicProtection">{{ fmtStat(finalStats.magicProtection) }}</ResultRow>
+                    <ResultRow label="加護力" main>
+                        <template #detail>
+                            <div class="detail-breakdown">
+                                <div v-for="p in defensePowerParts" :key="p.label" class="detail-breakdown-row">
+                                    <span>{{ p.label }}</span>
+                                    <span>{{ fmtDecimal(p.value) }}</span>
                                 </div>
-                                {{ RESULT_DETAILS.defensePower }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ fmtInt(finalStats.defensePower) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            盾牌減傷率
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.shieldDamageReduction }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtPercent(finalStats.shieldDamageReduction) }}</span>
-                    </div>
+                                <div class="detail-breakdown-row detail-breakdown-total">
+                                    <span>加護力</span>
+                                    <span>{{ fmtDecimal(finalStats.defensePower) }}</span>
+                                </div>
+                            </div>
+                            {{ RESULT_DETAILS.defensePower }}
+                        </template>
+                        {{ fmtInt(finalStats.defensePower) }}
+                    </ResultRow>
+                    <ResultRow label="盾牌減傷率" :detail="RESULT_DETAILS.shieldDamageReduction">{{ fmtPercent(finalStats.shieldDamageReduction) }}</ResultRow>
                     <div class="result-group-label">暴擊／額外傷害／增傷倍率</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            暴擊率
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.criticalRatePercent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.criticalRatePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            暴擊傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.criticalDamagePercent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.criticalDamagePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            暴擊傷害期望值
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.criticalDamageExpected }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtRatio(calcResult.criticalDamageExpected) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            武器額外傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.weaponExtraDamagePercent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtRatio(calcResult.weaponExtraDamagePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            通用額外傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.generalExtraDamageMultiplier }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.generalExtraDamageMultiplier) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            秘法額外傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.arcaneExtraDamagePercent }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">+{{ fmtRatio(calcResult.arcaneExtraDamagePercent) }}%</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            保護減算
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.protectionReduction }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.protectionReduction) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            才能增加傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.talentIncreaseDamageMultiplier }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.talentIncreaseDamageMultiplier) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            最終增加傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.finalIncreaseDamageMultiplier }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.finalIncreaseDamageMultiplier) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            省察的痕跡（只乘秘法技能）
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.reflectionTraceMultiplier }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtMultiplier(calcResult.arcaneFinalIncreaseDamageMultiplier / calcResult.finalIncreaseDamageMultiplier) }}</span>
-                    </div>
+                    <ResultRow label="暴擊率" :detail="RESULT_DETAILS.criticalRatePercent">{{ fmtRatio(calcResult.criticalRatePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊傷害" :detail="RESULT_DETAILS.criticalDamagePercent">{{ fmtRatio(calcResult.criticalDamagePercent) }}%</ResultRow>
+                    <ResultRow label="暴擊傷害期望值" :detail="RESULT_DETAILS.criticalDamageExpected">{{ fmtRatio(calcResult.criticalDamageExpected) }}%</ResultRow>
+                    <ResultRow label="武器額外傷害" :detail="RESULT_DETAILS.weaponExtraDamagePercent">+{{ fmtRatio(calcResult.weaponExtraDamagePercent) }}%</ResultRow>
+                    <ResultRow label="通用額外傷害" :detail="RESULT_DETAILS.generalExtraDamageMultiplier">{{ fmtMultiplier(calcResult.generalExtraDamageMultiplier) }}</ResultRow>
+                    <ResultRow label="秘法額外傷害" :detail="RESULT_DETAILS.arcaneExtraDamagePercent">+{{ fmtRatio(calcResult.arcaneExtraDamagePercent) }}%</ResultRow>
+                    <ResultRow label="保護減算" :detail="RESULT_DETAILS.protectionReduction">{{ fmtMultiplier(calcResult.protectionReduction) }}</ResultRow>
+                    <ResultRow label="才能增加傷害" :detail="RESULT_DETAILS.talentIncreaseDamageMultiplier">{{ fmtMultiplier(calcResult.talentIncreaseDamageMultiplier) }}</ResultRow>
+                    <ResultRow label="最終增加傷害" :detail="RESULT_DETAILS.finalIncreaseDamageMultiplier">{{ fmtMultiplier(calcResult.finalIncreaseDamageMultiplier) }}</ResultRow>
+                    <ResultRow label="省察的痕跡（只乘秘法技能）" :detail="RESULT_DETAILS.reflectionTraceMultiplier">{{ fmtMultiplier(calcResult.arcaneFinalIncreaseDamageMultiplier / calcResult.finalIncreaseDamageMultiplier) }}</ResultRow>
                     <div class="result-group-label">才能技能能力值（風車/突擊餵進秘法技能公式，重擊僅供參考）</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            風車傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.windmillDamage }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(abilities.windmillDamage) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            突擊傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.chargeDamage }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(abilities.chargeDamage) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            重擊傷害
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.smashDamage }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value sub">{{ fmtInt(abilities.smashDamage) }}</span>
-                    </div>
+                    <ResultRow label="風車傷害" :detail="RESULT_DETAILS.windmillDamage">{{ fmtInt(abilities.windmillDamage) }}</ResultRow>
+                    <ResultRow label="突擊傷害" :detail="RESULT_DETAILS.chargeDamage">{{ fmtInt(abilities.chargeDamage) }}</ResultRow>
+                    <ResultRow label="重擊傷害" :detail="RESULT_DETAILS.smashDamage">{{ fmtInt(abilities.smashDamage) }}</ResultRow>
                     <div class="result-group-label">發動中的套裝效果</div>
-                    <div class="result-row" v-if="activeSetEffectLabels.length === 0">
-                        <span class="result-label">無</span>
-                    </div>
-                    <div class="result-row" v-for="label in activeSetEffectLabels" :key="label">
-                        <span class="result-label">{{ label }}</span>
-                    </div>
+                    <ResultRow v-if="activeSetEffectLabels.length === 0" label="無" />
+                    <ResultRow v-for="label in activeSetEffectLabels" :key="label" :label="label" />
                     <div class="result-group-label">總輸出（見「技能使用次數」分頁）</div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            總輸出
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                {{ RESULT_DETAILS.totalOutput }}
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ fmtInt(totalOutput) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">
-                            標準戰鬥力
-                            <el-popover trigger="click" :width="280" popper-class="detail-popover">
-                                <template #reference><el-icon class="info-icon"><InfoFilled /></el-icon></template>
-                                固定用「打王」範本的技能次數計算總輸出，不受你自己填的次數影響，可以直接和不同配置、不同人的結果比較強度。
-                            </el-popover>
-                        </span>
-                        <span class="result-value">{{ fmtInt(standardPower) }}</span>
-                    </div>
-                    <div class="result-row">
-                        <span class="result-label">標準戰鬥力（含戰場上的狂吼）</span>
-                        <span class="result-value sub">{{ fmtInt(standardPowerBattleCry) }}</span>
-                    </div>
+                    <ResultRow label="總輸出" :detail="RESULT_DETAILS.totalOutput" main>{{ fmtInt(totalOutput) }}</ResultRow>
+                    <ResultRow label="標準戰鬥力" detail="固定用「打王」範本的技能次數計算總輸出，不受你自己填的次數影響，可以直接和不同配置、不同人的結果比較強度。" main>{{ fmtInt(standardPower) }}</ResultRow>
+                    <ResultRow label="標準戰鬥力（含戰場上的狂吼）">{{ fmtInt(standardPowerBattleCry) }}</ResultRow>
                     <template v-if="targetSummary">
                         <div class="result-group-label">目標狀態（破防）</div>
-                        <div class="result-row">
-                            <span class="result-label">最終有效銳利等級</span>
-                            <span class="result-value sub">{{ targetSummary.effectiveSharp }}</span>
-                        </div>
-                        <div class="result-row">
-                            <span class="result-label">最終目標減傷</span>
-                            <span class="result-value sub">{{ fmtDecimal(targetSummary.reductionPercent) }}%</span>
-                        </div>
-                        <div class="result-row">
-                            <span class="result-label">目標受擊增傷</span>
-                            <span class="result-value sub">+{{ fmtDecimal(targetSummary.damageTakenPercent) }}%</span>
-                        </div>
+                        <ResultRow label="最終有效銳利等級">{{ targetSummary.effectiveSharp }}</ResultRow>
+                        <ResultRow label="最終目標減傷">{{ fmtDecimal(targetSummary.reductionPercent) }}%</ResultRow>
+                        <ResultRow label="目標受擊增傷">+{{ fmtDecimal(targetSummary.damageTakenPercent) }}%</ResultRow>
                     </template>
                 </div>
 
@@ -2241,32 +1847,18 @@ onMounted(() => {
     </div>
 </template>
 
+<style scoped src="../components/calcLayout.css"></style>
+<style scoped src="../components/calcSkillCards.css"></style>
 <style scoped>
 .sk-calc {
     min-height: 100vh;
     padding: 1.5rem;
     box-sizing: border-box;
 }
-
-.page-title {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    font-size: 1.8rem;
-}
-.page-subtitle {
-    font-size: 1rem;
-    color: var(--color-text-muted, #6b7280);
-    font-weight: 400;
-}
 .quick-start-list {
     margin: 0.25rem 0 0.6rem;
     padding-left: 1.2rem;
     line-height: 1.7;
-}
-.setting-tabs :deep(.el-tabs__item) {
-    padding: 0 10px;
 }
 .combo-best {
     color: var(--color-accent-hover, #fcd34d);
@@ -2274,29 +1866,6 @@ onMounted(() => {
 .verify-alert {
     max-width: 1280px;
     margin: 0 auto 1.5rem;
-}
-
-.sim-layout {
-    display: grid;
-    grid-template-columns: 1fr 280px;
-    gap: 1.5rem;
-    max-width: 1280px;
-    margin: 0 auto;
-    align-items: flex-start;
-}
-
-.form-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
-}
-
-.quick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
 }
 .ogham-slot {
     margin-bottom: 0.75rem;
@@ -2337,32 +1906,11 @@ onMounted(() => {
     font-weight: 600;
     color: var(--color-text-secondary, #d1d5db);
 }
-.preset-head-count {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-}
-.preset-loaded {
-    font-size: 0.72rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.preset-item-loaded {
-    outline: 1px solid var(--color-accent-hover, #fcd34d);
-}
 .preset-head-chevron {
     margin-left: auto;
     font-size: 0.8rem;
     color: var(--color-text-muted, #9ca3af);
     transition: transform 0.2s ease;
-}
-.preset-save-row {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-.preset-empty {
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    padding: 0.4rem 0;
 }
 .preset-list {
     display: flex;
@@ -2387,58 +1935,6 @@ onMounted(() => {
     white-space: nowrap;
     flex-shrink: 0;
 }
-
-/* ── 設定分頁 ── */
-.setting-tabs {
-    border-radius: 12px;
-    overflow: hidden;
-}
-.tab-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding-top: 0.25rem;
-}
-
-.field-section-label {
-    margin: 0.5rem 0 0.1rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-accent-hover, #fcd34d);
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-    padding-bottom: 0.2rem;
-}
-.field-section-label:first-child {
-    margin-top: 0;
-}
-
-.field-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-.field-select {
-    width: 220px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-select-sm {
-    width: 120px;
-    max-width: 100%;
-    flex-shrink: 0;
-}
-.field-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-    width: 140px;
-    flex-shrink: 0;
-    line-height: 1.3;
-}
-.switch-label {
-    font-size: 0.83rem;
-    color: var(--color-text-secondary, #d1d5db);
-}
 .sort-header {
     background: none;
     border: 0;
@@ -2460,11 +1956,6 @@ onMounted(() => {
     font-size: 0.75rem;
     color: var(--color-text-muted, #9ca3af);
 }
-.field-hint {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    flex-basis: 100%;
-}
 .debug-dump {
     background: rgba(0, 0, 0, 0.3);
     border: 1px solid var(--color-border-primary, #374151);
@@ -2478,64 +1969,11 @@ onMounted(() => {
     max-height: 480px;
     overflow-y: auto;
 }
-
-/* ── 小表格（裝備欄位/聖水/細工共用） ── */
-.equip-table-wrap {
-    overflow-x: auto;
-}
-.equip-table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 0.78rem;
-}
-.equip-table th,
-.equip-table td {
-    padding: 0.3rem 0.35rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-    text-align: left;
-    white-space: nowrap;
-}
-.equip-table thead th {
-    color: var(--color-text-muted, #9ca3af);
-    font-weight: 600;
-}
-.equip-slot-label {
-    color: var(--color-text-secondary, #d1d5db);
-    font-weight: 600;
-}
-/* 嵌入的破防面板：套用本頁的卡片／標題／表格樣式（面板本身維持獨立頁面的樣式） */
-.pb-embed :deep(.pb-panel) {
-    font-size: 0.8rem;
-}
-.pb-embed :deep(.pb-panel .el-card) {
-    background: var(--color-bg-secondary, #1f2937) !important;
-    border: 1px solid var(--color-border-primary, #374151) !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin-bottom: 0.75rem !important;
-}
-.pb-embed :deep(.pb-panel .el-card__body) {
-    padding: 0.6rem 0.75rem;
-}
-.pb-embed :deep(.pb-panel h2) {
-    font-size: 0.85rem;
-    color: var(--color-accent-hover, #fcd34d);
-}
-.pb-embed :deep(.pb-panel .cfg-grid) {
-    grid-template-columns: 1fr !important;
-}
-.pb-embed :deep(.pb-panel .cmp-table) {
-    font-size: 0.78rem;
-}
 .skill-icon-inline {
     display: inline-block;
     vertical-align: middle;
     margin-right: 0.3rem;
     border-radius: 4px;
-}
-.equip-input {
-    width: 90px;
 }
 .equip-input :deep(.el-input__inner) {
     text-align: left;
@@ -2545,10 +1983,6 @@ onMounted(() => {
 }
 .reforge-level-select {
     width: 110px;
-}
-.equip-na-cell {
-    text-align: center;
-    color: var(--color-text-disabled, #6b7280);
 }
 .comparison-best {
     background: rgba(251, 191, 36, 0.12);
@@ -2569,120 +2003,11 @@ onMounted(() => {
     font-size: 0.8rem;
     color: var(--color-text-secondary, #d1d5db);
 }
-
-/* ── 右側最終面板 ── */
-.dashboard-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    position: sticky;
-    top: 1rem;
-}
-.result-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border-radius: 12px;
-    padding: 1.1rem 1.25rem;
-    border: 1px solid var(--color-border-primary, #374151);
-}
-.grade-inspiring {
-    border-color: var(--color-accent-primary, #fbbf24);
-}
-.result-card-header {
-    margin-bottom: 0.6rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.grade-name {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--color-text-primary, #f9fafb);
-}
-.grade-inspiring .grade-name {
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 0.2rem 0;
-    gap: 0.5rem;
-}
-.result-label {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #9ca3af);
-}
-.info-icon {
-    margin-left: 0.3rem;
-    font-size: 0.78rem;
-    color: var(--color-text-disabled, #6b7280);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.info-icon:hover {
-    color: var(--color-accent-hover, #fcd34d);
-}
-.result-value {
-    font-size: 1.35rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-primary, #f9fafb);
-    white-space: nowrap;
-}
-.result-value.sub {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--color-text-secondary, #9ca3af);
-}
-.result-group-label {
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px dashed var(--color-border-primary, #374151);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--color-text-disabled, #6b7280);
-}
-
-.util-copyrights {
-    font-size: 0.72rem;
-    color: var(--color-text-disabled, #6b7280);
-    line-height: 1.6;
-}
-
-/* ── 技能傷害 ── */
-.skill-section {
-    max-width: 1280px;
-    margin: 1.5rem auto 0;
-}
-.skill-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.4rem;
-}
-.skill-section-title {
-    font-size: 1.2rem;
-    margin: 0;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-section-hint {
-    margin-bottom: 0.75rem;
-}
 .skill-section-filters {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1.25rem;
     margin-bottom: 0.5rem;
-}
-.skill-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
 }
 .combo-toggle {
     align-self: flex-start;
@@ -2697,69 +2022,16 @@ onMounted(() => {
     outline: 2px solid var(--color-accent-hover, #fcd34d);
     outline-offset: 2px;
 }
-.skill-card {
-    background: var(--color-bg-secondary, #1f2937);
-    border: 1px solid var(--color-border-primary, #374151);
-    border-radius: 12px;
-    padding: 1rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
 .skill-card-locked {
     opacity: 0.75;
-}
-.skill-card-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--color-border-primary, #374151);
-}
-.skill-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--color-text-primary, #f9fafb);
-}
-.skill-name img {
-    border-radius: 4px;
-    flex-shrink: 0;
-}
-.skill-damage {
-    font-size: 1.3rem;
-    font-weight: 700;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-accent-hover, #fcd34d);
-    white-space: nowrap;
-}
-.locked-badge {
-    font-size: 0.74rem;
-    color: #f87171;
-}
-.skill-terms {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
 }
 .term-row {
     display: grid;
     grid-template-columns: 1fr 3.5rem 5rem;
-    gap: 0.4rem;
-    font-size: 0.78rem;
-    color: var(--color-text-muted, #9ca3af);
 }
 .term-ratio {
     text-align: right;
     color: var(--color-text-disabled, #6b7280);
-}
-.term-value {
-    text-align: right;
-    font-family: var(--font-family-mono, monospace);
-    color: var(--color-text-secondary, #d1d5db);
 }
 .skill-passive {
     font-size: 0.76rem;
@@ -2793,27 +2065,10 @@ onMounted(() => {
     padding-top: 0.4rem;
     border-top: 1px dashed rgba(255, 255, 255, 0.12);
 }
-
-/* 響應式 */
-@media (max-width: 900px) {
-    .sim-layout {
-        grid-template-columns: 1fr;
-    }
-    .dashboard-panel {
-        position: static;
-    }
-    .field-label {
-        width: 130px;
-    }
-}
 </style>
 
 <style>
 /* el-popover 的內容會 teleport 到 body，scoped 樣式碰不到，另外開一個全域區塊 */
-.detail-popover {
-    font-size: 0.78rem;
-    line-height: 1.6;
-}
 .detail-breakdown {
     margin-bottom: 0.4rem;
     padding-bottom: 0.3rem;

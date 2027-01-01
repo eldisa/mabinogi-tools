@@ -8,13 +8,39 @@ export interface NamedPreset<T> {
     data: T;
 }
 
+/** 真正的存檔時間都是 13 位數，比這小的是 legacyTimestamp 產生的 */
+const LEGACY_TIMESTAMP_LIMIT = 2 ** 32;
+export const isLegacyTimestamp = (timestamp: number) => timestamp < LEGACY_TIMESTAMP_LIMIT;
+
+/** 舊的人偶存檔以名稱識別、沒有 timestamp：用名稱算出固定的值，同一個存檔在不同裝置才會得到相同的識別碼 */
+function legacyTimestamp(name: string): number {
+    let hash = 0;
+    for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+    return hash;
+}
+
+function normalizePresets<T>(list: unknown): NamedPreset<T>[] {
+    if (!Array.isArray(list)) return [];
+    return list
+        .filter((p) => typeof p?.name === "string" && p.data)
+        .map((p) => (Number.isFinite(p.timestamp) ? p : { ...p, timestamp: legacyTimestamp(p.name) }));
+}
+
+/** 更新存檔會換新的 timestamp，所以相同就是同一份；只有舊格式看不出誰比較新，以本機為準 */
+function mergePresets<T>(local: NamedPreset<T>[], remote: NamedPreset<T>[]): NamedPreset<T>[] {
+    const localLegacy = new Set(local.map((p) => p.timestamp).filter(isLegacyTimestamp));
+    return mergeByTimestamp(
+        local,
+        remote.filter((p) => !localLegacy.has(p.timestamp)),
+    );
+}
+
 /** 供「技能次數組合」「破防組合」等小型可命名存檔清單共用，行為比照裝備配置：本機 localStorage + 帳號同步。 */
 export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string, defaultName = "組合") {
     function loadAll(): NamedPreset<T>[] {
         try {
             const raw = localStorage.getItem(storageKey);
-            const list = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(list)) return list;
+            return normalizePresets<T>(JSON.parse(raw ?? "[]"));
         } catch {
             /* ignore */
         }
@@ -29,7 +55,7 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
             /* 瀏覽器禁用儲存時忽略 */
         }
     };
-    const accountSync = useAccountSync(accountSyncKey, presets, mergeByTimestamp<NamedPreset<T>>, saveLocal);
+    const accountSync = useAccountSync(accountSyncKey, presets, mergePresets<T>, saveLocal, normalizePresets<T>);
 
     function persist() {
         saveLocal();
