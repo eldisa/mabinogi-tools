@@ -251,7 +251,7 @@ export type SecondaryTitleId = (typeof SECONDARY_TITLE_OPTIONS)[number]["id"];
 export interface AlchemySettings extends CombatBonuses {
     eventBuffs: EventBuff<AlchemyEventBuffStat>[];
     alchDamage: Record<Element, number>; // 角色資訊的鍊金術傷害
-    tempAlch: { hamster: boolean; banquet: number }; // 面板沒有的四屬性鍊金術傷害：寵物倉鼠 +40、辦桌（活動走 eventBuffs）
+    tempAlch: { included: boolean; hamster: boolean; banquet: number }; // 臨時四屬性鍊金術傷害：寵物倉鼠 +40、辦桌（活動走 eventBuffs）；included = 面板已計入
     energyBonus: number; // 屬性能量累積觸發的四屬性提升（面板含此值）；化學狂歡、召喚噩夢消耗能量後扣掉
     // 鍊金術傷害 buff：面板填沒開這些 buff 的數值，依「(基礎 × 係數 + 常數) × Π(1 + buff% × 係數)」換算
     holyWaterAlchDamage: number; // 面板鍊金術傷害裡有多少來自聖水（只用在聖水比較，不影響傷害）
@@ -294,7 +294,7 @@ export function createDefaultSettings(): AlchemySettings {
     return {
         alchDamage: { fire: 2000, water: 2000, wind: 2000, earth: 2000 },
         eventBuffs: [],
-        tempAlch: { hamster: false, banquet: 0 },
+        tempAlch: { included: false, hamster: false, banquet: 0 },
         energyBonus: 0,
         holyWaterAlchDamage: 0,
         specialReformSAlchDamage: 33,
@@ -436,14 +436,16 @@ export function calculateAlchDamage(s: AlchemySettings, spent = false) {
         battleCryReforgeLevel: 0,
         coefficientMultiplier: s.resonance ? RESONANCE_RATE : 1,
     };
+    // 臨時加成不吃係數：面板已計入時先從面板扣掉，最後再加回
+    const total = calculateTempAlchDamage(s);
+    const temp = (e: Element) => (s.tempAlch.included ? Math.min(total, s.alchDamage[e]) : total);
     const buffed = (e: Element) => {
         const constant = calculateAlchConstant(s, e);
         // 屬性共鳴 ×1.03 乘在攻擊係數上（和藥水相乘，buff% 也吃），常數部分不乘（2026-10-27、10-29 實測）
-        const base = s.alchDamage[e] - (spent ? s.energyBonus : 0) - constant;
+        const base = s.alchDamage[e] - (s.tempAlch.included ? temp(e) : 0) - (spent ? s.energyBonus : 0) - constant;
         return calculateFinalMaxDamage(base, 0, constant, buffState);
     };
-    const temp = calculateTempAlchDamage(s);
-    const el = Object.fromEntries(ELEMENTS.map((e) => [e, buffed(e) + temp])) as Record<Element, number>;
+    const el = Object.fromEntries(ELEMENTS.map((e) => [e, buffed(e) + temp(e)])) as Record<Element, number>;
     return { ...el, average: ELEMENTS.reduce((sum, e) => sum + el[e], 0) / ELEMENTS.length };
 }
 
@@ -782,7 +784,11 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("gather", "鍊金術傷害 buff", "力量團聚（+15%）", s.attackBuff.strengthGather, (c) => (c.attackBuff.strengthGather = true)),
         toggle("potion", "鍊金術傷害 buff", "攻擊力藥水（×1.2）", s.attackBuff.potion, (c) => (c.attackBuff.potion = true)),
         toggle("resonance", "鍊金術傷害 buff", "屬性共鳴（×1.03）", s.resonance, (c) => (c.resonance = true)),
-        toggle("hamster", "鍊金術傷害 buff", `寵物加成：倉鼠（+${HAMSTER_ALCH_DAMAGE}）`, s.tempAlch.hamster, (c) => (c.tempAlch.hamster = true)),
+        toggle("hamster", "鍊金術傷害 buff", `寵物加成：倉鼠（+${HAMSTER_ALCH_DAMAGE}）`, s.tempAlch.hamster, (c) => {
+            c.tempAlch.hamster = true;
+            // 面板已計入時，多召喚倉鼠面板也會跟著增加
+            if (c.tempAlch.included) ELEMENTS.forEach((e) => (c.alchDamage[e] += HAMSTER_ALCH_DAMAGE));
+        }),
         toggle("hymn", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", extra.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true)),
         toggle("catalyst", "其他開關", "觸媒效應", s.catalyst, (c) => (c.catalyst = true)),
         toggle("wave", "其他開關", "元素波動（高壓火爆 +25%）", s.elementWave, (c) => (c.elementWave = true)),

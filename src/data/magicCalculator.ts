@@ -242,6 +242,7 @@ export interface MagicSettings extends CombatBonuses {
     spiritWeapon100: boolean; // 精武等級 100：+50 常數魔攻
     darkMagic: boolean; // 黑魔：+250 常數魔攻
     extraMagicAttack: number; // 寵物／秘藥／料理／機械包等臨時魔攻（吃魔攻係數）
+    extraMagicAttackIncluded: boolean; // 面板已計入臨時魔攻與活動 Buff 的魔攻，不重複加
     arcaneGlove: boolean; // 秘術手套：+100 魔攻（與面板同區，吃魔攻係數）
     magAtkPotion: boolean; // 魔攻係數 ×1.2
     vivacePercent: number; // 活潑板魔法攻擊
@@ -290,6 +291,7 @@ export function createDefaultSettings(): MagicSettings {
         spiritWeapon100: true,
         darkMagic: true,
         extraMagicAttack: 0,
+        extraMagicAttackIncluded: false,
         arcaneGlove: false,
         magAtkPotion: false,
         vivacePercent: 0,
@@ -678,7 +680,8 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
 export function calculateMagicAttack(s: MagicSettings): number {
     const constAtk = (s.spiritWeapon100 ? 50 : 0) + (s.darkMagic ? 250 : 0);
     const coeff = s.magAtkPotion ? 1.2 : 1;
-    let atk = Math.floor(constAtk + (s.panelMagicAttack - constAtk + s.extraMagicAttack + (s.arcaneGlove ? 100 : 0) + calculateMagicSunMoon(s).magicAttack + sumEventBuffs(s.eventBuffs, "magicAttack")) * coeff);
+    const extra = s.extraMagicAttackIncluded ? 0 : s.extraMagicAttack + sumEventBuffs(s.eventBuffs, "magicAttack");
+    let atk = Math.floor(constAtk + (s.panelMagicAttack - constAtk + extra + (s.arcaneGlove ? 100 : 0) + calculateMagicSunMoon(s).magicAttack) * coeff);
     atk = Math.floor(atk * (1 + (s.vivacePercent / 100) * coeff));
     // 要害貫通無法與狀態支援的增加效果同時套用
     atk = Math.floor(atk * (1 + (s.statusSupport && !s.finalIncreaseDamage.fatalPierceActive ? 0.12 : 0) * coeff));

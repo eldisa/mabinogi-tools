@@ -243,11 +243,16 @@ const RESULT_DETAILS: Record<string, string> = {
                             </div>
                             <div class="field-hint">常數魔攻已含在面板內：計算時先從面板扣掉，最後再加回（不吃魔攻係數）。</div>
 
+                            <div class="field-section-label">臨時魔攻</div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.extraMagicAttackIncluded">面板已計入以下加成</el-checkbox>
+                            </div>
+                            <div class="field-hint">沒勾：臨時魔攻會加進面板魔攻，一起吃魔攻係數。勾選：面板魔攻已含臨時魔攻與活動 Buff 的魔攻，不重複計算。</div>
                             <div class="field-row">
                                 <label class="field-label">臨時魔攻</label>
-                                <el-input-number v-model="settings.extraMagicAttack" :min="0" :max="9999" :precision="0" size="small" class="field-select" />
+                                <el-input-number v-model="settings.extraMagicAttack" :min="0" :max="9999" :precision="0" :disabled="settings.extraMagicAttackIncluded" size="small" class="field-select" aria-label="臨時魔攻" />
                             </div>
-                            <div class="field-hint">寵物（倉鼠 40／貓咪 45）、瑪紐斯秘藥 30、慶典料理、機械包等面板沒有的魔攻，會吃魔攻係數。</div>
+                            <div class="field-hint">寵物（倉鼠 40／貓咪 45）、瑪紐斯秘藥 30、慶典料理、機械包等的魔攻合計。</div>
 
                             <div class="field-section-label">魔攻係數與 Buff</div>
                             <AttackBuffFields

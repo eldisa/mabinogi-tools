@@ -19,11 +19,10 @@ const transformation = computed(() => {
 </script>
 
 <template>
-    <el-radio-group v-model="included" size="small" aria-label="面板最大傷害是否已計入髒髒加成">
-        <el-radio-button :value="false">面板未計入</el-radio-button>
-        <el-radio-button :value="true">面板已計入</el-radio-button>
-    </el-radio-group>
-    <div class="cf-hint">面板未計入（預設）：以下加成會加進面板最大傷害，一起吃攻擊係數。面板已計入：以下欄位只供參考，不重複計算。</div>
+    <div class="cf-row">
+        <el-checkbox v-model="included">面板已計入以下加成</el-checkbox>
+    </div>
+    <div class="cf-hint">沒勾：以下加成會加進面板最大傷害，一起吃攻擊係數。勾選：面板最大傷害已含以下加成與活動 Buff、聖水的最大傷害，不重複計算。</div>
     <div class="cf-row">
         <span class="cf-label">寵物加成</span>
         <el-checkbox-group v-model="petIds" :disabled="included" aria-label="寵物加成">

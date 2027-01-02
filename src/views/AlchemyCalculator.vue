@@ -270,8 +270,12 @@ const RESULT_DETAILS: Record<string, string> = {
                                 <label class="field-label">{{ ELEMENT_LABELS[el] }}鍊金術傷害</label>
                                 <el-input-number v-model="settings.alchDamage[el]" :min="0" :max="99999" :precision="0" size="small" class="field-select" />
                             </div>
-                            <div class="field-hint">請填角色資訊上的數值（不含寵物、辦桌、活動等臨時加成）。</div>
+                            <div class="field-hint">請填角色資訊上的數值；若已含寵物、辦桌、活動等臨時加成，請勾選下方「面板已計入」。</div>
                             <div class="field-section-label">臨時鍊金術傷害（四屬性同時加）</div>
+                            <div class="field-row">
+                                <el-checkbox v-model="settings.tempAlch.included">面板已計入以下加成</el-checkbox>
+                            </div>
+                            <div class="field-hint">沒勾：以下加成另外加上。勾選：面板已含以下加成與活動 Buff 的鍊金術傷害，不重複計算；這些加成不吃藥水等係數，會先從面板扣掉再加回，所以仍要照實填。</div>
                             <div class="field-row">
                                 <el-checkbox v-model="settings.tempAlch.hamster" aria-label="寵物加成 倉鼠" />
                                 <span class="switch-label">寵物加成：倉鼠（+{{ HAMSTER_ALCH_DAMAGE }}）</span>
