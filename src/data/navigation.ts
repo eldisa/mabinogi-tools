@@ -52,18 +52,6 @@ export const navGroups: NavGroup[] = [
         ],
     },
     {
-        label: "機率模擬(要拚)",
-        items: [
-            { title: "布里萊赫硬幣模擬器", path: "/brilaherec", icon: icon(Coin), description: "模擬製作布里萊赫硬幣的素質分布，支援目標設定與自動製作", keywords: ["布里萊赫", "硬幣", "brilaherec"] },
-            { title: "賭石小遊戲", path: "/stone-gambling", icon: icon(Present), description: "模擬賭石體驗，試試你的手氣", keywords: ["賭石", "月餅", "開石頭"] },
-            { title: "細工模擬器", path: "/reforge", icon: icon(MagicStick), description: "模擬細工洗詞條所需次數與費用，支援前綴後綴分別設定目標", keywords: ["細工", "洗詞條", "reforge", "세공"] },
-            { title: "聖水模擬器", path: "/holy-water", icon: icon(MagicStick), description: "模擬聖水洗屬性所需次數，支援目標屬性設定與自動模擬", keywords: ["聖水", "洗屬性", "holy water"] },
-            { title: "回音石模擬器", path: "/echostone-simulator", icon: icon(Star), description: "模擬回音石覺醒詞條，支援目標設定與連續覺醒，含打磨石機制", keywords: ["回音石", "echostone", "에코스톤", "打磨石"] },
-            { title: "歐甘符文模擬器", path: "/ogham-simulator", icon: icon(MagicStick), description: "模擬符文詞條抽取，支援鎖定、抽到目標為止與花費統計", keywords: ["符文", "洗符文", "ogham"] },
-            { title: "轉蛋模擬器", path: "/gacha-simulator", icon: icon(Present), description: "貼上機率表模擬抽取，支援多抽、抽到目標為止與統計", keywords: ["轉蛋", "抽卡", "gacha", "扭蛋", "機率"] },
-        ],
-    },
-    {
         label: "傷害計算",
         items: [
             { title: "破保數據", path: "/protection-break", icon: icon(TrendCharts), description: "比較 A、B 兩組裝備與破防組合，破保後的減傷與傷害倍率", keywords: ["破保", "保護", "破防", "減傷"] },
@@ -73,6 +61,18 @@ export const navGroups: NavGroup[] = [
             { title: "聖盾騎士傷害計算器", path: "/shield-knight", icon: icon(Umbrella), note: "MVP・技能倍率尚未對照實測傷害校正", description: "從角色與裝備一路拆解到技能傷害", keywords: ["聖盾", "騎士", "shield knight", "光輝斷罪"] },
             { title: "魔法傷害計算器", path: "/magic-calculator", icon: icon(Lightning), note: "公式來自玩家實測整理", description: "火焰／雷矢／組合箭／雷擊／火球／冰刃與秘法技能的傷害拆解", keywords: ["魔法", "法師", "大法師", "黑魔", "縛魂者", "arch-mage", "magic"] },
             { title: "人偶傷害計算器", path: "/marionette-calculator", icon: icon(DataAnalysis), note: "公式來自玩家實測・未計目標防禦", description: "旋律人偶師各幕與秘法技能的最大傷害與乘區拆解", keywords: ["人偶", "人偶術", "旋律人偶師", "marionette", "puppet"] },
+        ],
+    },
+    {
+        label: "機率模擬(要拚)",
+        items: [
+            { title: "布里萊赫硬幣模擬器", path: "/brilaherec", icon: icon(Coin), description: "模擬製作布里萊赫硬幣的素質分布，支援目標設定與自動製作", keywords: ["布里萊赫", "硬幣", "brilaherec"] },
+            { title: "賭石小遊戲", path: "/stone-gambling", icon: icon(Present), description: "模擬賭石體驗，試試你的手氣", keywords: ["賭石", "月餅", "開石頭"] },
+            { title: "細工模擬器", path: "/reforge", icon: icon(MagicStick), description: "模擬細工洗詞條所需次數與費用，支援前綴後綴分別設定目標", keywords: ["細工", "洗詞條", "reforge", "세공"] },
+            { title: "聖水模擬器", path: "/holy-water", icon: icon(MagicStick), description: "模擬聖水洗屬性所需次數，支援目標屬性設定與自動模擬", keywords: ["聖水", "洗屬性", "holy water"] },
+            { title: "回音石模擬器", path: "/echostone-simulator", icon: icon(Star), description: "模擬回音石覺醒詞條，支援目標設定與連續覺醒，含打磨石機制", keywords: ["回音石", "echostone", "에코스톤", "打磨石"] },
+            { title: "歐甘符文模擬器", path: "/ogham-simulator", icon: icon(MagicStick), description: "模擬符文詞條抽取，支援鎖定、抽到目標為止與花費統計", keywords: ["符文", "洗符文", "ogham"] },
+            { title: "轉蛋模擬器", path: "/gacha-simulator", icon: icon(Present), description: "貼上機率表模擬抽取，支援多抽、抽到目標為止與統計", keywords: ["轉蛋", "抽卡", "gacha", "扭蛋", "機率"] },
         ],
     },
     {
