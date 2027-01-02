@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <!-- 舊網址（/#/頁面）轉到新網址。登入後端仍導回 #/auth/callback，
+             token 要在 Google Analytics 載入前移出網址，由 AuthCallback.vue 讀取 -->
+        <script>
+            if (location.hash.startsWith("#/")) {
+                let path = location.hash.slice(2);
+                if (path.startsWith("auth/callback?")) {
+                    sessionStorage.setItem("auth_callback", path.split("?")[1]);
+                    path = "auth/callback";
+                }
+                history.replaceState(null, "", "/mabinogi-tools/" + path);
+            }
+            // 頁面開著時在同一分頁貼上舊網址，只會觸發 hashchange
+            addEventListener("hashchange", () => location.hash.startsWith("#/") && location.reload());
+        </script>
+        <!-- Google tag (gtag.js) -->
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-6FXXEPNED6"></script>
+        <script>
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', 'G-6FXXEPNED6');
+        </script>
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/svg+xml" href="/mabinogi-tools/favicon.ico" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>歐甘符文 | 瑪奇小工具</title>
+        <meta name="description" content="查詢各祕法的符文組合技與詞條效果" />
+        <!-- Open Graph -->
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="瑪奇小工具" />
+        <meta property="og:title" content="歐甘符文" />
+        <meta property="og:description" content="查詢各祕法的符文組合技與詞條效果" />
+        <meta property="og:url" content="https://eldisa.github.io/mabinogi-tools/ogham" />
+        <!-- Twitter Card -->
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="歐甘符文" />
+        <meta name="twitter:description" content="查詢各祕法的符文組合技與詞條效果" />
+      <script type="module" crossorigin src="/mabinogi-tools/assets/index-_ytqq5Ts.js"></script>
+      <link rel="stylesheet" crossorigin href="/mabinogi-tools/assets/index-Bdv4vulp.css">
+    </head>
+    <body>
+        <div id="app"></div>
+    </body>
+</html>
