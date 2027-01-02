@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import MainLayout from '../views/MainLayout.vue'
 import Home from '../views/Home.vue';
 import About from '../views/About.vue';
@@ -255,12 +255,14 @@ const routes = [
             component: Settings,
         },]
     },
-
-
+    {
+        path: '/:pathMatch(.*)*',
+        redirect: '/',
+    },
 ];
 
 const router = createRouter({
-    history: createWebHashHistory('/mabinogi-tools/'),
+    history: createWebHistory(import.meta.env.BASE_URL),
     routes
 });
 

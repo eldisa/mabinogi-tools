@@ -20,7 +20,7 @@ export function encodeShareCode(calcId: string, settings: object, defaults: obje
 export function decodeShareCode(calcId: string, text: string, defaults: object, acceptUnlabeled = false): { data: Fields } | { error: string } {
     const invalid = { error: "代碼格式不正確，無法匯入" };
     try {
-        const code = /[?&]s=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? text.trim();
+        const code = /[?&#]s=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? text.trim();
         const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
         const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalid;

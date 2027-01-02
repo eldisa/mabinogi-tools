@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 傷害計算機共用：複製分享連結／設定代碼、匯入代碼，並處理網址帶進來的 ?s=
+// 傷害計算機共用：複製分享連結／設定代碼、匯入代碼，並處理網址帶進來的代碼
 import { onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -22,7 +22,8 @@ const ownPath = route.path;
 
 const encode = () => encodeShareCode(props.calcId, props.settings, props.createDefaults());
 const copyCode = () => copyText(encode(), "已複製設定代碼");
-const copyLink = () => copyText(`${location.origin}${location.pathname}#${ownPath}?s=${encode()}`, "已複製分享連結");
+// 代碼放在 # 後面：不會送到伺服器，也就不受網址長度限制
+const copyLink = () => copyText(`${location.origin}${router.resolve(ownPath).href}#s=${encode()}`, "已複製分享連結");
 
 async function importCode(text: string) {
     const result = decodeShareCode(props.calcId, text, props.createDefaults(), props.acceptUnlabeled);
@@ -61,12 +62,13 @@ async function promptImport() {
 
 onMounted(() =>
     watch(
-        () => route.query.s,
+        // ?s= 是舊的分享連結
+        () => route.query.s ?? /^#s=(.+)/.exec(route.hash)?.[1],
         (code) => {
             // 切到別的計算機時，這個元件卸載前也會看到新網址，不能搶著處理
             if (typeof code !== "string" || route.path !== ownPath) return;
-            // 先把 ?s= 從網址拿掉，避免重新整理又被詢問／覆蓋
-            router.replace({ query: {} });
+            // 先把代碼從網址拿掉，避免重新整理又被詢問／覆蓋
+            router.replace(ownPath);
             importCode(code);
         },
         { immediate: true },
