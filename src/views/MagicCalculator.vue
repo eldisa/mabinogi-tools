@@ -39,6 +39,7 @@ import {
     type MagicCircleKey,
     USAGE_SAMPLES,
 } from "../data/magicCalculator";
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
@@ -200,6 +201,7 @@ const RESULT_DETAILS: Record<string, string> = {
 
 <template>
     <div class="magic-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">魔法傷害計算器</span>
             <span class="page-subtitle">攻擊力 → 武器裝備 → 精通細工 → 暴擊增傷 → 技能傷害拆解</span>

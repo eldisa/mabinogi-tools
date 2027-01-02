@@ -9,6 +9,7 @@ import {
     COMBAT_SERVICE_PERCENT,
     comboStrikeStats,
     DAKOTA_PERCENT,
+    DOOM_ROBE_PERCENT,
     fatalPiercePercent,
     getEquipSet,
     TALENT_EXTRA_PERCENT as TALENT,
@@ -114,6 +115,7 @@ const GENERAL_FIELDS = [
         <el-input-number v-model="settings.extraDamage[f.key]" :min="0" :max="MAX.extraDamage[f.key]" :step="f.step" :value-on-clear="0" size="small" class="cb-input" :aria-label="`通用額外傷害 ${f.label}`" />
     </div>
     <el-checkbox v-model="settings.extraDamage.hymnBattlefieldBonusActive">聖詠演奏（{{ hymn.label }} % 的 10% 加進通用額外，目前 +{{ fmt(hymn.percent * 0.1) }}%）</el-checkbox>
+    <el-checkbox v-model="settings.extraDamage.doomRobeActive">末日長袍（台服未開放，+{{ DOOM_ROBE_PERCENT }}%）</el-checkbox>
     <div class="cb-row">
         <span class="cb-label">裝備套裝（擇一）</span>
         <el-radio-group v-model="equipSet" size="small" aria-label="裝備套裝">

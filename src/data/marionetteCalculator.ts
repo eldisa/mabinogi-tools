@@ -638,6 +638,7 @@ export function calculateEfficiency(s: MarionetteSettings): EfficiencyRow[] {
     toggle(other, "聖詠演奏", s.extraDamage.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true));
     if (spirit) toggle(other, "精靈武器 弱點分析", s.extraDamage.spiritWeaknessActive, (c) => (c.extraDamage.spiritWeaknessActive = true));
     toggle(other, "拉狄卡的氣息（人類藍月亮）", s.extraDamage.radicaActive, (c) => (c.extraDamage.radicaActive = true));
+    toggle(other, "末日長袍（台服未開放，通用額外 +5%）", s.extraDamage.doomRobeActive, (c) => (c.extraDamage.doomRobeActive = true));
     if (spirit) toggle(other, "精靈武器 狂暴化", s.extraDamage.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true));
     toggle(other, "精靈武器 實體化 10%", s.extraDamage.spiritTransformActive, (c) => (c.extraDamage.spiritTransformActive = true));
     toggle(other, "弦音編織減益", s.wireDebuff, (c) => (c.wireDebuff = true));

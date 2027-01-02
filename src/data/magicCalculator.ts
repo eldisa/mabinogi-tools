@@ -846,6 +846,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("spiritCol2", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", s.extraDamage.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true)),
         toggle("materialize", "其他開關", "精靈武器 實體化＋強化（才能額外共 +25%）", s.extraDamage.spiritTransformActive && s.extraDamage.spiritTransformEnhanceActive, (c) => Object.assign(c.extraDamage, { spiritTransformActive: true, spiritTransformEnhanceActive: true })),
         toggle("blueMoon", "其他開關", "拉狄卡的氣息（人類藍月亮，才能額外 +5%）", s.extraDamage.radicaActive, (c) => (c.extraDamage.radicaActive = true)),
+        toggle("doomRobe", "其他開關", "末日長袍（台服未開放，通用額外 +5%）", s.extraDamage.doomRobeActive, (c) => (c.extraDamage.doomRobeActive = true)),
         toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
         toggle("chant", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.extraDamage.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true)),
         toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),

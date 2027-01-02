@@ -68,6 +68,7 @@ import {
 import { NET_PIERCE_MAX } from "../utils/protectionCompare";
 import { calculateSunMoonBonus } from "../data/mabinogiCombat";
 import { getSkillIcon } from "../utils/image";
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import DirtyDamageFields from "../components/DirtyDamageFields.vue";
 import RaceBuildFields from "../components/RaceBuildFields.vue";
@@ -300,7 +301,7 @@ const EFFICIENCY_CATEGORIES: { label: string; ids: string[] }[] = [
     { label: "buff 覆蓋率", ids: ["rageCoverage", "reflectionCoverage"] },
     {
         label: "聚能／種族技能／變身／套裝／其他開關",
-        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "twilightSet", "sunMoon", "outdoorSet", "comboStrikeChance", "spiritWeakness", "spiritBerserk", "spiritTransform", "radica"],
+        ids: ["erg", "darkErg", "raceSkill", "transformation", "rageSet", "masterAbrasive", "fatalPierce", "hymnBattlefield", "twilightSet", "sunMoon", "outdoorSet", "doomRobe", "comboStrikeChance", "spiritWeakness", "spiritBerserk", "spiritTransform", "radica"],
     },
 ];
 /** 傷害效益畫面不顯示：已經開啟的開關（再開沒有意義）、等同大傷為 0 的項目 */
@@ -684,12 +685,11 @@ onMounted(() => {
 
 <template>
     <div class="sk-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">聖盾騎士傷害計算器</span>
             <span class="page-subtitle">角色 / 裝備 → 攻擊力 → 暴擊與額外傷害 → 最終面板 → 技能傷害拆解</span>
         </h1>
-
-        <el-alert type="warning" :closable="false" show-icon class="verify-alert" title="此計算部分仍待驗證" />
 
         <el-alert v-if="needsQuickStart" type="info" :closable="false" class="verify-alert" title="快速開始：最少只要填 2 項">
             <ol class="quick-start-list">

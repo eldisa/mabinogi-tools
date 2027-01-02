@@ -1917,6 +1917,7 @@ export interface DamageEfficiencyItem {
         | "hymnBattlefield"
         | "sunMoon"
         | "twilightSet"
+        | "doomRobe"
         | "outdoorSet"
         | "comboStrikeChance"
         | "spiritWeakness"
@@ -2095,6 +2096,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "hymnBattlefield"
             | "sunMoon"
         | "twilightSet"
+        | "doomRobe"
         | "outdoorSet"
         | "comboStrikeChance"
             | "spiritWeakness"
@@ -2176,6 +2178,12 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             label: "戶外套裝（連續攻擊 230%、要害貫通 18%）",
             isOn: settings.extraDamage.outdoorSetActive,
             set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "outdoor") : { ...settings.extraDamage, outdoorSetActive: false } }),
+        },
+        {
+            id: "doomRobe",
+            label: "末日長袍（台服未開放，通用額外 +5%）",
+            isOn: settings.extraDamage.doomRobeActive,
+            set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, doomRobeActive: on } }),
         },
         {
             id: "comboStrikeChance",

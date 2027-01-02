@@ -793,6 +793,7 @@ export function calculateEfficiency(s: AlchemySettings): EfficiencyRow[] {
         toggle("glow", "其他開關", "達可達的強力威光（+5%）", final.dakotaGlowActive, (c) => (c.finalIncreaseDamage.dakotaGlowActive = true)),
         toggle("sense", "其他開關", "名匠的感應藥水（+3%）", final.masterAbrasiveActive, (c) => (c.finalIncreaseDamage.masterAbrasiveActive = true)),
         toggle("radica", "其他開關", "拉狄卡的氣息（才能額外 +5%，僅人類）", extra.radicaActive, (c) => (c.extraDamage.radicaActive = true)),
+        toggle("doomRobe", "其他開關", "末日長袍（台服未開放，通用額外 +5%）", extra.doomRobeActive, (c) => (c.extraDamage.doomRobeActive = true)),
         toggle("weakness", "其他開關", "精靈武器 弱點分析（才能額外 +10%）", extra.spiritWeaknessActive, (c) => (c.extraDamage.spiritWeaknessActive = true)),
         toggle("berserk", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", extra.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true)),
         toggle("transform", "其他開關", "精靈武器 實體化（才能額外 +10%）", extra.spiritTransformActive, (c) => (c.extraDamage.spiritTransformActive = true)),

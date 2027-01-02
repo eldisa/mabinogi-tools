@@ -56,6 +56,8 @@ export interface ExtraDamageSettings {
     setEffectActive: boolean;
     /** 戶外套裝：連續攻擊 200%→230%、要害貫通 15%→18% */
     outdoorSetActive: boolean;
+    /** 末日長袍（台服未開放）：通用額外 +5% */
+    doomRobeActive: boolean;
     /** 日月效果（隨機發動，依覆蓋率算平均） */
     sunMoonActive: boolean;
     /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
@@ -111,6 +113,7 @@ export const COMBAT_BONUS_LIMITS = {
 
 export const TOTEM_CRIT_PERCENT = 5;
 export const TALENT_EXTRA_PERCENT = { weakness: 10, berserk: 10, transform: 10, transformEnhance: 15, radica: 5 } as const;
+export const DOOM_ROBE_PERCENT = 5;
 export const COMBAT_SERVICE_PERCENT = 1;
 export const DAKOTA_PERCENT = 5;
 export const ABRASIVE_PERCENT = 3;
@@ -146,6 +149,7 @@ export function createCombatBonuses(own: { [K in keyof CombatBonuses]?: Partial<
             otherPercent: 0,
             setEffectActive: false,
             outdoorSetActive: false,
+            doomRobeActive: false,
             sunMoonActive: false,
             sunMoonTriggerSeconds: 1,
             hymnBattlefieldBonusActive: false,
@@ -190,7 +194,10 @@ export const critDamagePercent = (s: CombatBonuses, reformCritPercent: number) =
 export const generalExtraPercent = (s: CombatBonuses, hymnSourcePercent: number) =>
     calculateGeneralExtraPercent({
         ...s.extraDamage,
-        generalBonusPercent: calculateSunMoonBonus(s.extraDamage).extraDamagePercent + (s.extraDamage.hymnBattlefieldBonusActive ? hymnSourcePercent * 0.1 : 0),
+        generalBonusPercent:
+            calculateSunMoonBonus(s.extraDamage).extraDamagePercent +
+            (s.extraDamage.hymnBattlefieldBonusActive ? hymnSourcePercent * 0.1 : 0) +
+            (s.extraDamage.doomRobeActive ? DOOM_ROBE_PERCENT : 0),
     });
 
 /** 才能額外 %；hasSpirit = false：沒拿精靈武器，弱點分析與狂暴化無效（實體化是增益，換武器後仍在） */

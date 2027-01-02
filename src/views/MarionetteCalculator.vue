@@ -42,6 +42,7 @@ import {
 import { ergGrades, ERG_MAX_LEVEL } from "../data/erg";
 import { SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { getSkillIcon } from "../utils/image";
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import CombatBonusFields from "../components/CombatBonusFields.vue";
 import EventBuffList from "../components/EventBuffList.vue";
@@ -158,6 +159,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 <template>
     <div class="puppet-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">人偶傷害計算器</span>
             <span class="page-subtitle">旋律人偶師：面板與裝備 → 人偶攻擊力 → 各技能最大傷害</span>

@@ -10,7 +10,7 @@ export interface NavItem {
     path: string;
     icon: Component;
     description?: string;
-    /** 側邊欄與首頁卡片上的小字備註 */
+    /** 首頁卡片與搜尋結果上的小字備註 */
     note?: string;
     /** 搜尋用：別名、韓英文名稱、常見說法 */
     keywords?: string[];

@@ -53,6 +53,7 @@ import {
     calculateEfficiency,
     USAGE_SAMPLES,
 } from "../data/alchemyCalculator";
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import ProtectionBreakPanel from "../components/ProtectionBreakPanel.vue";
 import ComboCardFields from "../components/ComboCardFields.vue";
 import { useArmorBreakResult } from "../composables/useArmorBreakResult";
@@ -242,6 +243,7 @@ const RESULT_DETAILS: Record<string, string> = {
 
 <template>
     <div class="alchemy-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">鍊金術傷害計算器</span>
             <span class="page-subtitle">鍊金術傷害 → 裝備 → 暴擊增傷 → 技能設定 → 技能傷害拆解</span>
