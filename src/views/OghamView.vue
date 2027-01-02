@@ -20,6 +20,14 @@ const runeIcon = (name: string) => (wordId.has(name) ? imgUrl(runeImg(wordId.get
 
 const page = ref<"combo" | "rune">("combo");
 
+// 支援歐甘詞條的傷害計算機
+const calculators = [
+    { title: "聖盾騎士", path: "/shield-knight" },
+    { title: "魔法", path: "/magic-calculator" },
+    { title: "煉金術", path: "/alchemy-calculator" },
+    { title: "人偶", path: "/marionette-calculator" },
+];
+
 // 記住最後選擇的祕法（無法存取 localStorage 時退回第一個）
 const ARCANA_KEY = "ogham-arcana";
 const savedId = (() => {
@@ -171,6 +179,16 @@ const categoryColor =(cat: OghamComboEffect["category"]): string =>
                 </h1>
                 <p class="text-base text-gray-400 mt-3">查詢各祕法的符文組合技與詞條效果</p>
             </header>
+
+            <div role="note" class="mb-6 rounded-lg border border-amber-500/60 bg-gray-800 p-4 text-sm leading-relaxed text-gray-200">
+                <p class="mb-1 font-semibold text-amber-400">免責聲明</p>
+                <p>本站為玩家自製工具，與遊戲官方無關，詞條資料與推薦僅供參考。詞條的實際效益與實戰情況有關，請依自己的裝備與打法判斷。</p>
+                <p class="mt-1">
+                    部分職業可以使用本站的傷害計算機作為參考：<template v-for="(c, i) in calculators" :key="c.path"
+                        ><template v-if="i">、</template><RouterLink :to="c.path" class="text-accent underline">{{ c.title }}</RouterLink></template
+                    >
+                </p>
+            </div>
 
             <el-radio-group v-model="page" size="large" class="mb-4 flex justify-center">
                 <el-radio-button value="combo">組合技</el-radio-button>
