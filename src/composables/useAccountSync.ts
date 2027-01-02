@@ -40,6 +40,8 @@ export function useAccountSync<T>(
     data: Ref<T>,
     merge: (local: T, remote: T) => T,
     saveLocal: () => void,
+    /** 帳號上的資料是舊格式時，先轉成目前的格式 */
+    upgrade: (remote: T) => T = (remote) => remote,
 ) {
     const auth = useAuthStore();
     const stateKey = `${STATE_PREFIX}${key}`;
@@ -70,7 +72,8 @@ export function useAccountSync<T>(
         const { token, user } = auth;
         if (!token || !user) return;
         try {
-            const remote = await fetchUserData<T>(token, key);
+            const raw = await fetchUserData<T>(token, key);
+            const remote = raw == null ? raw : upgrade(raw);
             const state = readState();
             const useRemote = remote != null && state != null && !state.dirty;
             if (remote != null) {

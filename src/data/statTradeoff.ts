@@ -1,3 +1,5 @@
+import { SPECIAL_REFORM_STAGES } from "./combatBonus";
+import type { HolyWaterStat, HolyWaterTotals } from "./holyWater";
 import { EQUIP_SETS, type EquipSet } from "./mabinogiCombat";
 
 /**
@@ -11,6 +13,13 @@ export interface TradeoffStatOption {
     readonly defaultAmount: number;
     /** 擇一的套裝：沒有數值，選到時兩項都以「沒穿套裝」為基準比較 */
     readonly set?: EquipSet;
+    /** 擇一的武器特殊改造：選到時兩項都以「沒有特殊改造」為基準比較 */
+    readonly reform?: SpecialReform;
+}
+
+export interface SpecialReform {
+    readonly kind: "R" | "S";
+    readonly stage: number;
 }
 
 export interface TradeoffAxisOption<S> {
@@ -32,8 +41,26 @@ export interface TradeoffModel<S> {
     readonly withStat: (settings: S, stat: string, amount: number) => S;
     /** 換成指定套裝（暮光／日月／戶外擇一）；fightSeconds：日月只算這段時間的平均，沒給就用長期平均 */
     readonly withSet?: (settings: S, set: EquipSet, fightSeconds?: number) => S;
-    /** 要害貫通時間到之後的設定（狀態支援有勾就會恢復生效）；沒開要害貫通回傳 null */
-    readonly withoutVitalPierce: (settings: S) => S | null;
+    /** 武器特殊改造：先拿掉目前的 R／S（含 S 已算在面板裡的攻擊力），再換成指定的；null = 沒有改造 */
+    readonly reform: {
+        readonly stages: (settings: S) => number[];
+        readonly apply: (settings: S, reform: SpecialReform | null) => S;
+        readonly note: string;
+    };
+    /** 聖水：stats 第 1 項是攻擊力、第 2 項是暴擊傷害；apply 會把目前已填的換成指定合計 */
+    readonly holyWater: {
+        readonly stats: readonly HolyWaterStat[];
+        readonly current: (settings: S) => HolyWaterTotals;
+        readonly apply: (settings: S, totals: HolyWaterTotals) => S;
+        readonly note: string;
+    };
+    /** 變身；沒有變身加成資料的職業不填 */
+    readonly transformation?: {
+        /** 有變身加成、而且不是已經算在面板裡 */
+        readonly available: (settings: S) => boolean;
+        readonly active: (settings: S) => boolean;
+        readonly apply: (settings: S, on: boolean) => S;
+    };
     /** 套裝比較的配裝前提（圖下說明），沒給就用通用說明 */
     readonly setNote?: string;
     readonly total: (settings: S) => number;
@@ -72,9 +99,16 @@ export const SET_STATS: TradeoffStatOption[] = EQUIP_SETS.filter((o) => o.id !==
 /** 有任一項是套裝時，以沒穿套裝為基準 */
 export const comparesSet = <S>(model: TradeoffModel<S>, ...options: TradeoffOption[]) => options.some((o) => model.stats.find((s) => s.id === o.stat)?.set);
 
+/** 特殊改造比較的選項（R1～8、S1～8） */
+export const REFORM_STATS: TradeoffStatOption[] = (["R", "S"] as const).flatMap((kind) =>
+    SPECIAL_REFORM_STAGES.map((stage) => ({ id: `reform-${kind}${stage}`, label: `特殊改造 ${kind}${stage}`, unit: "", defaultAmount: 1, reform: { kind, stage } })),
+);
+const optionOf = <S>(model: TradeoffModel<S>, o: TradeoffOption) => [...model.stats, ...REFORM_STATS].find((s) => s.id === o.stat);
+
 /** 總輸出為 0（沒填面板或技能次數）時回傳 null */
 export function calculateTradeoff<S>(model: TradeoffModel<S>, current: S, optionA: TradeoffOption, optionB: TradeoffOption, axisId: string): TradeoffResult | null {
-    const settings = model.withSet && comparesSet(model, optionA, optionB) ? model.withSet(current, "none") : current;
+    const withoutSet = model.withSet && comparesSet(model, optionA, optionB) ? model.withSet(current, "none") : current;
+    const settings = [optionA, optionB].some((o) => optionOf(model, o)?.reform) ? model.reform.apply(withoutSet, null) : withoutSet;
     if (!model.ready(settings) || model.total(settings) <= 0) return null;
     const axis = model.axes.find((a) => a.id === axisId) ?? model.axes[0];
 
@@ -86,7 +120,8 @@ export function calculateTradeoff<S>(model: TradeoffModel<S>, current: S, option
         const at = model.withStat(settings, axis.id, x - currentX);
         const base = model.total(at);
         const apply = (o: TradeoffOption) => {
-            const set = model.stats.find((s) => s.id === o.stat)?.set;
+            const { set, reform } = optionOf(model, o) ?? {};
+            if (reform) return model.reform.apply(at, reform);
             return set && model.withSet ? model.withSet(at, set) : model.withStat(at, o.stat, o.amount);
         };
         const gain = (o: TradeoffOption) => (model.total(apply(o)) / base - 1) * 100;
@@ -117,6 +152,18 @@ const VITAL_PIERCE_COOLDOWN = 600;
 export const vitalPierceUptime = (seconds: number) =>
     (Math.floor(seconds / VITAL_PIERCE_COOLDOWN) * VITAL_PIERCE_DURATION + Math.min(seconds % VITAL_PIERCE_COOLDOWN, VITAL_PIERCE_DURATION)) / seconds;
 
+/** 套裝比較要讀寫的戰鬥狀態，四個計算器的設定都有 */
+export interface CombatState {
+    finalIncreaseDamage: { fatalPierceActive: boolean; comboStrikeActive: boolean; comboStrikeChanceSetActive: boolean };
+}
+export interface SetCompareConditions {
+    vitalPierce: boolean;
+    /** 連續攻擊套裝（發動機率 5% → 6%） */
+    comboSet: boolean;
+    /** 開場變身持續幾分鐘：0 = 不變身，Infinity = 全程 */
+    transformMinutes: number;
+}
+
 export interface SetCompareResult {
     sets: { id: EquipSet; label: string }[];
     currentX: number;
@@ -128,7 +175,14 @@ export interface SetCompareResult {
 }
 
 /** main：主要攻擊力（axes[0]）從 300 到目前值的 2 倍（低攻擊力才看得到日月的分界），打 minutes 分鐘；time：主要攻擊力維持目前值，副本時間 0.5～20 分鐘 */
-export function compareSets<S>(model: TradeoffModel<S>, settings: S, axis: SetCompareAxis, minutes: number): SetCompareResult | null {
+export function compareSets<S extends CombatState>(model: TradeoffModel<S>, current: S, axis: SetCompareAxis, minutes: number, conditions: SetCompareConditions): SetCompareResult | null {
+    const final = current.finalIncreaseDamage;
+    const withPierce = (s: S, on: boolean): S => ({ ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: on } });
+    const settings: S = {
+        ...current,
+        finalIncreaseDamage: { ...final, comboStrikeActive: final.comboStrikeActive || conditions.comboSet, comboStrikeChanceSetActive: conditions.comboSet },
+    };
+    const transformation = model.transformation?.available(settings) ? model.transformation : null;
     const { withSet } = model;
     if (!withSet || !model.ready(settings) || model.total(settings) <= 0) return null;
     const sets = EQUIP_SETS.filter((s) => s.id !== "none");
@@ -137,11 +191,22 @@ export function compareSets<S>(model: TradeoffModel<S>, settings: S, axis: SetCo
     const gainsAt = (x: number) => {
         const at = axis === "main" ? model.withStat(settings, main.id, x - mainNow) : settings;
         const seconds = (axis === "main" ? minutes : x) * 60;
-        const uptime = vitalPierceUptime(seconds);
-        const total = (state: S) => {
-            const expired = uptime < 1 ? model.withoutVitalPierce(state) : null;
-            return expired ? model.total(state) * uptime + model.total(expired) * (1 - uptime) : model.total(state);
-        };
+        // 要害貫通和變身都從開場開始：把整場分成「兩個都有／只有其一／都沒有」四段，各自重算再依時間平均
+        const pierced = conditions.vitalPierce ? vitalPierceUptime(seconds) : 0;
+        const transformSeconds = transformation ? Math.min(seconds, conditions.transformMinutes * 60) : 0;
+        const transformed = transformSeconds / seconds;
+        const both = conditions.vitalPierce && transformSeconds > 0 ? (vitalPierceUptime(transformSeconds) * transformSeconds) / seconds : 0;
+        const phases = [
+            { pierce: true, transform: true, share: both },
+            { pierce: true, transform: false, share: pierced - both },
+            { pierce: false, transform: true, share: transformed - both },
+            { pierce: false, transform: false, share: 1 - pierced - transformed + both },
+        ].filter((p) => p.share > 1e-9);
+        const total = (state: S) =>
+            phases.reduce((sum, p) => {
+                const at = withPierce(state, p.pierce);
+                return sum + p.share * model.total(transformation ? transformation.apply(at, p.transform) : at);
+            }, 0);
         const base = total(withSet(at, "none"));
         return sets.map((s) => (total(withSet(at, s.id, seconds)) / base - 1) * 100);
     };

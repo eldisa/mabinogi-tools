@@ -9,6 +9,8 @@ const MESSAGES: Message[] = [
     { text: "不知道詞條有多好洗？快點進歐甘符文模擬器證明你的歐洲皇室血統", to: "/ogham-simulator" },
     { text: "徵求各祕法一分鐘技能使用次數，幫計算機做樣板！", to: "/changelog" },
 ];
+const BIRTHDAY_MESSAGE: Message = { text: "🎂 憨比生日快樂 🎉" };
+const BIRTHDAY_CHANCE = 0.3; // 每次載入時，生日文案加入輪播的機率
 const NEW_YEAR_MESSAGES: Message[] = [{ text: "🎆 新年快樂 🎉" }];
 const REPEAT_COUNT = 4; // 確保單組寬度在桌面寬螢幕下仍大於可視窗口，避免捲動到後段出現空白
 const NEW_YEAR_REPEAT_COUNT = 20; // 新年文案較短，需重複更多次才能填滿寬螢幕
@@ -25,7 +27,8 @@ const isNewYear = ref(checkNewYear());
 const timer = setInterval(() => (isNewYear.value = checkNewYear()), 1000);
 onUnmounted(() => clearInterval(timer));
 
-const messages = computed(() => (isNewYear.value ? NEW_YEAR_MESSAGES : MESSAGES));
+const regularMessages = Math.random() < BIRTHDAY_CHANCE ? [...MESSAGES, BIRTHDAY_MESSAGE] : MESSAGES;
+const messages = computed(() => (isNewYear.value ? NEW_YEAR_MESSAGES : regularMessages));
 const items = computed(() =>
     Array.from({ length: isNewYear.value ? NEW_YEAR_REPEAT_COUNT : REPEAT_COUNT }, () => messages.value).flat(),
 );

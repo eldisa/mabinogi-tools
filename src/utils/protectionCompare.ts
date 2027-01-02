@@ -58,6 +58,24 @@ export const sharpWithVitalPierce = (level: number, vitalPierce: boolean) => Mat
 export const NET_PIERCE_MAX = 9;
 export const netPierceLevel = (level: number, resist: number) => Math.min(NET_PIERCE_MAX, Math.max(0, level - resist));
 
+/** 破防面板結果在計算機設定裡的樣子（聖盾另有自己的版本） */
+export interface ArmorBreakState {
+    enabled: boolean;
+    protBeforePierce: number;
+    pierceResist: number;
+    damageTakenPercent: number;
+    critExtraPercent: number;
+}
+export const createArmorBreak = (): ArmorBreakState => ({ enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 });
+
+/** 破防：保護先扣破防、再扣銳利（每級 −5，扣除怪物銳利抵抗）後換算減傷率；none 不扣銳利，double 是秘法採計部分的雙倍銳利 */
+export function armorBreakEffect(ab: ArmorBreakState, pierceLevel: number) {
+    const on = ab.enabled ? 1 : 0;
+    const pierce = netPierceLevel(pierceLevel, ab.pierceResist) * 5;
+    const reduction = (times: number) => on && protRate(ab.protBeforePierce - pierce * times);
+    return { none: reduction(0), single: reduction(1), double: reduction(2), damageTaken: (on * ab.damageTakenPercent) / 100, critExtra: (on * ab.critExtraPercent) / 100 };
+}
+
 // 最後扣銳利（每級 -5，扣除怪物銳利抵抗，最多採計 NET_PIERCE_MAX 級）；銳利順序暫定
 const protAfter = (s: ProtCompareSettings, pct: number, fixed: number, withPierce: boolean) => {
     const pierce = withPierce ? netPierceLevel(s.pierce, monsterStats(s).pierceResist) : 0;

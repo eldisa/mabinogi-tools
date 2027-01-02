@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import MainLayout from '../views/MainLayout.vue'
 import Home from '../views/Home.vue';
 import About from '../views/About.vue';
@@ -255,12 +255,14 @@ const routes = [
             component: Settings,
         },]
     },
-
-
+    {
+        path: '/:pathMatch(.*)*',
+        redirect: '/',
+    },
 ];
 
 const router = createRouter({
-    history: createWebHashHistory('/mabinogi-tools/'),
+    history: createWebHistory(import.meta.env.BASE_URL),
     routes
 });
 
@@ -283,6 +285,7 @@ const pageTitles = {
     '聖盾騎士傷害計算器': '聖盾騎士傷害計算器 | 瑪奇小工具',
     '煉金術傷害計算器': '煉金術傷害計算器 | 瑪奇小工具',
     '魔法傷害計算器': '魔法傷害計算器 | 瑪奇小工具',
+    '人偶傷害計算器': '人偶傷害計算器 | 瑪奇小工具',
     '裝備效益換算': '裝備效益換算 | 瑪奇小工具',
     '聚能查詢': '聚能查詢 | 瑪奇小工具',
     '秘法覺醒經驗': '秘法覺醒經驗 | 瑪奇小工具',

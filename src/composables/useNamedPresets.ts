@@ -8,13 +8,39 @@ export interface NamedPreset<T> {
     data: T;
 }
 
+/** 真正的存檔時間都是 13 位數，比這小的是 legacyTimestamp 產生的 */
+const LEGACY_TIMESTAMP_LIMIT = 2 ** 32;
+export const isLegacyTimestamp = (timestamp: number) => timestamp < LEGACY_TIMESTAMP_LIMIT;
+
+/** 舊的人偶存檔以名稱識別、沒有 timestamp：用名稱算出固定的值，同一個存檔在不同裝置才會得到相同的識別碼 */
+function legacyTimestamp(name: string): number {
+    let hash = 0;
+    for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+    return hash;
+}
+
+function normalizePresets<T>(list: unknown): NamedPreset<T>[] {
+    if (!Array.isArray(list)) return [];
+    return list
+        .filter((p) => typeof p?.name === "string" && p.data)
+        .map((p) => (Number.isFinite(p.timestamp) ? p : { ...p, timestamp: legacyTimestamp(p.name) }));
+}
+
+/** 更新存檔會換新的 timestamp，所以相同就是同一份；只有舊格式看不出誰比較新，以本機為準 */
+function mergePresets<T>(local: NamedPreset<T>[], remote: NamedPreset<T>[]): NamedPreset<T>[] {
+    const localLegacy = new Set(local.map((p) => p.timestamp).filter(isLegacyTimestamp));
+    return mergeByTimestamp(
+        local,
+        remote.filter((p) => !localLegacy.has(p.timestamp)),
+    );
+}
+
 /** 供「技能次數組合」「破防組合」等小型可命名存檔清單共用，行為比照裝備配置：本機 localStorage + 帳號同步。 */
 export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string, defaultName = "組合") {
     function loadAll(): NamedPreset<T>[] {
         try {
             const raw = localStorage.getItem(storageKey);
-            const list = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(list)) return list;
+            return normalizePresets<T>(JSON.parse(raw ?? "[]"));
         } catch {
             /* ignore */
         }
@@ -29,7 +55,7 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
             /* 瀏覽器禁用儲存時忽略 */
         }
     };
-    const accountSync = useAccountSync(accountSyncKey, presets, mergeByTimestamp<NamedPreset<T>>, saveLocal);
+    const accountSync = useAccountSync(accountSyncKey, presets, mergePresets<T>, saveLocal, normalizePresets<T>);
 
     function persist() {
         saveLocal();
@@ -59,6 +85,8 @@ export function useNamedPresetList<T>(storageKey: string, accountSyncKey: string
     return { presets, persist, saveAsNew, remove, rename };
 }
 
+export type NamedPresetList<T> = ReturnType<typeof useNamedPresetList<T>>;
+
 /**
  * 「裝備比較」每欄選了哪個存檔（null = 沒選），el-select 要加 value-key="timestamp"。
  * 記存檔本身而不是第幾個：刪除其他存檔不會錯位，選中的被刪掉就變回沒選，帳號同步換掉清單時依 timestamp 找回。
@@ -70,6 +98,44 @@ export function usePresetPicks<T>(presets: Ref<NamedPreset<T>[]>, count = 3) {
         (list) => (picks.value = picks.value.map((p) => (p && list.find((x) => x.timestamp === p.timestamp)) || null)),
     );
     return picks;
+}
+
+/** 「裝備比較」可以分開挑的一個項目（裝備、技能次數、破防），畫面用 SetupPicks.vue；empty = 沒選時用什麼 */
+export interface PickAxis {
+    label: string;
+    empty: string;
+    presets: Ref<NamedPreset<unknown>[]>;
+    picks: Ref<(NamedPreset<unknown> | null)[]>;
+}
+
+/** 魔法、鍊金、人偶：技能次數與破防可另存成組合，在裝備比較每欄分開挑；沒挑的沿用目前設定 */
+export function useSetupCompare<S, U extends object, B extends object>(calcId: string, presets: Ref<NamedPreset<S>[]>, current: () => { settings: S; usage: U; armorBreak: B }, count = 3) {
+    const usageList = useNamedPresetList<U>(`${calcId}_calc_usage_presets_v1`, `${calcId}_calc_usage_presets`);
+    const breakList = useNamedPresetList<B>(`${calcId}_calc_armorbreak_presets_v1`, `${calcId}_calc_armorbreak_presets`);
+    const equip = usePresetPicks(presets, count);
+    const usage = usePresetPicks(usageList.presets, count);
+    const armorBreak = usePresetPicks(breakList.presets, count);
+    const axes: PickAxis[] = [
+        { label: "裝備", empty: "目前設定", presets, picks: equip },
+        { label: "技能次數", empty: "目前次數", presets: usageList.presets, picks: usage },
+        { label: "破防", empty: "目前破防", presets: breakList.presets, picks: armorBreak },
+    ];
+    /** 每欄實際要拿來計算的設定 */
+    const setups = computed(() =>
+        equip.value.map((e, i) => {
+            const now = current();
+            const u = usage.value[i];
+            const b = armorBreak.value[i];
+            return {
+                name: [e?.name ?? "目前設定", u?.name, b?.name].filter(Boolean).join("／"),
+                settings: e?.data ?? now.settings,
+                usage: u?.data ?? now.usage,
+                // 特地選了破防組合就是要套用，不管存檔當時主開關有沒有勾
+                armorBreak: b ? { ...b.data, enabled: true } : now.armorBreak,
+            };
+        }),
+    );
+    return { usageList, breakList, axes, setups };
 }
 
 /** 計算機的「儲存 / 讀取」：在具名清單上加「目前讀取的是哪一個、更新或另存」，畫面用 PresetPanel.vue */

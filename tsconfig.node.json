@@ -20,6 +20,7 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": [
-    "vite.config.ts"
+    "vite.config.ts",
+    "vite-route-pages.ts"
   ]
 }

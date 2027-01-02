@@ -64,9 +64,6 @@ const collapsed = reactive<Record<string, boolean>>({});
                                     <p class="text-sm font-medium text-gray-200 truncate">
                                         {{ item.title }}
                                     </p>
-                                    <p v-if="item.note" class="text-[0.65rem] text-gray-500 leading-tight truncate">
-                                        {{ item.note }}
-                                    </p>
                                 </div>
                             </div>
                         </RouterLink>

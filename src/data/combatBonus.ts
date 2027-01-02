@@ -15,6 +15,17 @@ import {
     type TotemChoice,
 } from "./mabinogiCombat";
 
+// ── 武器特殊改造（1~8 階）：R 加暴擊傷害%、S 加通用額外%。各武器同表，只有單手劍、鎚的 R8 是 60%（目前沒有計算機用到） ──
+export const SPECIAL_REFORM_STAGE_COUNT = 8;
+const SPECIAL_REFORM_R_CRIT_PERCENT: readonly number[] = [6, 16, 26, 38, 50, 62, 74, 89];
+const SPECIAL_REFORM_S_EXTRA_PERCENT: readonly number[] = [2, 3, 4, 5, 6, 7, 9, 10];
+/** S 附帶的最大傷害（已含在面板，只用於比較）：單手斧、雙手劍、手把等雙手武器同表 */
+const SPECIAL_REFORM_S_MAX_DAMAGE: readonly number[] = [50, 60, 70, 90, 110, 130, 155, 170];
+export const SPECIAL_REFORM_STAGES = Array.from({ length: SPECIAL_REFORM_STAGE_COUNT }, (_, i) => i + 1);
+export const specialReformSMaxDamage = (stage: number) => SPECIAL_REFORM_S_MAX_DAMAGE[stage - 1] ?? 0;
+export const specialReformRCrit = (stage: number) => SPECIAL_REFORM_R_CRIT_PERCENT[stage - 1] ?? 0;
+export const specialReformSExtra = (stage: number) => SPECIAL_REFORM_S_EXTRA_PERCENT[stage - 1] ?? 0;
+
 export interface CriticalDamageSettings {
     skillR1Active: boolean;
     fullGradeActive: boolean;
@@ -45,6 +56,8 @@ export interface ExtraDamageSettings {
     setEffectActive: boolean;
     /** 戶外套裝：連續攻擊 200%→230%、要害貫通 15%→18% */
     outdoorSetActive: boolean;
+    /** 末日長袍（台服未開放）：通用額外 +5% */
+    doomRobeActive: boolean;
     /** 日月效果（隨機發動，依覆蓋率算平均） */
     sunMoonActive: boolean;
     /** 日月效果平均幾秒判定一次（每秒最多 1 次） */
@@ -100,6 +113,7 @@ export const COMBAT_BONUS_LIMITS = {
 
 export const TOTEM_CRIT_PERCENT = 5;
 export const TALENT_EXTRA_PERCENT = { weakness: 10, berserk: 10, transform: 10, transformEnhance: 15, radica: 5 } as const;
+export const DOOM_ROBE_PERCENT = 5;
 export const COMBAT_SERVICE_PERCENT = 1;
 export const DAKOTA_PERCENT = 5;
 export const ABRASIVE_PERCENT = 3;
@@ -135,6 +149,7 @@ export function createCombatBonuses(own: { [K in keyof CombatBonuses]?: Partial<
             otherPercent: 0,
             setEffectActive: false,
             outdoorSetActive: false,
+            doomRobeActive: false,
             sunMoonActive: false,
             sunMoonTriggerSeconds: 1,
             hymnBattlefieldBonusActive: false,
@@ -179,7 +194,10 @@ export const critDamagePercent = (s: CombatBonuses, reformCritPercent: number) =
 export const generalExtraPercent = (s: CombatBonuses, hymnSourcePercent: number) =>
     calculateGeneralExtraPercent({
         ...s.extraDamage,
-        generalBonusPercent: calculateSunMoonBonus(s.extraDamage).extraDamagePercent + (s.extraDamage.hymnBattlefieldBonusActive ? hymnSourcePercent * 0.1 : 0),
+        generalBonusPercent:
+            calculateSunMoonBonus(s.extraDamage).extraDamagePercent +
+            (s.extraDamage.hymnBattlefieldBonusActive ? hymnSourcePercent * 0.1 : 0) +
+            (s.extraDamage.doomRobeActive ? DOOM_ROBE_PERCENT : 0),
     });
 
 /** 才能額外 %；hasSpirit = false：沒拿精靈武器，弱點分析與狂暴化無效（實體化是增益，換武器後仍在） */

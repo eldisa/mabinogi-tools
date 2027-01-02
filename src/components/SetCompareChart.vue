@@ -1,13 +1,31 @@
-<script setup lang="ts" generic="S">
+<script setup lang="ts" generic="S extends CombatState">
 import { computed, ref } from "vue";
-import { compareSets, FIGHT_MINUTES_MAX, type SetCompareAxis, type TradeoffModel } from "../data/statTradeoff";
+import { compareSets, FIGHT_MINUTES_MAX, type CombatState, type SetCompareAxis, type TradeoffModel } from "../data/statTradeoff";
 
 /** 暮光／日月／戶外三套比較：橫軸是主要攻擊力或副本時間 */
 const props = defineProps<{ settings: S; model: TradeoffModel<S> }>();
 
 const mode = ref<SetCompareAxis>("main");
 const minutes = ref(10);
-const result = computed(() => compareSets(props.model, props.settings, mode.value, minutes.value));
+
+// 戰鬥狀態：沒動過就跟著目前設定，勾選只影響這張圖
+const pierceChoice = ref<boolean>();
+const comboChoice = ref<boolean>();
+const transformChoice = ref<boolean>();
+/** 空白 = 全程變身 */
+const transformMinutes = ref<number | null>(null);
+const pierce = computed({ get: () => pierceChoice.value ?? props.settings.finalIncreaseDamage.fatalPierceActive, set: (v) => (pierceChoice.value = v) });
+const comboSet = computed({ get: () => comboChoice.value ?? props.settings.finalIncreaseDamage.comboStrikeChanceSetActive, set: (v) => (comboChoice.value = v) });
+const canTransform = computed(() => !!props.model.transformation?.available(props.settings));
+const transforming = computed({ get: () => canTransform.value && (transformChoice.value ?? props.model.transformation!.active(props.settings)), set: (v) => (transformChoice.value = v) });
+
+const result = computed(() =>
+    compareSets(props.model, props.settings, mode.value, minutes.value, {
+        vitalPierce: pierce.value,
+        comboSet: comboSet.value,
+        transformMinutes: transforming.value ? (transformMinutes.value ?? Infinity) : 0,
+    }),
+);
 
 const axisLabel = computed(() => (mode.value === "main" ? props.model.axes[0].label : "副本時間（分鐘）"));
 const fmtX = (x: number) => (mode.value === "main" ? Math.round(x).toLocaleString("zh-Hant") : `${Math.round(x * 10) / 10} 分`);
@@ -69,6 +87,18 @@ function onPointer(event: PointerEvent) {
             <el-input-number v-model="minutes" :min="0.5" :max="FIGHT_MINUTES_MAX" :step="0.5" :precision="1" :value-on-clear="10" size="small" style="width: 110px" aria-label="副本時間（分鐘）" />
             <span class="sc-muted">分鐘</span>
         </div>
+        <div class="sc-row">
+            <el-checkbox v-model="pierce" size="small">啟動要害貫通</el-checkbox>
+            <el-checkbox v-model="comboSet" size="small">連續攻擊套裝（機率 5% → 6%）</el-checkbox>
+            <template v-if="model.transformation">
+                <el-checkbox v-model="transforming" size="small" :disabled="!canTransform">變身</el-checkbox>
+                <template v-if="transforming">
+                    <el-input-number v-model="transformMinutes" :min="0.5" :max="FIGHT_MINUTES_MAX" :step="0.5" :precision="1" :value-on-clear="null" placeholder="全程" size="small" style="width: 110px" aria-label="變身時間（分鐘）" />
+                    <span class="sc-muted">分鐘（開場變身一次，空白＝全程）</span>
+                </template>
+                <span v-else-if="!canTransform" class="sc-muted">這個種族沒有變身加成，或面板已計入髒髒大傷</span>
+            </template>
+        </div>
 
         <div v-if="!result" class="sc-muted">{{ model.emptyHint }}</div>
         <template v-else-if="plot">
@@ -95,7 +125,7 @@ function onPointer(event: PointerEvent) {
             <div class="sc-muted">
                 縱軸是比「沒穿套裝」多的總輸出，其他設定維持目前值，和目前穿哪套無關。日月假設開場沒有任何狀態，之後依設定的攻擊間隔觸發；副本越短，日蝕覆蓋率越低。{{ model.setNote ?? "只切換套裝本身，其他裝備效果（暴擊傷害套裝、整套暮光 +10% 等）都沿用目前設定，實際換裝會一起變動時請另外調整。" }}
             </div>
-            <div v-if="model.withoutVitalPierce(settings)" class="sc-muted">要害貫通以開場發動計算：持續 3 分鐘，冷卻 10 分鐘後再發動；沒有生效的時間，有勾選狀態支援就改算狀態支援。</div>
+            <div v-if="pierce" class="sc-muted">要害貫通以開場發動計算：持續 3 分鐘，冷卻 10 分鐘後再發動；沒有生效的時間，有勾選狀態支援就改算狀態支援。</div>
         </template>
     </div>
 </template>

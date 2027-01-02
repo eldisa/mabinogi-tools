@@ -26,7 +26,7 @@ export const useAuthStore = defineStore("auth", () => {
 
     /** 記住目前頁面後，整頁跳轉去後端 OAuth 登入 */
     function startLogin(provider: OAuthProvider) {
-        sessionStorage.setItem(AUTH_REDIRECT_KEY, window.location.hash.replace(/^#/, "") || "/");
+        sessionStorage.setItem(AUTH_REDIRECT_KEY, window.location.pathname.slice(import.meta.env.BASE_URL.length - 1) || "/");
         window.location.href = getOAuthLoginUrl(provider);
     }
 

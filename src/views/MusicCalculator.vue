@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import { reactive, ref, computed, watch, nextTick, onMounted } from "vue";
 import {
     type Option,
@@ -1152,6 +1153,7 @@ function fmtDate(ts: number): string {
 
 <template>
     <div class="music-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">音樂計算機</span>
             <span class="page-subtitle">戰場的序曲 效果計算</span>
@@ -1922,7 +1924,8 @@ function fmtDate(ts: number): string {
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
-    margin-bottom: 1.5rem;
+    max-width: 1280px;
+    margin: 0 auto 1.5rem;
     font-size: 1.8rem;
 }
 .page-subtitle {

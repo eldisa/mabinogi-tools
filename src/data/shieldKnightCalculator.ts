@@ -40,10 +40,12 @@ import {
     type AttackCoefficientState,
     type RaceId,
 } from "./mabinogiCombat";
-import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent as sharedGeneralExtraPercent, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent as sharedGeneralExtraPercent, readCombatBonuses, withEquipSet, SPECIAL_REFORM_STAGE_COUNT, SPECIAL_REFORM_STAGES, specialReformRCrit, specialReformSMaxDamage, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 import type { EquipSet } from "./mabinogiCombat";
 import { protRate, netPierceLevel, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff as SharedEventBuff } from "./eventBuffs";
+import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardSkillOption, type ComboCardSlot } from "./comboCard";
+import type { HolyWaterTotals } from "./holyWater";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 
 export {
@@ -179,11 +181,6 @@ function getWeaponPreset(weaponType: WeaponType, weaponId: string): WeaponPreset
 //  單手斧在 9/17 上修後與雙手劍數值相同；第 8 階只有靈魂解放者／日月劍（穹之奏鳴曲）才能強化
 // ═══════════════════════════════════════════════════════
 
-export const SPECIAL_REFORM_STAGE_COUNT = 8;
-export const SPECIAL_REFORM_R_CRIT_PERCENT: readonly number[] = [6, 16, 26, 38, 50, 62, 74, 89];
-export const SPECIAL_REFORM_S_EXTRA_PERCENT: readonly number[] = [2, 3, 4, 5, 6, 7, 9, 10];
-/** S 改造附帶的最大傷害（面板最大傷害通常已含，只用於「特殊改造效益」比較階段價值） */
-export const SPECIAL_REFORM_S_MAX_DAMAGE: readonly number[] = [50, 60, 70, 90, 110, 130, 155, 170];
 const SPECIAL_REFORM_STAGE8_WEAPON_IDS = ["soul_liberator_axe", "sky_sonata", "soul_liberator_sword"];
 
 /** 該武器能強化到第幾階：靈魂解放者／日月劍 8 階，其他 7 階 */
@@ -215,11 +212,6 @@ export function normalizeSpecialReformStage(value: unknown, maxStage: number): n
     const n = typeof value === "number" ? value : typeof value === "string" ? parseInt(value.replace(/\D/g, ""), 10) || 0 : 0;
     return Math.min(Math.max(0, Math.round(n)), maxStage);
 }
-
-const reformValue = (table: readonly number[], stage: number): number => (stage > 0 ? (table[stage - 1] ?? 0) : 0);
-export const specialReformRCrit = (stage: number) => reformValue(SPECIAL_REFORM_R_CRIT_PERCENT, stage);
-export const specialReformSExtra = (stage: number) => reformValue(SPECIAL_REFORM_S_EXTRA_PERCENT, stage);
-export const specialReformSMaxDamage = (stage: number) => reformValue(SPECIAL_REFORM_S_MAX_DAMAGE, stage);
 
 // ═══════════════════════════════════════════════════════
 //  盾牌（獨立區塊）
@@ -635,44 +627,20 @@ const BASE_SKILL_RATIOS = {
 };
 
 // ═══════════════════════════════════════════════════════
-//  連續技卡片：只能裝備一張，同一個技能連續使用 6 下，第 1~6 下依序再加成（秘法技能不吃）
+//  連續技卡片：6 格各指定一個技能，照順序施放時依序加成（秘法技能不吃）
 // ═══════════════════════════════════════════════════════
 
-/** 第 1~6 下各自的增傷%，總和 213% */
-export const COMBO_CARD_BONUS_PERCENT: readonly number[] = [0, 10, 22, 37, 57, 87];
+export type ComboCardSkill = "smash-hit" | "meng-ji" | "windmill-hit";
 
-export type ComboCardSkillId = "none" | "smash-hit" | "meng-ji" | "windmill-hit";
-
-export const COMBO_CARD_OPTIONS: { id: ComboCardSkillId; label: string }[] = [
-    { id: "none", label: "不使用" },
+export const COMBO_CARD_SKILLS: readonly ComboCardSkillOption<ComboCardSkill>[] = [
     { id: "smash-hit", label: "重擊" },
     { id: "meng-ji", label: "猛擊" },
     { id: "windmill-hit", label: "風車" },
 ];
 
-/**
- * 使用次數依 1→6→1 循環平均分配到 6 個位置（餘數優先給前面），回傳加權平均增傷%。
- * 次數為 0 時以完整 6 連的平均（213/6）當代表值，這樣沒填次數時卡片/單次傷害預覽也看得到連擊效果。
- */
-export function comboCardAveragePercent(usageCount: number): number {
-    const positions = COMBO_CARD_BONUS_PERCENT.length;
-    if (usageCount <= 0) return COMBO_CARD_BONUS_PERCENT.reduce((s, p) => s + p, 0) / positions;
-    const base = Math.floor(usageCount / positions);
-    const remainder = usageCount % positions;
-    const total = COMBO_CARD_BONUS_PERCENT.reduce((sum, p, i) => sum + p * (base + (i < remainder ? 1 : 0)), 0);
-    return total / usageCount;
-}
-
-/** 目前選的連續技卡片套在 skillId 上，相對於「未含連續技卡片」倍率的放大比例：(1+加成+連續技平均)/(1+加成) */
-function comboCardFactor(
-    settings: { comboCardSkillId: ComboCardSkillId },
-    usageCounts: Record<string, number>,
-    skillId: Exclude<ComboCardSkillId, "none">,
-    additive: number,
-): number {
-    if (settings.comboCardSkillId !== skillId) return 1;
-    const combo = comboCardAveragePercent(usageCounts[skillId] ?? 0) / 100;
-    return (1 + additive + combo) / (1 + additive);
+/** 連續技卡片套在 skillId 上，相對於「未含連續技卡片」倍率的放大比例：(1+加成+連續技平均)/(1+加成)；平均依使用次數分配到各格 */
+function comboCardFactor(settings: Pick<ShieldKnightSettings, "comboCardSlots">, usageCounts: Record<string, number>, skillId: ComboCardSkill, additive: number): number {
+    return (1 + additive + comboCardAverage(settings.comboCardSlots, skillId, usageCounts[skillId]) / 100) / (1 + additive);
 }
 
 /**
@@ -1949,6 +1917,7 @@ export interface DamageEfficiencyItem {
         | "hymnBattlefield"
         | "sunMoon"
         | "twilightSet"
+        | "doomRobe"
         | "outdoorSet"
         | "comboStrikeChance"
         | "spiritWeakness"
@@ -2020,44 +1989,6 @@ function buildLeverContext(settings: ShieldKnightSettings) {
     const panelSlope = calculateAll({ ...settings, panelMaxDamage: settings.panelMaxDamage + 1 }).finalStats.maxDamage - baseLevers.maxDamage;
     const panelPointLevers: DamageLevers = { ...baseLevers, maxDamage: baseLevers.maxDamage + (panelSlope > 0 ? panelSlope : 1) };
     return { calcResult, finalStatsBase, ratios, baseLevers, compute, baseTotal, panelSlope: panelSlope > 0 ? panelSlope : 1, panelPointLevers };
-}
-
-export interface HolyWaterComparisonItem {
-    id: (typeof HOLY_WATER_ABILITIES)[number]["id"];
-    label: string;
-    /** 一格聖水選此能力並填滿上限的數值，例如「+30」「+4%」 */
-    valueText: string;
-    /** 相對於這格聖水不加任何能力的總輸出增加量 */
-    deltaOutput: number;
-    deltaPercent: number | null;
-    /** 等同多少大傷（同傷害效益的換算基準） */
-    equivalentMaxDamage: number | null;
-}
-
-/** 四種聖水能力各自「多一格、填滿上限」對總輸出的直接影響（已含暴擊期望值、破防、秘法技能吃到的 HP／防禦） */
-export function calculateHolyWaterComparison(settings: ShieldKnightSettings): HolyWaterComparisonItem[] {
-    const { baseLevers, compute, baseTotal, panelPointLevers, panelSlope } = buildLeverContext(settings);
-    const maxDamageDelta = compute(panelPointLevers) - baseTotal;
-    // HP／防禦加在高潔誓約之前的基礎值，整段重算，誓約的 %（HP 15%、防禦 10%）與上限會自動套用
-    const withBaseStat = (key: "maxHp" | "defense" | "magicDefense", value: number) => {
-        const raw = toRawCharacterStats(settings.character);
-        return calculateTotalOutput({ ...settings, character: { ...raw, [key]: raw[key] + value } }, settings.skillUsageCounts);
-    };
-    return HOLY_WATER_ABILITIES.map((a) => {
-        let total: number;
-        if (a.id === "maxDamage") total = compute({ ...baseLevers, maxDamage: baseLevers.maxDamage + a.max * panelSlope });
-        else if (a.id === "criticalDamage") total = compute({ ...baseLevers, criticalDamagePercent: baseLevers.criticalDamagePercent + a.max });
-        else total = withBaseStat(a.id, a.max);
-        const deltaOutput = total - baseTotal;
-        return {
-            id: a.id,
-            label: a.label,
-            valueText: a.id === "criticalDamage" ? `+${a.max}%` : `+${a.max}`,
-            deltaOutput,
-            deltaPercent: baseTotal !== 0 ? (deltaOutput / baseTotal) * 100 : null,
-            equivalentMaxDamage: maxDamageDelta !== 0 ? deltaOutput / maxDamageDelta : null,
-        };
-    });
 }
 
 export function calculateDamageEfficiency(settings: ShieldKnightSettings): DamageEfficiencyItem[] {
@@ -2165,6 +2096,7 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             | "hymnBattlefield"
             | "sunMoon"
         | "twilightSet"
+        | "doomRobe"
         | "outdoorSet"
         | "comboStrikeChance"
             | "spiritWeakness"
@@ -2246,6 +2178,12 @@ export function calculateDamageEfficiency(settings: ShieldKnightSettings): Damag
             label: "戶外套裝（連續攻擊 230%、要害貫通 18%）",
             isOn: settings.extraDamage.outdoorSetActive,
             set: (on) => ({ ...settings, extraDamage: on ? withEquipSet(settings.extraDamage, "outdoor") : { ...settings.extraDamage, outdoorSetActive: false } }),
+        },
+        {
+            id: "doomRobe",
+            label: "末日長袍（台服未開放，通用額外 +5%）",
+            isOn: settings.extraDamage.doomRobeActive,
+            set: (on) => ({ ...settings, extraDamage: { ...settings.extraDamage, doomRobeActive: on } }),
         },
         {
             id: "comboStrikeChance",
@@ -2548,8 +2486,8 @@ export interface ShieldKnightSettings extends CombatBonuses {
     /** 風車基礎倍率 +30%（莊嚴騎士盔甲＋手套，windmill_enhance，等同風車細工 10 級），手動勾選 */
     manualWindmillBase30Active: boolean;
     windmillFinalSet: WindmillFinalSet;
-    /** 連續技卡片（只能裝備一張，6 連擊依序增傷，秘法技能不吃） */
-    comboCardSkillId: ComboCardSkillId;
+    /** 連續技卡片 6 格（秘法技能不吃） */
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[];
     /** 符文版本（歐甘）：勾選才顯示歐甘分頁並套用歐甘效果，預設關閉 */
     oghamEnabled: boolean;
     ogham: OghamSettings;
@@ -2635,7 +2573,7 @@ export function createDefaultSettings(): ShieldKnightSettings {
         manualSmashEnhanceActive: false,
         manualWindmillBase30Active: false,
         windmillFinalSet: "none",
-        comboCardSkillId: "none",
+        comboCardSlots: createComboCard(),
         oghamEnabled: true,
         ogham: createDefaultOghamSettings(),
 
@@ -2714,6 +2652,10 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     // 沒有 statBaseline 欄位的舊存檔，當時的預設是「上完buff」
     merged.character = { ...defaults.character, ...(data.character && { statBaseline: "buffed" as const }), ...data.character };
     merged.holyWater = { ...defaults.holyWater, ...(data.holyWater ?? {}) };
+    // 舊版只能選一個技能 → 6 格都是該技能的滿值卡，傷害不變
+    const legacyCard = (data as { comboCardSkillId?: unknown }).comboCardSkillId;
+    merged.comboCardSlots = readComboCardSlots(data.comboCardSlots, COMBO_CARD_SKILLS) ?? createComboCard(COMBO_CARD_SKILLS.find((o) => o.id === legacyCard)?.id);
+    delete (merged as { comboCardSkillId?: unknown }).comboCardSkillId;
     merged.reforge = Object.fromEntries(
         REFORGE_SLOTS.map((slot) => {
             const saved = (data.reforge as Record<string, Partial<Record<"smash" | "windmill" | "charge", number>>> | undefined)?.[slot.key];
@@ -2766,22 +2708,27 @@ export function buildMergedSettings(data: Partial<ShieldKnightSettings> | undefi
     return merged;
 }
 
-/** 技能次數情境範本（估算值，只是起點，請依自己的實際打法修改） */
+/** 技能次數樣本：標「估算」的只是起點；斷罪符文是使用者實戰紀錄（2027-01-02），憤怒衝擊 7 次不在計算範圍 */
 export const USAGE_SCENARIOS: { id: string; label: string; counts: Partial<SkillUsageCounts> }[] = [
     {
         id: "boss",
-        label: "打王（長時間，秘法技能為主）",
+        label: "打王（長時間，秘法技能為主，估算）",
         counts: { "holy-sanctuary": 50, "shield-charge": 13, "iron-wall-strike": 50, "judgement-strike": 42, "sacrifice-punishment": 17, "radiant-judgement": 118, "meng-ji": 39, "smash-hit": 60, "windmill-hit": 60 },
     },
     {
         id: "dungeon",
-        label: "副本練習（短時間）",
+        label: "副本練習（短時間，估算）",
         counts: { "holy-sanctuary": 15, "shield-charge": 4, "iron-wall-strike": 15, "judgement-strike": 13, "sacrifice-punishment": 5, "radiant-judgement": 36, "meng-ji": 12, "smash-hit": 18, "windmill-hit": 18 },
     },
     {
         id: "talent",
-        label: "才能技能為主（重擊／風車連段）",
+        label: "才能技能為主（重擊／風車連段，估算）",
         counts: { "holy-sanctuary": 10, "iron-wall-strike": 10, "radiant-judgement": 30, "meng-ji": 80, "smash-hit": 120, "windmill-hit": 120 },
+    },
+    {
+        id: "execution",
+        label: "斷罪符文（實戰）",
+        counts: { "meng-ji": 2, "windmill-hit": 14, "sacrifice-punishment": 3, "judgement-strike": 7, "shield-charge": 6, "iron-wall-strike": 3, "radiant-judgement": 20 },
     },
 ];
 
@@ -2807,6 +2754,27 @@ function withShieldSet(s: ShieldKnightSettings, set: EquipSet, sunMoonFightSecon
         criticalDamage: { ...s.criticalDamage, setTier: toTwilight ? "tier10" : "tier7" },
         // 破防面板沒套用（近戰 0）時沒有憤怒衝擊可言
         armorBreak: { ...s.armorBreak, meleePercent: melee > 0 ? Math.max(0, melee + sign * RAGE_IMPACT_SET_PERCENT) : 0 },
+    };
+}
+
+/** 把 8 格聖水換成指定合計；面板已含聖水的部分先扣掉舊的、再加新的 */
+function withHolyWater(s: ShieldKnightSettings, totals: HolyWaterTotals): ShieldKnightSettings {
+    const holyWater = createDefaultHolyWaterState();
+    HOLY_WATER_ABILITIES.forEach((a, i) => (holyWater[HOLY_WATER_SLOTS[i].key] = { abilityId: a.id, value: totals[a.id] ?? 0 }));
+    const change = (id: HolyWaterAbilityId) => (totals[id] ?? 0) - sumHolyWater(s.holyWater, id);
+    const raw = toRawCharacterStats(s.character);
+    return {
+        ...s,
+        holyWater,
+        panelMaxDamage: s.dirtyMaxDamage.panelAlreadyIncludesDirty ? Math.max(0, s.panelMaxDamage + change("maxDamage")) : s.panelMaxDamage,
+        character: s.character.panelIncludesHolyWater
+            ? {
+                  ...raw,
+                  maxHp: Math.max(0, raw.maxHp + change("maxHp")),
+                  defense: Math.max(0, raw.defense + change("defense")),
+                  magicDefense: Math.max(0, raw.magicDefense + change("magicDefense")),
+              }
+            : s.character,
     };
 }
 
@@ -2836,7 +2804,36 @@ export const SHIELD_TRADEOFF: TradeoffModel<ShieldKnightSettings> = {
         return { ...s, eventBuffs: [...s.eventBuffs, { stat: stat as EventBuffStat, value: amount, active: true }] };
     },
     withSet: withShieldSet,
-    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
+    reform: {
+        stages: (s) => SPECIAL_REFORM_STAGES.slice(0, resolveSpecialReform(s).maxStage),
+        apply: (s, reform) => {
+            const stageS = reform?.kind === "S" ? reform.stage : 0;
+            return {
+                ...s,
+                panelMaxDamage: Math.max(0, s.panelMaxDamage - specialReformSMaxDamage(resolveSpecialReform(s).sStage) + specialReformSMaxDamage(stageS)),
+                weaponSpecialReformSStage: stageS,
+                criticalDamage: { ...s.criticalDamage, weaponSpecialReforgeTier: reform?.kind === "R" ? reform.stage : 0 },
+            };
+        },
+        note: "S 另外計入附帶的大傷（S7 +155、S8 +170）。",
+    },
+    holyWater: {
+        stats: [
+            { id: "maxDamage", label: "大傷", unit: "", max: 30 },
+            { id: "criticalDamage", label: "暴傷", unit: "%", max: 4 },
+            { id: "maxHp", label: "HP", unit: "", max: 300 },
+            { id: "defense", label: "防禦", unit: "", max: 100 },
+            { id: "magicDefense", label: "魔法防禦", unit: "", max: 100 },
+        ],
+        current: (s) => Object.fromEntries(HOLY_WATER_ABILITIES.map((a) => [a.id, sumHolyWater(s.holyWater, a.id)])),
+        apply: withHolyWater,
+        note: "HP／防禦的加成只算進高潔誓約，其他疊加方式未計入。",
+    },
+    transformation: {
+        available: (s) => !s.dirtyMaxDamage.panelAlreadyIncludesDirty && CHARACTER_BUILDS.some((b) => b.id === s.characterBuildId && b.transformationId !== "none"),
+        active: (s) => s.dirtyMaxDamage.transformationActive,
+        apply: (s, on) => ({ ...s, dirtyMaxDamage: { ...s.dirtyMaxDamage, transformationActive: on } }),
+    },
     setNote: "暮光以整套計算：面板大傷 −50、拿掉憤怒衝擊套裝（近戰 −2%）、暴傷套裝改 10%；日月／戶外照目前配裝。目前暴傷套裝選「整套暮光」時反過來換算（日月／戶外 +50、+2%、暴傷 7%）。",
     total: (s) => calculateTotalOutput(s, s.skillUsageCounts),
     ready: (s) => s.panelMaxDamage > 0,

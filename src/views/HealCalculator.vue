@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CalcDisclaimer from "../components/CalcDisclaimer.vue";
 import { reactive, ref, computed, onMounted } from "vue";
 import { useAccountSync, mergeByTimestamp } from "../composables/useAccountSync";
 import {
@@ -32,6 +33,8 @@ import {
     FOOT_PREFIX_ENCHANT_OPTIONS,
     FOOT_SUFFIX_ENCHANT_OPTIONS,
     DEFAULT_HEAL_CALC_SETTINGS,
+    DOOM_ROBE_SONIC_DEFENSE_BONUS,
+    DOOM_ROBE_SONIC_PROTECTION_BONUS,
     calculateAll,
     calculatePartyHealing,
     calculateHealing,
@@ -242,8 +245,10 @@ const improveItems = computed<ImproveRow[]>(() => {
         { key: "accessory2PartyHealingLevel", label: "飾品2 · 組隊治療細工", max: 4 },
         { key: "accessory2HealingLevel", label: "飾品2 · 治療細工", max: 4 },
         { key: "holyWaterPercent", label: "聖水 治癒效果%（總和）", max: 80 },
-        { key: "accessoryPrefixEnchantPercent", label: "賦予 · 飾品接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
-        { key: "accessorySuffixEnchantPercent", label: "賦予 · 飾品接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessoryPrefixEnchantPercent", label: "賦予 · 飾品1接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessorySuffixEnchantPercent", label: "賦予 · 飾品1接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessory2PrefixEnchantPercent", label: "賦予 · 飾品2接頭（贖罪的）", max: Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
+        { key: "accessory2SuffixEnchantPercent", label: "賦予 · 飾品2接尾（旅程）", max: Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "headPrefixEnchantPercent", label: "賦予 · 頭接頭（救濟的）", max: Math.max(...HEAD_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "headSuffixEnchantPercent", label: "賦予 · 頭接尾（恩寵）", max: Math.max(...HEAD_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
         { key: "bodyPrefixEnchantPercent", label: "賦予 · 身接頭（慈悲的/包覆的）", max: Math.max(...BODY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value)) },
@@ -282,6 +287,7 @@ const improveItems = computed<ImproveRow[]>(() => {
         { key: "isSpiritImplementationActive", label: "精靈實體化" },
         { key: "hasHealingEnhanceSet", label: "套裝效果 治癒強化 發動" },
         { key: "hasDuskboundHealingSet", label: "暮光套裝 治癒強化（未實裝）" },
+        { key: "hasDoomRobe", label: "末日長袍（未實裝）" },
     ];
     TOGGLE_FIELDS.forEach((f) => {
         if (settings[f.key]) return;
@@ -464,6 +470,8 @@ function topEquipment() {
     settings.hasHealingEnhanceSet = true;
     settings.accessoryPrefixEnchantPercent = Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.accessorySuffixEnchantPercent = Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
+    settings.accessory2PrefixEnchantPercent = Math.max(...ACCESSORY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
+    settings.accessory2SuffixEnchantPercent = Math.max(...ACCESSORY_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.headPrefixEnchantPercent = Math.max(...HEAD_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.headSuffixEnchantPercent = Math.max(...HEAD_SUFFIX_ENCHANT_OPTIONS.map((o) => o.value));
     settings.bodyPrefixEnchantPercent = Math.max(...BODY_PREFIX_ENCHANT_OPTIONS.map((o) => o.value));
@@ -525,6 +533,7 @@ function topAll() {
 
 <template>
     <div class="heal-calc">
+        <CalcDisclaimer />
         <h1 class="page-title">
             <span class="text-gradient">治癒計算機</span>
             <span class="page-subtitle">治癒之手 / 組隊治癒（救贖的迴聲）效果計算</span>
@@ -662,6 +671,10 @@ function topAll() {
                                 <el-switch v-model="settings.hasDuskboundHealingSet" />
                                 <span class="switch-label">暮光套裝 治癒強化（+50%，未實裝，與上方擇一取高）</span>
                             </div>
+                            <div class="field-row">
+                                <el-switch v-model="settings.hasDoomRobe" aria-label="末日長袍" />
+                                <span class="switch-label">末日長袍（未實裝，音波洗禮的不諧合音每層 防禦／魔防減少 +{{ DOOM_ROBE_SONIC_DEFENSE_BONUS }}、保護／魔保減少 +{{ DOOM_ROBE_SONIC_PROTECTION_BONUS }}）</span>
+                            </div>
 
                             <div class="field-section-label">賦予</div>
                             <p class="analysis-hint">除了身體接頭的「慈悲的」，以下賦予目前皆為未實裝資料，僅供試算參考（寧靜的、邊界、探究的、皮亞娜基赫雷、交纏的、蹤跡、注視的、克魯克艾德為韓服 2026/09 新增，名稱暫譯）。</p>
@@ -671,11 +684,20 @@ function topAll() {
                                 <span class="armor-col-label">接尾</span>
                             </div>
                             <div class="acc-grid">
-                                <span class="gear-slot-label">飾品</span>
+                                <span class="gear-slot-label">飾品1</span>
                                 <el-select v-model="settings.accessoryPrefixEnchantPercent" size="small" class="gear-select">
                                     <el-option v-for="o in ACCESSORY_PREFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
                                 </el-select>
                                 <el-select v-model="settings.accessorySuffixEnchantPercent" size="small" class="gear-select">
+                                    <el-option v-for="o in ACCESSORY_SUFFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+                                </el-select>
+                            </div>
+                            <div class="acc-grid">
+                                <span class="gear-slot-label">飾品2</span>
+                                <el-select v-model="settings.accessory2PrefixEnchantPercent" size="small" class="gear-select">
+                                    <el-option v-for="o in ACCESSORY_PREFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+                                </el-select>
+                                <el-select v-model="settings.accessory2SuffixEnchantPercent" size="small" class="gear-select">
                                     <el-option v-for="o in ACCESSORY_SUFFIX_ENCHANT_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
                                 </el-select>
                             </div>
@@ -1112,7 +1134,8 @@ function topAll() {
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
-    margin-bottom: 1.5rem;
+    max-width: 1280px;
+    margin: 0 auto 1.5rem;
     font-size: 1.8rem;
 }
 .page-subtitle {

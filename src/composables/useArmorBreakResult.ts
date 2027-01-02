@@ -19,10 +19,12 @@ const toCritExtra = (r: ArmorBreakResult): object => ({
  * 讀取存檔會蓋掉 armorBreak，所以留一份面板最新結果，讀檔後呼叫 reapplyArmorBreak 套回去。
  */
 export function useArmorBreakResult(settings: { armorBreak: object }, toFields = toCritExtra) {
-    let latest: ArmorBreakResult | null = null;
-    function onArmorBreakResult(r: ArmorBreakResult) {
-        latest = r;
-        Object.assign(settings.armorBreak, toFields(r));
+    let latest: object | null = null;
+    /** 套用存過的破防組合：只換破防數值，要不要套用（enabled）維持目前的勾選 */
+    function applyArmorBreak(fields: object) {
+        latest = { ...fields };
+        Reflect.deleteProperty(latest, "enabled");
+        Object.assign(settings.armorBreak, latest);
     }
-    return { onArmorBreakResult, reapplyArmorBreak: () => latest && onArmorBreakResult(latest) };
+    return { onArmorBreakResult: (r: ArmorBreakResult) => applyArmorBreak(toFields(r)), applyArmorBreak, reapplyArmorBreak: () => latest && applyArmorBreak(latest) };
 }

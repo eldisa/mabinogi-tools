@@ -248,6 +248,8 @@ export interface HealCalcSettings {
     hasHealingEnhanceSet: boolean;
     /** 暮光套裝（韓服 Duskbound，台服未實裝）改造效果「治癒強化」（+50%，與上面的套裝效果擇一） */
     hasDuskboundHealingSet: boolean;
+    /** 末日長袍（台服未實裝）：音波洗禮的不諧合音每層再多減防禦／魔防 0.8、保護／魔保 0.4 */
+    hasDoomRobe: boolean;
 
     accessory1PartyHealingLevel: number; // 0~4
     accessory1HealingLevel: number; // 0~4
@@ -258,8 +260,10 @@ export interface HealCalcSettings {
     holyWaterPercent: number;
 
     // 裝備賦予（접두/접미 인챈트）：治癒效果%
-    accessoryPrefixEnchantPercent: number;
+    accessoryPrefixEnchantPercent: number; // 飾品1（沿用舊存檔的欄位名稱）
     accessorySuffixEnchantPercent: number;
+    accessory2PrefixEnchantPercent: number;
+    accessory2SuffixEnchantPercent: number;
     headPrefixEnchantPercent: number;
     headSuffixEnchantPercent: number;
     bodyPrefixEnchantPercent: number;
@@ -312,6 +316,7 @@ export const DEFAULT_HEAL_CALC_SETTINGS: HealCalcSettings = {
     armorReforgeLevel: 0,
     hasHealingEnhanceSet: false,
     hasDuskboundHealingSet: false,
+    hasDoomRobe: false,
     accessory1PartyHealingLevel: 0,
     accessory1HealingLevel: 0,
     accessory2PartyHealingLevel: 0,
@@ -319,6 +324,8 @@ export const DEFAULT_HEAL_CALC_SETTINGS: HealCalcSettings = {
     holyWaterPercent: 0,
     accessoryPrefixEnchantPercent: 0,
     accessorySuffixEnchantPercent: 0,
+    accessory2PrefixEnchantPercent: 0,
+    accessory2SuffixEnchantPercent: 0,
     headPrefixEnchantPercent: 0,
     headSuffixEnchantPercent: 0,
     bodyPrefixEnchantPercent: 0,
@@ -387,6 +394,8 @@ function getMiscFlatPercent(s: HealCalcSettings): number {
         s.holyWaterPercent +
         s.accessoryPrefixEnchantPercent +
         s.accessorySuffixEnchantPercent +
+        s.accessory2PrefixEnchantPercent +
+        s.accessory2SuffixEnchantPercent +
         s.headPrefixEnchantPercent +
         s.headSuffixEnchantPercent +
         s.bodyPrefixEnchantPercent +
@@ -571,6 +580,8 @@ const LIFE_CURTAIN_BASE_PERCENT = 40;
 const LIFE_CURTAIN_MAX_PERCENT = 90;
 const SOUL_LIBERATE_SONIC_DEFENSE_BONUS = 2;
 const SOUL_LIBERATE_SONIC_PROTECTION_BONUS = 0.8;
+export const DOOM_ROBE_SONIC_DEFENSE_BONUS = 0.8;
+export const DOOM_ROBE_SONIC_PROTECTION_BONUS = 0.4;
 const SOUL_LIBERATE_LIFE_CURTAIN_BONUS = 2;
 const INCOMPLETE_FANTASY_CROWN_AURA_BONUS = 10;
 
@@ -590,8 +601,8 @@ export function calculateSonicBaptism(s: HealCalcSettings): SonicBaptismResult {
     const isSoulLiberate = s.weaponId === "soul_liberate_healing_wand";
 
     return {
-        defensePerStack: q * 0.005 + (isSoulLiberate ? SOUL_LIBERATE_SONIC_DEFENSE_BONUS : 0),
-        protectionPerStack: q * 0.001 + (isSoulLiberate ? SOUL_LIBERATE_SONIC_PROTECTION_BONUS : 0),
+        defensePerStack: q * 0.005 + (isSoulLiberate ? SOUL_LIBERATE_SONIC_DEFENSE_BONUS : 0) + (s.hasDoomRobe ? DOOM_ROBE_SONIC_DEFENSE_BONUS : 0),
+        protectionPerStack: q * 0.001 + (isSoulLiberate ? SOUL_LIBERATE_SONIC_PROTECTION_BONUS : 0) + (s.hasDoomRobe ? DOOM_ROBE_SONIC_PROTECTION_BONUS : 0),
     };
 }
 

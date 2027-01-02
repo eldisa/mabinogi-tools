@@ -1,14 +1,26 @@
 <script setup lang="ts" generic="S">
-import { computed, reactive, ref } from "vue";
-import { calculateTradeoff, comparesSet, type TradeoffModel, type TradeoffOption } from "../data/statTradeoff";
+import { computed, reactive, ref, watch } from "vue";
+import { calculateTradeoff, comparesSet, REFORM_STATS, type TradeoffModel, type TradeoffOption } from "../data/statTradeoff";
 
 /** 兩個提升項目的取捨：結論一句話＋兩條增幅曲線 */
-const props = defineProps<{ settings: S; model: TradeoffModel<S> }>();
+const props = defineProps<{
+    settings: S;
+    model: TradeoffModel<S>;
+    /** 只比武器特殊改造 R／S */
+    reform?: boolean;
+}>();
 
-const option = (i: number): TradeoffOption => ({ stat: props.model.stats[i].id, amount: props.model.stats[i].defaultAmount });
-// 各計算器的 stats 都把主要攻擊力、暴擊傷害排在前兩項
+const stats = computed(() => {
+    if (!props.reform) return props.model.stats;
+    const stages = props.model.reform.stages(props.settings);
+    return REFORM_STATS.filter((s) => stages.includes(s.reform!.stage));
+});
+// 各計算器的 stats 都把主要攻擊力、暴擊傷害排在前兩項；特殊改造預設比 R7 和 S7（每種武器都有）
+const option = (i: number): TradeoffOption => (props.reform ? { stat: ["reform-R7", "reform-S7"][i], amount: 1 } : { stat: stats.value[i].id, amount: stats.value[i].defaultAmount });
 const a = reactive<TradeoffOption>(option(0));
 const b = reactive<TradeoffOption>(option(1));
+// 換成不能改到第 8 階的武器時退回預設
+watch(stats, (list) => [a, b].forEach((o, i) => list.some((s) => s.id === o.stat) || Object.assign(o, option(i))), { flush: "sync" });
 const options = [
     { key: "A", model: a },
     { key: "B", model: b },
@@ -16,8 +28,11 @@ const options = [
 const axisId = ref(props.model.axes[0].id);
 const axis = computed(() => props.model.axes.find((x) => x.id === axisId.value) ?? props.model.axes[0]);
 
-const meta = (stat: string) => props.model.stats.find((s) => s.id === stat)!;
-const describe = (key: string, o: TradeoffOption) => `${key}（${meta(o.stat).label}${meta(o.stat).set ? "" : ` +${o.amount}${meta(o.stat).unit}`}）`;
+const meta = (stat: string) => stats.value.find((s) => s.id === stat)!;
+/** 擇一的項目（套裝、特殊改造）沒有數值可填 */
+const exclusive = (stat: string) => !!(meta(stat).set || meta(stat).reform);
+const currentLabel = computed(() => (props.reform ? "扣掉改造後" : "目前"));
+const describe = (key: string, o: TradeoffOption) => `${key}（${meta(o.stat).label}${exclusive(o.stat) ? "" : ` +${o.amount}${meta(o.stat).unit}`}）`;
 function changeStat(o: TradeoffOption, stat: string) {
     o.stat = stat;
     o.amount = meta(stat).defaultAmount;
@@ -80,6 +95,17 @@ const plot = computed(() => {
     };
 });
 
+/** 交會點在線上的位置（前後兩個取樣點內插） */
+const crossMarks = computed(() => {
+    const r = result.value;
+    if (!r) return [];
+    return r.crossovers.map((x) => {
+        const i = Math.max(1, r.points.findIndex((p) => p.x >= x));
+        const [p, q] = [r.points[i - 1], r.points[i]];
+        return { x, y: p.a + ((q.a - p.a) * (x - p.x)) / (q.x - p.x) };
+    });
+});
+
 const hoverIndex = ref<number | null>(null);
 const hover = computed(() => (hoverIndex.value === null ? null : (result.value?.points[hoverIndex.value] ?? null)));
 function onPointer(event: PointerEvent) {
@@ -97,9 +123,9 @@ function onPointer(event: PointerEvent) {
         <div v-for="o in options" :key="o.key" class="st-row">
             <span class="st-key" :class="`st-key--${o.key}`">{{ o.key }}</span>
             <el-select :model-value="o.model.stat" size="small" style="width: 140px" :aria-label="`項目 ${o.key}`" @change="(v: string) => changeStat(o.model, v)">
-                <el-option v-for="s in model.stats" :key="s.id" :value="s.id" :label="s.label" />
+                <el-option v-for="s in stats" :key="s.id" :value="s.id" :label="s.label" />
             </el-select>
-            <el-input-number v-if="!meta(o.model.stat).set" v-model="o.model.amount" :min="0" :value-on-clear="0" size="small" style="width: 120px" :aria-label="`項目 ${o.key} 的數值`" />
+            <el-input-number v-if="!exclusive(o.model.stat)" v-model="o.model.amount" :min="0" :value-on-clear="0" size="small" style="width: 120px" :aria-label="`項目 ${o.key} 的數值`" />
             <span class="st-muted">{{ meta(o.model.stat).unit }}</span>
         </div>
         <div class="st-row">
@@ -122,10 +148,13 @@ function onPointer(event: PointerEvent) {
                 <text :x="(M.left + W - M.right) / 2" :y="H - 4" text-anchor="middle">{{ axisLabel }}</text>
 
                 <line class="st-current" :x1="plot.sx(result.currentX)" :x2="plot.sx(result.currentX)" :y1="M.top" :y2="H - M.bottom" />
-                <text :x="plot.sx(result.currentX) + 3" :y="M.top + 8">目前</text>
+                <text :x="plot.sx(result.currentX) + 3" :y="M.top + 8">{{ currentLabel }}</text>
                 <polyline class="st-line st-line--A" :points="plot.lineA" />
                 <polyline class="st-line st-line--B" :points="plot.lineB" />
-                <circle v-for="x in result.crossovers" :key="x" class="st-cross" :cx="plot.sx(x)" :cy="plot.sy((result.points.find((p) => p.x >= x) ?? result.now).a)" r="4" />
+                <g v-for="c in crossMarks" :key="c.x">
+                    <circle class="st-cross" :cx="plot.sx(c.x)" :cy="plot.sy(c.y)" r="4" />
+                    <text v-if="crossMarks.length <= 2" :x="plot.sx(c.x)" :y="plot.sy(c.y) - 9" text-anchor="middle">{{ fmtX(c.x) }}</text>
+                </g>
 
                 <template v-if="hover">
                     <line class="st-hover" :x1="plot.sx(hover.x)" :x2="plot.sx(hover.x)" :y1="M.top" :y2="H - M.bottom" />
@@ -139,7 +168,8 @@ function onPointer(event: PointerEvent) {
                 <span v-if="hover" class="st-muted">{{ axisLabel }} {{ fmtX(hover.x) }}</span>
             </div>
             <div class="st-muted">
-                {{ model.note }}
+                <template v-if="reform">縱軸是比「沒有特殊改造」多的總輸出；已先扣掉目前的改造，所以 x 軸是扣掉後的數值，和目前改 R 或 S 無關。圓圈是交會點。{{ model.reform.note }}</template>
+                <template v-else>{{ model.note }}</template>
             </div>
         </template>
     </div>

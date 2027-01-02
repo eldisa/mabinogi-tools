@@ -1,10 +1,11 @@
+import { comboCardAverage, createComboCard, readComboCardSlots, type ComboCardLayout, type ComboCardSlot } from "./comboCard";
 import { EFFICIENCY_TOGGLE_UNIT, type EfficiencyRow } from "./efficiency";
-import { protRate, netPierceLevel, sharpWithVitalPierce, SHARP_LEVEL_MAX } from "../utils/protectionCompare";
+import { armorBreakEffect, createArmorBreak, sharpWithVitalPierce, SHARP_LEVEL_MAX, type ArmorBreakState } from "../utils/protectionCompare";
 import { sanitizeEventBuffs, sumEventBuffs, type EventBuff } from "./eventBuffs";
 import { SET_STATS, type TradeoffModel } from "./statTradeoff";
 import { ARCANE_EXTRA_LIMITS, calculateArcaneExtraDamagePercent, createArcaneExtraDamage, readArcaneExtraDamage, type ArcaneExtraDamageState } from "./arcaneExtra";
 import { calculateSunMoonBonus, EQUIP_SETS } from "./mabinogiCombat";
-import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, type CombatBonuses } from "./combatBonus";
+import { calculateTalentExtraDamagePercent, createCombatBonuses, critDamagePercent, critRatePercent, fatalPiercePercent, finalIncreaseMultiplier, generalExtraPercent, getEquipSet, readCombatBonuses, withEquipSet, specialReformRCrit, specialReformSExtra, type CombatBonuses } from "./combatBonus";
 
 /**
  * 魔法傷害計算器（2026-09-10 黑魔計算器公式）
@@ -61,11 +62,14 @@ export const GRANT_MAX_LEVEL = 3;
 
 export const SPECIAL_REFORM_OPTIONS = [
     { id: "none", label: "無", extra: 0, crit: 0, soulOnly: false },
-    { id: "S7", label: "S7（通用額外 +9%）", extra: 0.09, crit: 0, soulOnly: false },
-    { id: "R7", label: "R7（暴擊傷害 +74%）", extra: 0, crit: 74, soulOnly: false },
-    { id: "S8", label: "S8（通用額外 +11%）", extra: 0.11, crit: 0, soulOnly: true },
-    { id: "R8", label: "R8（暴擊傷害 +89%）", extra: 0, crit: 89, soulOnly: true },
+    { id: "S7", label: `S7（通用額外 +${specialReformSExtra(7)}%）`, extra: specialReformSExtra(7) / 100, crit: 0, soulOnly: false },
+    { id: "R7", label: `R7（暴擊傷害 +${specialReformRCrit(7)}%）`, extra: 0, crit: specialReformRCrit(7), soulOnly: false },
+    { id: "S8", label: `S8（通用額外 +${specialReformSExtra(8)}%）`, extra: specialReformSExtra(8) / 100, crit: 0, soulOnly: true },
+    { id: "R8", label: `R8（暴擊傷害 +${specialReformRCrit(8)}%）`, extra: 0, crit: specialReformRCrit(8), soulOnly: true },
 ] as const;
+/** 特殊改造 S1～S8 附帶的魔攻（已含在面板）；來源是美服 wiki，同頁其他數值和台服相同 */
+const SPECIAL_REFORM_S_MAGIC_ATTACK = [90, 105, 125, 155, 190, 230, 270, 310];
+const reformSMagicAttack = (id: string) => (id.startsWith("S") ? SPECIAL_REFORM_S_MAGIC_ATTACK[Number(id.slice(1)) - 1] : 0);
 export type SpecialReformId = (typeof SPECIAL_REFORM_OPTIONS)[number]["id"];
 
 export const PRIMARY_TITLE_OPTIONS = [
@@ -96,7 +100,7 @@ export const REFORGE_FIELDS = [
     { key: "lightningBolt", label: "雷矢大傷", perLevel: "倍率 +0.1%", max: 33 },
     { key: "lightningWandInfluence", label: "雷矢魔杖影響力", perLevel: "倍率 +0.03%", max: 33 },
     { key: "fireball", label: "火球大傷", perLevel: "倍率 +3%", max: 25 },
-    { key: "thunder", label: "雷擊大傷", perLevel: "倍率 +0.5%×5 段", max: 25 },
+    { key: "thunder", label: "雷擊大傷", perLevel: "每段倍率 +0.5%（第 5 段加倍）", max: 25 },
     { key: "iceSpear", label: "冰刃大傷", perLevel: "每蓄倍率 +0.3%", max: 25 },
     { key: "toa", label: "信念解放大傷", perLevel: "倍率 +5%", max: 25 },
 ] as const;
@@ -107,16 +111,15 @@ export const MAGIC_CIRCLE_OPTIONS = [
     { key: "fireBolt", label: "火焰", perLevel: "倍率 +0.1%" },
     { key: "lightningBolt", label: "雷矢", perLevel: "倍率 +0.1%" },
     { key: "fireball", label: "火球", perLevel: "倍率 +5%" },
-    { key: "thunder", label: "雷擊", perLevel: "倍率 +1%×5 段" },
+    { key: "thunder", label: "雷擊", perLevel: "每段倍率 +1%（第 5 段加倍）" },
     { key: "toa", label: "信念解放", perLevel: "倍率 +10%" },
 ] as const;
 export type MagicCircleKey = (typeof MAGIC_CIRCLE_OPTIONS)[number]["key"];
 export const MAGIC_CIRCLE_LIMIT = 3;
 export const MAGIC_CIRCLE_MAX_LEVEL = 10;
 
-/** 連續技卡片：同一技能連續施放第 1~6 下的加成（精通區），秘法技能不吃 */
+/** 連續技卡片可選的技能（加在精通區），秘法技能不吃 */
 export const COMBO_CARD_SKILLS = [
-    { id: "none", label: "無" },
     { id: "fireBolt", label: "火焰" },
     { id: "lightningBolt", label: "雷矢" },
     { id: "thunder", label: "雷擊" },
@@ -124,18 +127,34 @@ export const COMBO_CARD_SKILLS = [
     { id: "iceSpear", label: "冰刃" },
 ] as const;
 export type ComboCardSkill = (typeof COMBO_CARD_SKILLS)[number]["id"];
-export const COMBO_CARD_BONUS_OPTIONS = [
-    { value: 0, label: "第 1 下（+0%）" },
-    { value: 10, label: "第 2 下（+10%）" },
-    { value: 22, label: "第 3 下（+22%）" },
-    { value: 37, label: "第 4 下（+37%）" },
-    { value: 57, label: "第 5 下（+57%）" },
-    { value: 87, label: "第 6 下（+87%）" },
-    { value: 35.5, label: "6 連平均（+35.5%）" },
+export const COMBO_CARD_LAYOUTS: readonly ComboCardLayout<ComboCardSkill>[] = [
+    { label: "雷火雷火雷火", skills: ["lightningBolt", "fireBolt"] },
+    { label: "雷火雷火火火", skills: ["lightningBolt", "fireBolt", "lightningBolt", "fireBolt", "fireBolt", "fireBolt"] },
 ];
+
+/**
+ * 組合魔法的平均加成 %：每發先算雷矢、再算火焰，輪到自己的格子才吃加成並前進一格。
+ * 雷火雷火雷火 = 3 發一輪；雷火雷火火火 = 4 發一輪（都是 2027-01-01 台服實測）。
+ */
+export function comboCardFusionAverage(slots: readonly ComboCardSlot<ComboCardSkill>[]): { fireBolt: number; lightningBolt: number } {
+    const own = slots.filter((x) => x.skill === "fireBolt" || x.skill === "lightningBolt");
+    const sum = { fireBolt: 0, lightningBolt: 0 };
+    if (!own.length) return sum;
+    const casts = 60; // 1~6 的公倍數，剛好跑完整數輪
+    let at = 0;
+    for (let i = 0; i < casts; i++) {
+        for (const bolt of ["lightningBolt", "fireBolt"] as const) {
+            if (own[at].skill !== bolt) continue;
+            sum[bolt] += own[at].percent;
+            at = (at + 1) % own.length;
+        }
+    }
+    return { fireBolt: sum.fireBolt / casts, lightningBolt: sum.lightningBolt / casts };
+}
 
 /** 遺物等級 0~10：龍焰 (5000% + 符文)×(1+2%×級)、閃電鏈 (555% + 符文)×(1+3%×級)；只乘基礎部分，不乘火球／雷矢部分 */
 export const RELIC_MAX_LEVEL = 10;
+export const WEAPON_FUSION_MAX_PERCENT = 100;
 
 /** 黑暗聚能：魔法才能技能傷害（與黑魔同步合計）50 級 +7%，每級 7% ÷ 50 */
 export const DARK_ERG_MAX_LEVEL = 50;
@@ -193,6 +212,11 @@ export const SKILL_META = [
 ] as const;
 export type SkillId = (typeof SKILL_META)[number]["id"];
 
+/** 技能使用次數樣本：使用者實戰紀錄（2027-01-02）；沒列的技能為 0 */
+export const USAGE_SAMPLES: { id: string; label: string; counts: Partial<Record<SkillId, number>> }[] = [
+    { id: "staff", label: "法杖（實戰）", counts: { thunder: 50, dragonfire: 6, latentIgnition: 2, blizzard: 2, chainLightning: 85 } },
+];
+
 /** 火焰／雷矢固定 5 蓄、冰刃（單獨施放）固定 5 蓄 */
 const BOLT_CHARGES = 5;
 
@@ -213,6 +237,8 @@ export interface MagicSettings extends CombatBonuses {
     eventBuffs: EventBuff<MagicEventBuffStat>[];
     // A 魔攻
     panelMagicAttack: number;
+    /** 面板魔攻裡有多少來自聖水（只用在聖水比較，不影響傷害） */
+    holyWaterMagicAttack: number;
     spiritWeapon100: boolean; // 精武等級 100：+50 常數魔攻
     darkMagic: boolean; // 黑魔：+250 常數魔攻
     extraMagicAttack: number; // 寵物／秘藥／料理／機械包等臨時魔攻（吃魔攻係數）
@@ -225,6 +251,7 @@ export interface MagicSettings extends CombatBonuses {
     weaponType: WeaponType;
     weaponId: string;
     offHand: OffHandId;
+    weaponFusionPercent: number; // 魔杖上的「箭系組合魔法傷害」詞條 %，獨立乘算
     erg50: boolean;
     darkErgLevel: number; // 黑暗聚能等級 0~50
     /** 韓服 2026/11/12 修正：閃電鏈的雷矢部分改吃黑魔連結＋黑暗聚能、雷擊改吃黑暗聚能。false = 修正前（台服現況） */
@@ -242,7 +269,7 @@ export interface MagicSettings extends CombatBonuses {
     magicCircles: Record<MagicCircleKey, number>; // 0 = 未選
     relic: { dragonfire: number; chainLightning: number; blizzardSeconds: number }; // 寒冰送葬遺物只延長持續時間（秒），不影響傷害
     // 技能設定
-    comboCard: { skill: ComboCardSkill; bonusPercent: number };
+    comboCardSlots: ComboCardSlot<ComboCardSkill>[];
     // 戰鬥狀態
     rain: boolean; // 雷雨 +20%
     chainDebuff: boolean; // 目標身上有閃電鏈
@@ -251,7 +278,7 @@ export interface MagicSettings extends CombatBonuses {
     arcaneExtraDamage: ArcaneExtraDamageState;
     // 破防（魔法側，由破防面板提供）
     pierceLevel: number;
-    armorBreak: { enabled: boolean; protBeforePierce: number; pierceResist: number; damageTakenPercent: number; critExtraPercent: number };
+    armorBreak: ArmorBreakState;
     usage: Record<SkillId, number>;
 }
 
@@ -259,6 +286,7 @@ export function createDefaultSettings(): MagicSettings {
     return {
         eventBuffs: [],
         panelMagicAttack: 1500,
+        holyWaterMagicAttack: 0,
         spiritWeapon100: true,
         darkMagic: true,
         extraMagicAttack: 0,
@@ -270,6 +298,7 @@ export function createDefaultSettings(): MagicSettings {
         weaponType: "wand",
         weaponId: "reaper_wand",
         offHand: "reaper_book",
+        weaponFusionPercent: 0,
         erg50: true,
         darkErgLevel: 0,
         lightningLinkFix: false,
@@ -284,7 +313,7 @@ export function createDefaultSettings(): MagicSettings {
         reforge: Object.fromEntries(REFORGE_FIELDS.map((f) => [f.key, 0])) as Record<ReforgeKey, number>,
         magicCircles: Object.fromEntries(MAGIC_CIRCLE_OPTIONS.map((m) => [m.key, 0])) as Record<MagicCircleKey, number>,
         relic: { dragonfire: 0, chainLightning: 0, blizzardSeconds: 0 },
-        comboCard: { skill: "none", bonusPercent: 87 },
+        comboCardSlots: createComboCard(),
         rain: false,
         chainDebuff: true,
         iceSpearRange20: false,
@@ -294,7 +323,7 @@ export function createDefaultSettings(): MagicSettings {
         }),
         arcaneExtraDamage: createArcaneExtraDamage(),
         pierceLevel: 0,
-        armorBreak: { enabled: false, protBeforePierce: 0, pierceResist: 0, damageTakenPercent: 0, critExtraPercent: 0 },
+        armorBreak: createArmorBreak(),
         usage: Object.fromEntries(SKILL_META.map((s) => [s.id, 0])) as Record<SkillId, number>,
     };
 }
@@ -314,6 +343,10 @@ export function mergeSettings(data: unknown): MagicSettings {
         return base;
     };
     const merged = merge(createDefaultSettings() as unknown as Record<string, unknown>, data) as unknown as MagicSettings;
+    // 舊版只存「一個技能＋第幾下」→ 6 格都是該技能的滿值卡
+    const combo = data as { comboCardSlots?: unknown; comboCard?: { skill?: unknown } | null } | null;
+    merged.comboCardSlots = readComboCardSlots(combo?.comboCardSlots, COMBO_CARD_SKILLS) ?? createComboCard(COMBO_CARD_SKILLS.find((o) => o.id === combo?.comboCard?.skill)?.id);
+    merged.weaponFusionPercent = Math.min(WEAPON_FUSION_MAX_PERCENT, Math.max(0, merged.weaponFusionPercent));
     merged.arcaneExtraDamage = readArcaneExtraDamage(data);
     Object.assign(merged, readCombatBonuses(data, createDefaultSettings()));
     if (!Object.prototype.hasOwnProperty.call(WEAPON_PRESETS, merged.weaponType)) merged.weaponType = "wand";
@@ -360,18 +393,7 @@ export const magicPierceLevel = (s: MagicSettings) => sharpWithVitalPierce(s.pie
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const product = (factors: Factor[]) => factors.reduce((p, f) => p * f.value, 1);
 
-/** 破防：保護先扣破防、再扣穿刺（每級 −5，扣除怪物穿刺抵抗）後換算減傷率；秘法技能的技能部分穿刺加倍 */
-export function calculateArmor(s: MagicSettings) {
-    const ab = s.armorBreak;
-    const netPierce = netPierceLevel(magicPierceLevel(s), ab.pierceResist);
-    const reduction = (times: number) => (ab.enabled ? protRate(Math.max(0, ab.protBeforePierce - netPierce * 5 * times)) : 0);
-    return {
-        single: reduction(1),
-        double: reduction(2),
-        damageTaken: ab.enabled ? ab.damageTakenPercent / 100 : 0,
-        critExtra: ab.enabled ? ab.critExtraPercent / 100 : 0,
-    };
-}
+const calculateArmor = (s: MagicSettings) => armorBreakEffect(s.armorBreak, magicPierceLevel(s));
 
 function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const weapon = getWeapon(s);
@@ -406,7 +428,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
         (withMasterTitle && s.primaryTitle === `${el}_master` ? 0.1 : 0) +
         (rowan ? 0.03 : 0) +
         s.grants[el] * 0.01;
-    const comboBonus = (id: ComboCardSkill) => (s.comboCard.skill === id ? s.comboCard.bonusPercent / 100 : 0);
+    const comboBonus = (id: ComboCardSkill) => comboCardAverage(s.comboCardSlots, id) / 100;
 
     // ── H／I／J／K／L／N ──
     const eventBuff = (stat: MagicEventBuffStat) => sumEventBuffs(s.eventBuffs, stat);
@@ -484,8 +506,8 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     const fireballRatio = 10.1 + rf("fireball") * 0.03 + mc("fireball") * 0.05 + og("fireball");
     const iceSpearPerCharge = 1.3 + rf("iceSpear") * 0.003 + og("iceSpear");
     const iceSpearRatio = BOLT_CHARGES * iceSpearPerCharge;
-    // 5 段合計：細工、魔法陣、符文的每段加成都算 5 段
-    const thunderRatio = 12 + (mc("thunder") * 0.01 + rf("thunder") * 0.005 + og("thunder")) * 5;
+    // 5 段合計：第 5 段是前 4 段的 2 倍，加成也一起加倍，所以共 6 份（細工經 2026-12-30 台服實測；魔法陣、符文比照細工）
+    const thunderRatio = (2 + mc("thunder") * 0.01 + rf("thunder") * 0.005 + og("thunder")) * 6;
     const intermediatePart = (label: string, ratioLabel: string, ratio: number, el: Element, combo: number, extra: Factor[] = [], fL: Factor = fLErg) =>
         part(
             label,
@@ -548,14 +570,16 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     push("fireBolt", [fireBoltPart("火焰", comboBonus("fireBolt"))], "A·B·D·(1+C)·(1+L)·(1+E+F+G)·(1+H+I)·(1+K)·(1+M)·N");
     push("lightningBolt", [lightningBoltPart("雷矢", comboBonus("lightningBolt"))], "A·B·(1+C)·(1+L)·(1+D)(1+E+F+G)·(1+H+I)·(1+K)·(1+M)·N");
 
-    // ── 組合魔法 = 0.85 × (火焰 + 雷矢) × (1+O)(1+P)(1+Q)(1+R)；組合魔法本身不吃連擊卡 ──
-    const X = fireBoltPart("", 0).damage;
-    const Y = lightningBoltPart("", 0).damage;
+    // ── 組合魔法 = 0.85 × (火焰 + 雷矢) × (1+O)(1+P)(1+Q)(1+R)；連續技卡片加在火焰、雷矢各自的精通區 ──
+    const fusionCombo = comboCardFusionAverage(s.comboCardSlots);
+    const X = fireBoltPart("", fusionCombo.fireBolt / 100).damage;
+    const Y = lightningBoltPart("", fusionCombo.lightningBolt / 100).damage;
     const O = 0.3 + (rf("fusion") + mc("fusion")) * 0.01 + (butterfly ? 0.05 : 0) + og("fusion");
     const fusionFactors: Factor[] = [
-        { label: "火焰 + 雷矢（不含連擊卡）", value: X + Y, int: true, note: `${Math.round(X).toLocaleString()} + ${Math.round(Y).toLocaleString()}` },
+        { label: "火焰 + 雷矢（含連續技卡片平均）", value: X + Y, int: true, note: `${Math.round(X).toLocaleString()} + ${Math.round(Y).toLocaleString()}` },
         { label: "Q 聚能（魔杖 S50）", value: isWand && s.erg50 ? 1.1 : 1 },
         { label: "R 終傷（貓短杖／靈魂短杖）", value: 1 + (weapon.fusionFinal ?? 0) },
+        { label: "武器詞條：箭系組合魔法傷害", value: 1 + (isWand ? s.weaponFusionPercent : 0) / 100 },
         { label: "P 組合魔法大師", value: s.primaryTitle === "fusion_master" ? 1.05 : 1 },
         { label: "O 組合傷害加成", value: 1 + O },
         { label: "組合係數", value: 0.85 },
@@ -563,7 +587,7 @@ function calculateRun(s: MagicSettings, isCrit: boolean, critLabel: Factor) {
     push(
         "fusion",
         [{ label: "組合魔法", damage: product(fusionFactors), factors: fusionFactors }],
-        "0.85·(火焰+雷矢)·(1+O)·(1+P)·(1+Q)·(1+R)",
+        "0.85·(火焰+雷矢)·(1+O)·(1+P)·(1+Q)·(1+R)·(1+武器詞條)",
         isStaff ? "法杖無法施放組合魔法" : undefined,
     );
 
@@ -822,6 +846,7 @@ export function calculateEfficiency(s: MagicSettings): EfficiencyRow[] {
         toggle("spiritCol2", "其他開關", "精靈武器 狂暴化（才能額外 +10%）", s.extraDamage.spiritBerserkActive, (c) => (c.extraDamage.spiritBerserkActive = true)),
         toggle("materialize", "其他開關", "精靈武器 實體化＋強化（才能額外共 +25%）", s.extraDamage.spiritTransformActive && s.extraDamage.spiritTransformEnhanceActive, (c) => Object.assign(c.extraDamage, { spiritTransformActive: true, spiritTransformEnhanceActive: true })),
         toggle("blueMoon", "其他開關", "拉狄卡的氣息（人類藍月亮，才能額外 +5%）", s.extraDamage.radicaActive, (c) => (c.extraDamage.radicaActive = true)),
+        toggle("doomRobe", "其他開關", "末日長袍（台服未開放，通用額外 +5%）", s.extraDamage.doomRobeActive, (c) => (c.extraDamage.doomRobeActive = true)),
         toggle("crown", "其他開關", "不完美的空想王冠光環（秘法額外 +3%）", s.arcaneExtraDamage.imperfectCrownAuraActive, (c) => (c.arcaneExtraDamage.imperfectCrownAuraActive = true)),
         toggle("chant", "其他開關", "聖詠演奏（活潑板的 10% 轉通用額外）", s.extraDamage.hymnBattlefieldBonusActive, (c) => (c.extraDamage.hymnBattlefieldBonusActive = true)),
         toggle("chain", "其他開關", "目標身上有閃電鏈", s.chainDebuff, (c) => (c.chainDebuff = true)),
@@ -863,7 +888,28 @@ export const MAGIC_TRADEOFF: TradeoffModel<MagicSettings> = {
         return buffedBy(s, stat as MagicEventBuffStat, amount);
     },
     withSet: (s, set, sunMoonFightSeconds) => ({ ...s, extraDamage: { ...withEquipSet(s.extraDamage, set), sunMoonFightSeconds } }),
-    withoutVitalPierce: (s) => (s.finalIncreaseDamage.fatalPierceActive ? { ...s, finalIncreaseDamage: { ...s.finalIncreaseDamage, fatalPierceActive: false } } : null),
+    reform: {
+        stages: (s) => (s.weaponId.startsWith("soul_") ? [7, 8] : [7]),
+        apply: (s, reform) => {
+            const specialReform = (reform ? `${reform.kind}${reform.stage}` : "none") as SpecialReformId;
+            return { ...s, specialReform, panelMagicAttack: Math.max(0, s.panelMagicAttack - reformSMagicAttack(s.specialReform) + reformSMagicAttack(specialReform)) };
+        },
+        note: "S 另外計入附帶的魔攻（S7 +270、S8 +310，美服 wiki 數值，台服未實測）。",
+    },
+    holyWater: {
+        stats: [
+            { id: "attack", label: "魔攻", unit: "", max: 30 },
+            { id: "criticalDamage", label: "暴傷", unit: "%", max: 4 },
+        ],
+        current: (s) => ({ attack: s.holyWaterMagicAttack, criticalDamage: s.criticalDamage.holyWaterPercent }),
+        apply: (s, t) => ({
+            ...s,
+            panelMagicAttack: Math.max(0, s.panelMagicAttack - s.holyWaterMagicAttack + (t.attack ?? 0)),
+            holyWaterMagicAttack: t.attack ?? 0,
+            criticalDamage: { ...s.criticalDamage, holyWaterPercent: t.criticalDamage ?? 0 },
+        }),
+        note: "",
+    },
     total: calculateTotalOutput,
     ready: (s) => s.panelMagicAttack > 0,
     emptyHint: "請先在「技能使用次數」分頁填次數。",
